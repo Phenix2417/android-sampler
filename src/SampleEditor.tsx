@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
-import { Sampler } from '../modules/sampler-engine';
+import { Daw } from '../modules/daw-engine';
 import { detectTransients, equalMarkers, Slice, slicesFromMarkers } from './chop';
 import { Button, Stepper, ui } from './ui';
 import { Marker, Waveform } from './Waveform';
@@ -11,6 +11,7 @@ export type EditablePad = { label: string; start: number; end: number };
 
 type Props = {
   visible: boolean;
+  slot: number;
   pad: number;
   padState: EditablePad;
   /** Changes whenever the pad's audio changes. */
@@ -25,9 +26,9 @@ type Props = {
 const MIN_SLICE = 64; // frames
 
 export function SampleEditor(props: Props) {
-  const { visible, pad, padState, version, chopMarkers, onChopMarkersChange, onTrim, onAssign, onClose } = props;
+  const { visible, slot, pad, padState, version, chopMarkers, onChopMarkersChange, onTrim, onAssign, onClose } = props;
 
-  const info = useMemo(() => (visible ? Sampler.getSampleInfo(pad) : { frames: 0, sampleRate: 0 }), [visible, pad, version]);
+  const info = useMemo(() => (visible ? Daw.getSampleInfo(slot, pad) : { frames: 0, sampleRate: 0 }), [visible, slot, pad, version]);
   const { frames, sampleRate } = info;
 
   const [mode, setMode] = useState<'chop' | 'trim'>('chop');
@@ -105,12 +106,12 @@ export function SampleEditor(props: Props) {
     const f = Math.max(0, Math.min(frames - 1, frame));
     setCursor(f);
     if (mode === 'trim') {
-      Sampler.previewRegion(pad, f, trimEnd);
+      Daw.previewRegion(slot, pad, f, trimEnd);
       return;
     }
     const i = Math.max(0, slices.findIndex((s) => f >= s.start && f < s.end));
     setSelected(i);
-    Sampler.previewRegion(pad, slices[i].start, slices[i].end);
+    Daw.previewRegion(slot, pad, slices[i].start, slices[i].end);
   };
 
   // ---- chop actions ----
@@ -118,7 +119,7 @@ export function SampleEditor(props: Props) {
     onChopMarkersChange(m);
     setSelected(0);
   };
-  const detect = (sens = sensitivity) => setMarkers(detectTransients(Sampler, pad, frames, sampleRate, sens));
+  const detect = (sens = sensitivity) => setMarkers(detectTransients((a, b, n) => Daw.getPeaks(slot, pad, a, b, n), frames, sampleRate, sens));
   const splitAtCursor = () => {
     if (cursor === undefined) return;
     if (slices.some((s) => Math.abs(s.start - cursor) < MIN_SLICE)) return;
@@ -155,6 +156,7 @@ export function SampleEditor(props: Props) {
               </View>
 
               <Waveform
+                slot={slot}
                 pad={pad}
                 version={version}
                 frames={frames}
@@ -187,7 +189,7 @@ export function SampleEditor(props: Props) {
                     Start {fmt(trimStart)} · End {fmt(trimEnd)} · Length {fmt(trimEnd - trimStart)}
                   </Text>
                   <View style={ui.row}>
-                    <Button label="▶ Play" onPress={() => Sampler.previewRegion(pad, trimStart, trimEnd)} grow />
+                    <Button label="▶ Play" onPress={() => Daw.previewRegion(slot, pad, trimStart, trimEnd)} grow />
                     <Button label="Reset" onPress={() => onTrim(0, -1)} grow />
                   </View>
                 </>
@@ -197,7 +199,7 @@ export function SampleEditor(props: Props) {
                     Slice {sel + 1} of {slices.length} · {fmt(slices[sel]?.end - slices[sel]?.start || 0)}
                   </Text>
                   <View style={ui.row}>
-                    <Button label="▶ Slice" onPress={() => slices[sel] && Sampler.previewRegion(pad, slices[sel].start, slices[sel].end)} />
+                    <Button label="▶ Slice" onPress={() => slices[sel] && Daw.previewRegion(slot, pad, slices[sel].start, slices[sel].end)} />
                     <Button label="Split at cursor" onPress={splitAtCursor} disabled={cursor === undefined} />
                     <Button label="Delete marker" onPress={deleteMarker} disabled={sel === 0} />
                   </View>

@@ -1,0 +1,40 @@
+import type { Project } from './model';
+import { TYPE_CODE } from './model';
+
+/**
+ * Flattens the project into the number array both engines parse (Song.h / WebDaw.ts):
+ *
+ *   [1, bpm, loopOn, loopStart, loopEnd, masterVolume, numTracks,
+ *    per track: slot, type, volume, pan, mute, solo,
+ *               filterOn, filterType, cutoff, resonance,
+ *               delayOn, delayBeats, delayFeedback, delayMix,
+ *               reverbOn, reverbSize, reverbMix,
+ *               numClips,
+ *      per clip: start, length, kind,
+ *        kind 0 (midi):  numNotes, per note: tick (in clip), length, pitch, velocity 0..1
+ *        kind 1 (audio): assetId, offsetFrames ]
+ */
+export function serialize(p: Project): number[] {
+  const out: number[] = [1, p.bpm, p.loopOn ? 1 : 0, p.loopStart, p.loopEnd, p.masterVolume, p.tracks.length];
+  for (const t of p.tracks) {
+    const f = t.fx;
+    out.push(
+      t.slot, TYPE_CODE[t.type], t.volume, t.pan, t.mute ? 1 : 0, t.solo ? 1 : 0,
+      f.filterOn ? 1 : 0, f.filterType, f.cutoff, f.resonance,
+      f.delayOn ? 1 : 0, f.delayBeats, f.delayFeedback, f.delayMix,
+      f.reverbOn ? 1 : 0, f.reverbSize, f.reverbMix,
+    );
+    const clips = t.clips.filter((c) => (t.type === 'audio' ? c.kind === 'audio' : c.kind === 'midi'));
+    out.push(clips.length);
+    for (const c of clips) {
+      out.push(c.start, c.length);
+      if (c.kind === 'midi') {
+        out.push(0, c.notes.length);
+        for (const n of c.notes) out.push(n.tick, n.length, n.pitch, n.vel);
+      } else {
+        out.push(1, c.assetId, c.offsetFrames);
+      }
+    }
+  }
+  return out;
+}

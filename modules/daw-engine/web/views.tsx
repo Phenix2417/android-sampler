@@ -1,0 +1,166 @@
+// Browser versions of the native PadGridView and KeyboardView. Audio is triggered first in the
+// pointer handler, then the UI updates.
+import { useRef, useState } from 'react';
+import { View } from 'react-native';
+
+import type { KeyboardProps, PadGridProps } from '../types';
+import { PAD_BASE_NOTE } from '../types';
+import { Daw } from './WebDaw';
+
+const NUM_PADS = 16;
+// MPC order: row 1 (bottom) = pads 1-4, row 4 (top) = pads 13-16.
+const ORDER = [12, 13, 14, 15, 8, 9, 10, 11, 4, 5, 6, 7, 0, 1, 2, 3];
+
+export function PadGrid({ slot, labels, selectedPad = -1, onPadDown, style }: PadGridProps) {
+  const pointers = useRef(new Map<number, number>());
+  const [pressed, setPressed] = useState<number[]>(() => Array(NUM_PADS).fill(0));
+  const bump = (pad: number, d: number) =>
+    setPressed((prev) => {
+      const next = [...prev];
+      next[pad] = Math.max(0, next[pad] + d);
+      return next;
+    });
+  const up = (id: number) => {
+    const pad = pointers.current.get(id);
+    if (pad === undefined) return;
+    pointers.current.delete(id);
+    if (![...pointers.current.values()].includes(pad)) Daw.noteOff(slot, PAD_BASE_NOTE + pad);
+    bump(pad, -1);
+  };
+
+  return (
+    <View style={style}>
+      <div
+        style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8, padding: 8, width: '100%', height: '100%', boxSizing: 'border-box', touchAction: 'none', userSelect: 'none', WebkitUserSelect: 'none' }}
+        onContextMenu={(e) => e.preventDefault()}
+      >
+        {ORDER.map((pad) => {
+          const label = labels[pad] ?? '';
+          return (
+            <div
+              key={pad}
+              onPointerDown={(e) => {
+                e.preventDefault();
+                Daw.noteOn(slot, PAD_BASE_NOTE + pad, 1); // audio first
+                pointers.current.set(e.pointerId, pad);
+                bump(pad, 1);
+                onPadDown?.({ nativeEvent: { pad } });
+              }}
+              onPointerUp={(e) => up(e.pointerId)}
+              onPointerCancel={(e) => up(e.pointerId)}
+              onPointerLeave={(e) => up(e.pointerId)}
+              style={{
+                background: pressed[pad] > 0 ? '#ff5c33' : label ? '#3a3a40' : '#202024',
+                borderRadius: 10,
+                outline: pad === selectedPad ? '2.5px solid white' : 'none',
+                outlineOffset: -2.5,
+                position: 'relative',
+                cursor: 'pointer',
+                fontFamily: 'system-ui, sans-serif',
+                color: 'rgba(255,255,255,0.86)',
+              }}
+            >
+              <span style={{ position: 'absolute', top: 6, left: 8, fontSize: 10, opacity: 0.55 }}>{pad + 1}</span>
+              {label ? (
+                <span style={{ position: 'absolute', bottom: 8, left: 8, right: 6, fontSize: 12, fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  {label}
+                </span>
+              ) : null}
+            </div>
+          );
+        })}
+      </div>
+    </View>
+  );
+}
+
+const WHITE_STEPS = [0, 2, 4, 5, 7, 9, 11];
+const HAS_BLACK = [true, true, false, true, true, true, false];
+
+export function Keyboard({ slot, baseNote, octaves = 2, style }: KeyboardProps) {
+  const ref = useRef<HTMLDivElement>(null);
+  const pointers = useRef(new Map<number, number>());
+  const [held, setHeld] = useState<Record<number, number>>({});
+  const whiteCount = octaves * 7 + 1;
+  const whiteNote = (i: number) => baseNote + Math.floor(i / 7) * 12 + WHITE_STEPS[i % 7];
+
+  const noteAt = (x: number, y: number, w: number, h: number) => {
+    const ww = w / whiteCount;
+    const bw = ww * 0.62;
+    if (y < h * 0.6) {
+      for (let i = 0; i < whiteCount - 1; i++) {
+        if (!HAS_BLACK[i % 7]) continue;
+        const cx = (i + 1) * ww;
+        if (x >= cx - bw / 2 && x <= cx + bw / 2) return whiteNote(i) + 1;
+      }
+    }
+    return whiteNote(Math.max(0, Math.min(whiteCount - 1, Math.floor(x / ww))));
+  };
+  const local = (e: React.PointerEvent) => {
+    const r = ref.current!.getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top, w: r.width, h: r.height };
+  };
+  const setCount = (note: number, d: number) => setHeld((prev) => ({ ...prev, [note]: Math.max(0, (prev[note] ?? 0) + d) }));
+  const press = (id: number, note: number, vel: number) => {
+    Daw.noteOn(slot, note, vel);
+    pointers.current.set(id, note);
+    setCount(note, 1);
+  };
+  const release = (id: number) => {
+    const note = pointers.current.get(id);
+    if (note === undefined) return;
+    pointers.current.delete(id);
+    if (![...pointers.current.values()].includes(note)) Daw.noteOff(slot, note);
+    setCount(note, -1);
+  };
+
+  const ww = 100 / whiteCount;
+  return (
+    <View style={style}>
+      <div
+        ref={ref}
+        style={{ position: 'relative', width: '100%', height: '100%', touchAction: 'none', userSelect: 'none', WebkitUserSelect: 'none' }}
+        onContextMenu={(e) => e.preventDefault()}
+        onPointerDown={(e) => {
+          e.preventDefault();
+          (e.target as HTMLElement).releasePointerCapture?.(e.pointerId);
+          const p = local(e);
+          press(e.pointerId, noteAt(p.x, p.y, p.w, p.h), 0.45 + 0.55 * (p.y / p.h));
+        }}
+        onPointerMove={(e) => {
+          const cur = pointers.current.get(e.pointerId);
+          if (cur === undefined) return;
+          const p = local(e);
+          const n = noteAt(p.x, p.y, p.w, p.h);
+          if (n !== cur) {
+            release(e.pointerId);
+            press(e.pointerId, n, 0.45 + 0.55 * (p.y / p.h));
+          }
+        }}
+        onPointerUp={(e) => release(e.pointerId)}
+        onPointerCancel={(e) => release(e.pointerId)}
+        onPointerLeave={(e) => release(e.pointerId)}
+      >
+        {Array.from({ length: whiteCount }, (_, i) => {
+          const n = whiteNote(i);
+          return (
+            <div key={`w${i}`} style={{ position: 'absolute', left: `${i * ww}%`, width: `calc(${ww}% - 2px)`, top: 0, bottom: 0, marginLeft: 1, borderRadius: 4, background: held[n] ? '#ff5c33' : '#e8e8ec' }}>
+              {(n - baseNote) % 12 === 0 ? (
+                <span style={{ position: 'absolute', bottom: 6, width: '100%', textAlign: 'center', fontSize: 10, color: '#6e6e78', fontFamily: 'system-ui, sans-serif' }}>
+                  C{Math.floor(n / 12) - 1}
+                </span>
+              ) : null}
+            </div>
+          );
+        })}
+        {Array.from({ length: whiteCount - 1 }, (_, i) => {
+          if (!HAS_BLACK[i % 7]) return null;
+          const n = whiteNote(i) + 1;
+          return (
+            <div key={`b${i}`} style={{ position: 'absolute', left: `${(i + 1) * ww - ww * 0.31}%`, width: `${ww * 0.62}%`, top: 0, height: '60%', borderRadius: 4, background: held[n] ? '#ff5c33' : '#1e1e22', pointerEvents: 'none' }} />
+          );
+        })}
+      </div>
+    </View>
+  );
+}

@@ -2,11 +2,12 @@ import React, { useMemo, useRef, useState } from 'react';
 import { LayoutChangeEvent, PanResponder, StyleSheet, View } from 'react-native';
 import Svg, { Line, Path, Rect, Text as SvgText } from 'react-native-svg';
 
-import { Sampler } from '../modules/sampler-engine';
+import { Daw } from '../modules/daw-engine';
 
 export type Marker = { frame: number; color: string; draggable: boolean; label?: string };
 
 type Props = {
+  slot: number;
   pad: number;
   /** Bump to refetch peaks after the pad's audio changes. */
   version: number;
@@ -28,7 +29,7 @@ type Props = {
 const HANDLE_SLOP = 22; // px either side of a marker that grabs it
 
 export function Waveform(props: Props) {
-  const { pad, version, frames, viewStart, viewEnd, height = 200, markers, keep, highlight, cursor } = props;
+  const { slot, pad, version, frames, viewStart, viewEnd, height = 200, markers, keep, highlight, cursor } = props;
   const [width, setWidth] = useState(0);
 
   const span = Math.max(1, viewEnd - viewStart);
@@ -37,7 +38,7 @@ export function Waveform(props: Props) {
   const path = useMemo(() => {
     if (width <= 0 || frames <= 0) return '';
     const cols = Math.round(width);
-    const p = Sampler.getPeaks(pad, viewStart, viewEnd, cols);
+    const p = Daw.getPeaks(slot, pad, viewStart, viewEnd, cols);
     const mid = height / 2;
     const amp = height / 2 - 6;
     let d = '';
@@ -48,7 +49,7 @@ export function Waveform(props: Props) {
     }
     return d;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pad, version, frames, viewStart, viewEnd, width, height]);
+  }, [slot, pad, version, frames, viewStart, viewEnd, width, height]);
 
   // PanResponder is created once; read the latest props through a ref.
   const live = useRef({ props, width, span });

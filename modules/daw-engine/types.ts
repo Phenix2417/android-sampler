@@ -1,0 +1,90 @@
+import type { ViewProps } from 'react-native';
+
+export const PPQ = 960; // ticks per quarter note
+export const PAD_BASE_NOTE = 36; // sampler pad i plays MIDI note 36 + i
+export const MAX_TRACKS = 16;
+
+export const INSTRUMENT = { sampler: 0, synth: 1, audio: 2 } as const;
+
+export type EngineInfo = {
+  running: boolean;
+  sampleRate: number;
+  framesPerBurst: number;
+  bufferSizeFrames: number;
+  api: 'AAudio' | 'OpenSL ES' | 'Web Audio';
+  exclusive: boolean;
+  /** Estimated output latency in ms (-1 if unknown). */
+  outputLatencyMs: number;
+  xruns: number;
+  activeVoices: number;
+};
+
+export type TransportState = { playing: boolean; recording: boolean; tick: number };
+
+export type LoadResult = { frames: number; sampleRate: number; durationMs: number };
+
+export type RecordResult = {
+  audio: { assetId: number; startTick: number; frames: number; sampleRate: number } | null;
+  startTick: number;
+  /** Flat [slot, pitch, velocity, tick, on(1/0)] * n */
+  notes: number[];
+};
+
+export type AssetInfo = { assetId: number; frames: number; sampleRate: number };
+
+/** Same API on Android (C++ engine) and web (Web Audio stand-in). */
+export interface DawApi {
+  start(): Promise<EngineInfo>;
+  getInfo(): EngineInfo;
+
+  // arrangement (see src/daw/serialize.ts for the song layout)
+  setSong(data: number[]): void;
+  setTrackInstrument(slot: number, type: number): void;
+  setSynthParams(slot: number, values: number[]): void;
+
+  // sampler plugin
+  loadDefaultKit(slot: number): Promise<string[]>;
+  loadSample(slot: number, pad: number, uri: string): Promise<LoadResult>;
+  clearPad(slot: number, pad: number): void;
+  copyPad(slot: number, src: number, dst: number): void;
+  /** end -1 = to the end of the sample */
+  setPadParams(slot: number, pad: number, gain: number, pitch: number, gate: boolean, mono: boolean, start: number, end: number): void;
+  previewRegion(slot: number, pad: number, start: number, end: number): void;
+  getSampleInfo(slot: number, pad: number): { frames: number; sampleRate: number };
+  getPeaks(slot: number, pad: number, start: number, end: number, buckets: number): number[];
+
+  // live playing (recorded while recording)
+  noteOn(slot: number, pitch: number, velocity: number): void;
+  noteOff(slot: number, pitch: number): void;
+  allNotesOff(): void;
+
+  // transport
+  play(): void;
+  stop(): void;
+  setPosition(tick: number): void;
+  setMetronome(on: boolean): void;
+  getTransport(): TransportState;
+  requestMicPermission(): Promise<{ granted: boolean }>;
+  startRecording(audio: boolean): Promise<void>;
+  stopRecording(): Promise<RecordResult>;
+
+  // audio clips
+  importAudio(uri: string): Promise<AssetInfo>;
+  getAssetPeaks(assetId: number, start: number, end: number, buckets: number): number[];
+}
+
+export type PadGridProps = ViewProps & {
+  slot: number;
+  /** 16 labels, index = pad (0 = bottom-left). Empty string = empty pad. */
+  labels: string[];
+  selectedPad?: number;
+  haptics?: boolean;
+  onPadDown?: (event: { nativeEvent: { pad: number } }) => void;
+};
+
+export type KeyboardProps = ViewProps & {
+  slot: number;
+  /** Lowest C shown (MIDI note). */
+  baseNote: number;
+  octaves?: number;
+};

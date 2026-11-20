@@ -1,5 +1,3 @@
-import type { SamplerApi } from '../modules/sampler-engine';
-
 export type Slice = { start: number; end: number };
 
 /** Marker list (slice start frames, first is 0) -> slices covering the whole sample. */
@@ -19,15 +17,14 @@ export function equalMarkers(frames: number, n: number): number[] {
  * sensitivity 0-100: higher finds more (quieter / less sudden) hits.
  */
 export function detectTransients(
-  engine: SamplerApi,
-  pad: number,
+  getPeaks: (start: number, end: number, buckets: number) => number[],
   frames: number,
   sampleRate: number,
   sensitivity: number,
 ): number[] {
   const hop = Math.max(64, Math.round(sampleRate * 0.005)); // ~5 ms resolution
   const buckets = Math.min(200_000, Math.ceil(frames / hop));
-  const peaks = engine.getPeaks(pad, 0, frames, buckets);
+  const peaks = getPeaks(0, frames, buckets);
   const env = new Float32Array(buckets);
   let max = 0;
   for (let i = 0; i < buckets; i++) {

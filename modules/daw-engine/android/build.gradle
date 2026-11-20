@@ -1,0 +1,40 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'expo.modules.dawengine'
+version = '0.1.0'
+
+android {
+  namespace "expo.modules.dawengine"
+  defaultConfig {
+    versionCode 1
+    versionName "0.1.0"
+    externalNativeBuild {
+      cmake {
+        arguments "-DANDROID_STL=c++_shared"
+      }
+    }
+  }
+  externalNativeBuild {
+    cmake {
+      path "src/main/cpp/CMakeLists.txt"
+      version "3.22.1"
+    }
+  }
+  buildFeatures {
+    prefab true
+  }
+  packagingOptions {
+    // React Native also ships libc++_shared.so
+    pickFirst "**/libc++_shared.so"
+  }
+  lintOptions {
+    abortOnError false
+  }
+}
+
+dependencies {
+  implementation 'com.google.oboe:oboe:1.9.3'
+}

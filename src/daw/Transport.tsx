@@ -1,0 +1,189 @@
+import { useMemo, useRef, useState } from 'react';
+import { Alert, PanResponder, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+
+import { Daw, PPQ } from '../../modules/daw-engine';
+import { C } from '../ui';
+import { BAR, Clip, framesToTicks, Note, uid } from './model';
+import { getTransportNow, useStore, useTransport, useTransportListener } from './store';
+
+export function notify(title: string, msg: string) {
+  if (Platform.OS === 'web') window.alert(`${title}\n${msg}`);
+  else Alert.alert(title, msg);
+}
+
+function Position() {
+  const [text, setText] = useState('1.1.1');
+  useTransportListener((t) => {
+    const bar = Math.floor(t.tick / BAR) + 1;
+    const beat = Math.floor((t.tick % BAR) / PPQ) + 1;
+    const six = Math.floor((t.tick % PPQ) / (PPQ / 4)) + 1;
+    const s = `${bar}.${beat}.${six}`;
+    setText((p) => (p === s ? p : s));
+  });
+  return <Text style={styles.position}>{text}</Text>;
+}
+
+function TButton({ label, onPress, active, color, disabled }: { label: string; onPress: () => void; active?: boolean; color?: string; disabled?: boolean }) {
+  return (
+    <Pressable onPress={onPress} disabled={disabled} hitSlop={4} style={({ pressed }) => [styles.tbtn, active && { backgroundColor: color ?? C.accentDim }, (pressed || disabled) && { opacity: 0.4 }]}>
+      <Text style={[styles.tbtnText, active && color === C.rec && { color: '#fff' }]}>{label}</Text>
+    </Pressable>
+  );
+}
+
+export function Transport() {
+  const { project, update, undo, redo, canUndo, canRedo, selectedTrackId, beginGesture, endGesture } = useStore();
+  const t = useTransport();
+  const busy = useRef(false);
+  // Drag the BPM up/down to change tempo (1 BPM per 6 px).
+  const bpmStart = useRef(0);
+  const bpmLive = useRef({ update, beginGesture, endGesture, bpm: project.bpm });
+  bpmLive.current = { update, beginGesture, endGesture, bpm: project.bpm };
+  const bpmResponder = useMemo(
+    () =>
+      PanResponder.create({
+        onStartShouldSetPanResponder: () => true,
+        onMoveShouldSetPanResponder: () => true,
+        onPanResponderGrant: () => {
+          bpmStart.current = bpmLive.current.bpm;
+          bpmLive.current.beginGesture();
+        },
+        onPanResponderMove: (_e, g) => {
+          const bpm = Math.max(40, Math.min(300, Math.round(bpmStart.current - g.dy / 6)));
+          bpmLive.current.update((p) => (p.bpm === bpm ? p : { ...p, bpm }), false);
+        },
+        onPanResponderRelease: () => bpmLive.current.endGesture(),
+        onPanResponderTerminate: () => bpmLive.current.endGesture(),
+      }),
+    [],
+  );
+
+  const togglePlay = () => {
+    if (t.recording) return void stopRecording();
+    if (t.playing) Daw.stop();
+    else Daw.play();
+  };
+
+  const startRecording = async () => {
+    if (busy.current) return;
+    busy.current = true;
+    try {
+      let armed = project.tracks.find((tr) => tr.type === 'audio' && tr.armed);
+      const sel = project.tracks.find((tr) => tr.id === selectedTrackId);
+      if (!armed && sel?.type === 'audio') armed = sel;
+      if (armed) {
+        const perm = await Daw.requestMicPermission();
+        if (!perm.granted) {
+          notify('Microphone', 'Recording an audio track needs microphone access.');
+          return;
+        }
+      }
+      if (t.playing) Daw.stop();
+      await Daw.startRecording(!!armed);
+    } catch (e) {
+      notify('Recording', String(e));
+    } finally {
+      busy.current = false;
+    }
+  };
+
+  const stopRecording = async () => {
+    if (busy.current) return;
+    busy.current = true;
+    try {
+      const endTick = getTransportNow().tick;
+      const r = await Daw.stopRecording();
+      update((p) => {
+        let tracks = p.tracks;
+        // Audio take -> clip on the armed (or selected) audio track.
+        if (r.audio) {
+          const target = p.tracks.find((tr) => tr.type === 'audio' && tr.armed) ?? p.tracks.find((tr) => tr.id === selectedTrackId && tr.type === 'audio');
+          if (target) {
+            const clip: Clip = {
+              id: uid('c'),
+              kind: 'audio',
+              start: r.audio.startTick,
+              length: Math.max(PPQ / 4, framesToTicks(r.audio.frames, p.bpm, r.audio.sampleRate)),
+              assetId: r.audio.assetId,
+              offsetFrames: 0,
+              frames: r.audio.frames,
+              sampleRate: r.audio.sampleRate,
+              name: 'Take',
+            };
+            tracks = tracks.map((tr) => (tr.id === target.id ? { ...tr, clips: [...tr.clips, clip] } : tr));
+          }
+        }
+        // MIDI: pair note-ons/offs per slot, one new clip per track, whole bars.
+        const bySlot = new Map<number, { pitch: number; vel: number; on: number; off: number }[]>();
+        const open = new Map<string, { pitch: number; vel: number; on: number }>();
+        const n = r.notes;
+        for (let i = 0; i + 4 < n.length + 1; i += 5) {
+          const [slot, pitch, vel, tick, on] = [n[i], n[i + 1], n[i + 2], n[i + 3], n[i + 4]];
+          const key = `${slot}:${pitch}`;
+          if (on) open.set(key, { pitch, vel, on: tick });
+          else {
+            const o = open.get(key);
+            if (!o) continue;
+            open.delete(key);
+            if (!bySlot.has(slot)) bySlot.set(slot, []);
+            bySlot.get(slot)!.push({ ...o, off: Math.max(tick, o.on + 30) });
+          }
+        }
+        open.forEach((o, key) => {
+          const slot = Number(key.split(':')[0]);
+          if (!bySlot.has(slot)) bySlot.set(slot, []);
+          bySlot.get(slot)!.push({ ...o, off: Math.max(endTick, o.on + 30) });
+        });
+        bySlot.forEach((list, slot) => {
+          const track = tracks.find((tr) => tr.slot === slot && tr.type !== 'audio');
+          if (!track || !list.length) return;
+          const q = p.quantizeRecording ? PPQ / 4 : 1;
+          const snap = (x: number) => Math.round(x / q) * q;
+          const first = Math.min(...list.map((x) => x.on));
+          const last = Math.max(...list.map((x) => x.off));
+          const start = Math.floor(Math.min(first, r.startTick) / BAR) * BAR;
+          const length = Math.max(BAR, Math.ceil((last - start) / BAR) * BAR);
+          const notes: Note[] = list.map((x) => {
+            const on = snap(x.on) - start;
+            return { id: uid('n'), tick: Math.max(0, on), length: Math.max(q === 1 ? 30 : q, snap(x.off - x.on)), pitch: x.pitch, vel: x.vel };
+          });
+          const clip: Clip = { id: uid('c'), kind: 'midi', start, length, notes };
+          tracks = tracks.map((tr) => (tr.id === track.id ? { ...tr, clips: [...tr.clips, clip] } : tr));
+        });
+        return tracks === p.tracks ? p : { ...p, tracks };
+      });
+    } catch (e) {
+      notify('Recording', String(e));
+    } finally {
+      busy.current = false;
+    }
+  };
+
+  return (
+    <View style={styles.bar}>
+      <TButton label="⏮" onPress={() => Daw.setPosition(project.loopOn ? project.loopStart : 0)} />
+      <TButton label={t.playing ? '■' : '▶'} onPress={togglePlay} active={t.playing && !t.recording} />
+      <TButton label="●" onPress={() => (t.recording ? stopRecording() : startRecording())} active={t.recording} color={C.rec} />
+      <Position />
+      <View style={styles.bpm} {...bpmResponder.panHandlers}>
+        <Text style={styles.bpmValue}>{project.bpm}</Text>
+        <Text style={styles.bpmLabel}>BPM ↕</Text>
+      </View>
+      <TButton label="⟲" onPress={() => update((p) => ({ ...p, loopOn: !p.loopOn }))} active={project.loopOn} />
+      <TButton label="♩" onPress={() => update((p) => ({ ...p, metronome: !p.metronome }))} active={project.metronome} />
+      <View style={{ flex: 1 }} />
+      <TButton label="↶" onPress={undo} disabled={!canUndo} />
+      <TButton label="↷" onPress={redo} disabled={!canRedo} />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  bar: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 6, backgroundColor: C.panel, borderBottomWidth: 1, borderBottomColor: C.line },
+  tbtn: { minWidth: 34, height: 36, borderRadius: 8, backgroundColor: C.raised, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
+  tbtnText: { color: C.text, fontSize: 16, fontWeight: '700' },
+  position: { color: C.text, fontSize: 15, fontWeight: '700', fontVariant: ['tabular-nums'], minWidth: 54, textAlign: 'center' },
+  bpm: { alignItems: 'center', minWidth: 46, paddingVertical: 2, borderRadius: 8, backgroundColor: '#ffffff0a' },
+  bpmValue: { color: C.text, fontSize: 15, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  bpmLabel: { color: C.dim, fontSize: 9 },
+});
