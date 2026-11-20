@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, LayoutChangeEvent, PanResponder, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Daw, PAD_BASE_NOTE, PPQ } from '../../modules/daw-engine';
-import { Button, C, Slider } from '../ui';
+import { Button, C, Knob } from '../ui';
 import { BAR, MidiClip, Note, noteName, Project, Track, uid } from './model';
 import { useStore, useTransportListener } from './store';
 
@@ -295,7 +295,7 @@ function NotePanel(props: {
   const cents = n.cents ?? 0;
   const pos = `${Math.floor(n.tick / BAR) + 1}.${Math.floor((n.tick % BAR) / PPQ) + 1}.${Math.floor((n.tick % PPQ) / (PPQ / 4)) + 1}`;
   const sixteenths = Math.round((n.length / PPQ) * 4 * 100) / 100;
-  const slide = { onStart: props.onBegin, onEnd: props.onEnd, compact: true, color };
+  const turn = { onStart: props.onBegin, onEnd: props.onEnd, color };
 
   // Slides up from the bottom when it appears.
   const rise = useRef(new Animated.Value(40)).current;
@@ -315,24 +315,20 @@ function NotePanel(props: {
           <Text style={{ color: C.text, fontWeight: '700' }}>✕</Text>
         </Pressable>
       </View>
-      <View style={styles.panelSliders}>
-        <View style={styles.panelSlider}>
-          <Slider label="Velocity" value={n.vel} min={0.01} max={1} format={(v) => `${Math.round(v * 127)}`} onChange={(v) => props.onChange({ vel: v }, false)} {...slide} />
-        </View>
-        <View style={styles.panelSlider}>
-          <Slider
-            label="Pan"
-            value={pan}
-            min={-1}
-            max={1}
-            format={(v) => (Math.abs(v) < 0.02 ? 'C' : v < 0 ? `L${Math.round(-v * 100)}` : `R${Math.round(v * 100)}`)}
-            onChange={(v) => props.onChange({ pan: Math.abs(v) < 0.04 ? 0 : v }, false)}
-            {...slide}
-          />
-        </View>
-        <View style={styles.panelSlider}>
-          <Slider label="Tune" value={cents} min={-50} max={50} step={1} format={(v) => `${v > 0 ? '+' : ''}${Math.round(v)}ct`} onChange={(v) => props.onChange({ cents: v }, false)} {...slide} />
-        </View>
+      <View style={styles.panelKnobs}>
+        <Knob label="Velocity" value={n.vel} min={0.01} max={1} defaultValue={0.8} format={(v) => `${Math.round(v * 127)}`} onChange={(v) => props.onChange({ vel: v }, false)} {...turn} />
+        <Knob
+          label="Pan"
+          value={pan}
+          min={-1}
+          max={1}
+          bipolar
+          defaultValue={0}
+          format={(v) => (Math.abs(v) < 0.02 ? 'C' : v < 0 ? `L${Math.round(-v * 100)}` : `R${Math.round(v * 100)}`)}
+          onChange={(v) => props.onChange({ pan: Math.abs(v) < 0.04 ? 0 : v }, false)}
+          {...turn}
+        />
+        <Knob label="Tune" value={cents} min={-50} max={50} step={1} bipolar defaultValue={0} format={(v) => `${v > 0 ? '+' : ''}${Math.round(v)} ct`} onChange={(v) => props.onChange({ cents: v }, false)} {...turn} />
       </View>
       <View style={styles.panelRow}>
         <Text style={styles.small}>Length</Text>
@@ -383,8 +379,7 @@ const styles = StyleSheet.create({
   noteSel: { borderColor: '#fff', borderWidth: 2, opacity: 1 },
   panel: { backgroundColor: '#24242a', borderTopWidth: 1, borderTopColor: '#ffffff26', paddingHorizontal: 10, paddingTop: 8, paddingBottom: 8, gap: 8 },
   panelHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  panelSliders: { flexDirection: 'row', gap: 10 },
-  panelSlider: { flex: 1 },
+  panelKnobs: { flexDirection: 'row', justifyContent: 'space-around', paddingVertical: 2 },
   panelRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   bubbleDot: { width: 10, height: 10, borderRadius: 5 },
   bubbleTitle: { color: C.text, fontSize: 14, fontWeight: '700', flex: 1 },

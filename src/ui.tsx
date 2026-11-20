@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import { LayoutChangeEvent, PanResponder, Pressable, StyleSheet, Text, View, ViewStyle } from 'react-native';
+import Svg, { Circle, Path } from 'react-native-svg';
 
 export const C = {
   bg: '#121214',
@@ -172,6 +173,97 @@ export function Fader(props: { value: number; onChange: (v: number) => void; onS
   );
 }
 
+/**
+ * Rotary knob. Drag up/down to turn (about 160 px for the full range), double-tap to reset.
+ * bipolar: the arc grows from the centre (pan, tune) instead of from the minimum.
+ */
+export function Knob(props: {
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  defaultValue?: number;
+  step?: number;
+  bipolar?: boolean;
+  size?: number;
+  format: (v: number) => string;
+  onChange: (v: number) => void;
+  onStart?: () => void;
+  onEnd?: () => void;
+  color?: string;
+}) {
+  const { label, value, min, max, bipolar, size = 58, format, color = C.accent } = props;
+  const live = useRef(props);
+  live.current = props;
+  const start = useRef(0);
+  const lastTap = useRef(0);
+
+  const responder = useMemo(
+    () =>
+      PanResponder.create({
+        onStartShouldSetPanResponder: () => true,
+        onMoveShouldSetPanResponder: () => true,
+        onPanResponderTerminationRequest: () => false,
+        onPanResponderGrant: () => {
+          const p = live.current;
+          start.current = (p.value - p.min) / (p.max - p.min);
+          p.onStart?.();
+          const now = Date.now();
+          if (now - lastTap.current < 300 && p.defaultValue !== undefined) p.onChange(p.defaultValue);
+          lastTap.current = now;
+        },
+        onPanResponderMove: (_e, g) => {
+          const p = live.current;
+          const n = Math.max(0, Math.min(1, start.current - (g.dy - g.dx * 0.25) / 160));
+          let v = p.min + n * (p.max - p.min);
+          if (p.step) v = Math.round(v / p.step) * p.step;
+          p.onChange(v);
+        },
+        onPanResponderRelease: () => live.current.onEnd?.(),
+        onPanResponderTerminate: () => live.current.onEnd?.(),
+      }),
+    [],
+  );
+
+  // 270° sweep from -135° (min) to +135° (max), 0° = straight up.
+  const n = Math.max(0, Math.min(1, (value - min) / (max - min)));
+  const r = size / 2 - 5;
+  const c = size / 2;
+  const pt = (deg: number) => {
+    const a = ((deg - 90) * Math.PI) / 180;
+    return `${(c + r * Math.cos(a)).toFixed(2)} ${(c + r * Math.sin(a)).toFixed(2)}`;
+  };
+  const arc = (from: number, to: number) => {
+    if (Math.abs(to - from) < 0.5) return '';
+    const [a, b] = from < to ? [from, to] : [to, from];
+    return `M${pt(a)} A${r} ${r} 0 ${b - a > 180 ? 1 : 0} 1 ${pt(b)}`;
+  };
+  const angle = -135 + n * 270;
+  const origin = bipolar ? 0 : -135;
+  const ia = ((angle - 90) * Math.PI) / 180;
+
+  return (
+    <View style={ui.knobWrap}>
+      <View style={{ width: size, height: size }} {...responder.panHandlers}>
+        <View pointerEvents="none">
+          <Svg width={size} height={size}>
+            <Path d={arc(-135, 135)} stroke="#3a3a42" strokeWidth={5} strokeLinecap="round" fill="none" />
+            <Path d={arc(origin, angle)} stroke={color} strokeWidth={5} strokeLinecap="round" fill="none" />
+            <Circle cx={c} cy={c} r={r - 8} fill="#2e2e35" />
+            <Path d={`M${c + (r - 16) * Math.cos(ia)} ${c + (r - 16) * Math.sin(ia)} L${c + (r - 9) * Math.cos(ia)} ${c + (r - 9) * Math.sin(ia)}`} stroke="#fff" strokeWidth={3} strokeLinecap="round" />
+          </Svg>
+        </View>
+      </View>
+      <Text style={ui.knobValue} numberOfLines={1}>
+        {format(value)}
+      </Text>
+      <Text style={ui.knobLabel} numberOfLines={1}>
+        {label}
+      </Text>
+    </View>
+  );
+}
+
 export const ui = StyleSheet.create({
   row: { flexDirection: 'row', gap: 8, flexWrap: 'wrap', alignItems: 'center' },
   button: { backgroundColor: C.raised, paddingVertical: 10, paddingHorizontal: 14, borderRadius: 8, alignItems: 'center', justifyContent: 'center', minHeight: 40 },
@@ -189,6 +281,9 @@ export const ui = StyleSheet.create({
   section: { color: C.dim, fontSize: 12, fontWeight: '700', marginTop: 6 },
   sliderWrap: { gap: 4, minWidth: 140, flexGrow: 1, flexBasis: 140 },
   sliderCompact: { gap: 4, alignSelf: 'stretch' },
+  knobWrap: { alignItems: 'center', minWidth: 64 },
+  knobValue: { color: C.text, fontSize: 12, fontWeight: '600', fontVariant: ['tabular-nums'], marginTop: 2 },
+  knobLabel: { color: C.dim, fontSize: 11 },
   sliderHead: { flexDirection: 'row', justifyContent: 'space-between' },
   sliderLabel: { color: C.dim, fontSize: 12 },
   sliderValue: { color: C.text, fontSize: 12, fontVariant: ['tabular-nums'] },
