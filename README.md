@@ -47,21 +47,22 @@ Expo Go won't work because the app contains custom native code.
 
 Expo Go can't load the custom native engine, so the app detects that and switches to **Expo Go mode**. The same Web Audio engine as the web preview runs in a hidden WebView (`modules/daw-engine/go/`), with React Native pads and keys. Everything works except phone-audio capture; latency is roughly 40–80 ms instead of native.
 
-Expo Go loads the app from a dev server. Published EAS Updates can't be opened in Expo Go.
+### Hosted on Expo (no dev server)
 
-**On the Pixel itself (Linux Terminal):**
+Every push to `main` publishes the app to Expo's servers with EAS Update (`.github/workflows/expo-go-update.yml`, about 2 minutes, no APK build). It's published with runtime version `exposdk:<SDK>` (`runtimeVersion.policy: "sdkVersion"`), the only kind Expo Go opens.
 
-```bash
-# once: Node 22 + the project
-curl -fsSL https://deb.nodesource.com/setup_22.x | sudo bash - && sudo apt install -y nodejs git
-git clone https://github.com/Phenix2417/android-sampler && cd android-sampler && npm install
+One-time setup:
+1. Create a free account at expo.dev, then **Account settings → Access tokens → Create token**.
+2. In GitHub: **Settings → Secrets and variables → Actions → New repository secret**, name `EXPO_TOKEN`, and paste the token.
+3. Run **Actions → Publish to Expo Go → Run workflow** (or push to `main`).
+4. Sign in to **Expo Go** with the same Expo account (projects are private).
+5. Open the run's summary for the `exp://u.expo.dev/…` link and QR code. The "always the latest" link stays the same, so bookmark it.
 
-npm run go          # starts Metro on port 8081 — allow the port when Android asks
-```
+The installed APK is unaffected: `updates.enabled` is `false`, so it never downloads updates.
 
-Then in Expo Go, choose **Enter URL manually** → `exp://127.0.0.1:8081`. If that doesn't connect, stop it and run `npm run go:tunnel`, then open the `exp://…exp.direct` URL it prints.
+### Dev server (optional)
 
-**From a computer on the same Wi-Fi:** `npm install && npm run go`, then scan the QR code with Expo Go.
+`npm run go` (or `npm run go:tunnel`) and scan the QR code with Expo Go.
 
 After changing `modules/daw-engine/web/*`, run `npm run build:go-engine` to rebuild the WebView bundle.
 
