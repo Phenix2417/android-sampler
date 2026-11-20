@@ -1,5 +1,6 @@
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useState } from 'react';
+import { ComponentProps, useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
@@ -13,11 +14,12 @@ import { notify, Transport } from './src/daw/Transport';
 import { C } from './src/ui';
 
 type Tab = 'arrange' | 'piano' | 'mixer' | 'instrument';
-const TABS: { key: Tab; label: string }[] = [
-  { key: 'arrange', label: 'Arrange' },
-  { key: 'piano', label: 'Piano roll' },
-  { key: 'instrument', label: 'Instrument' },
-  { key: 'mixer', label: 'Mixer' },
+type IconName = ComponentProps<typeof MaterialCommunityIcons>['name'];
+const TABS: { key: Tab; label: string; icon: IconName }[] = [
+  { key: 'arrange', label: 'Arrange', icon: 'format-align-left' },
+  { key: 'piano', label: 'Piano roll', icon: 'piano' },
+  { key: 'instrument', label: 'Instrument', icon: 'knob' },
+  { key: 'mixer', label: 'Mixer', icon: 'tune-vertical' },
 ];
 
 export default function Root() {
@@ -49,8 +51,15 @@ function App() {
       <EngineHost />
       <View style={styles.tabs}>
         {TABS.map((t) => (
-          <Pressable key={t.key} onPress={() => setTab(t.key)} style={[styles.tab, tab === t.key && styles.tabOn]}>
-            <Text style={[styles.tabText, tab === t.key && styles.tabTextOn]}>{t.label}</Text>
+          <Pressable
+            key={t.key}
+            onPress={() => setTab(t.key)}
+            style={[styles.tab, tab === t.key && styles.tabOn]}
+            accessibilityRole="tab"
+            accessibilityLabel={t.label}
+            accessibilityState={{ selected: tab === t.key }}
+          >
+            <MaterialCommunityIcons name={t.icon} size={24} color={tab === t.key ? C.text : C.dim} />
           </Pressable>
         ))}
       </View>
@@ -91,8 +100,6 @@ const styles = StyleSheet.create({
   status: { color: C.dim, fontSize: 10, paddingHorizontal: 10, paddingVertical: 3, backgroundColor: C.panel },
   content: { flex: 1 },
   tabs: { flexDirection: 'row', backgroundColor: C.panel, borderBottomWidth: 1, borderBottomColor: C.line },
-  tab: { flex: 1, paddingVertical: 12, alignItems: 'center' },
+  tab: { flex: 1, paddingVertical: 10, alignItems: 'center' },
   tabOn: { borderBottomWidth: 2, borderBottomColor: C.accent, marginBottom: -1 },
-  tabText: { color: C.dim, fontSize: 13, fontWeight: '600' },
-  tabTextOn: { color: C.text },
 });

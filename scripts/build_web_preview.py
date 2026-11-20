@@ -3,7 +3,9 @@ is locked to a Pixel 10a screen (1080x2424 px at 2.625 density = 412 x 923 dp).
 
 Usage: python3 scripts/build_web_preview.py dist out/index.html
 """
+import base64
 import glob
+import os
 import re
 import sys
 
@@ -11,7 +13,17 @@ DEVICE_W, DEVICE_H = 412, 923  # Pixel 10a in dp / CSS px
 
 dist, out = sys.argv[1], sys.argv[2]
 html = open(f"{dist}/index.html").read()
-js = open(glob.glob(f"{dist}/_expo/static/js/web/*.js")[0]).read().replace("</script", "<\\/script")
+js = open(glob.glob(f"{dist}/_expo/static/js/web/*.js")[0]).read()
+
+# Inline the icon fonts the app actually uses (others are never loaded) as data URIs, so the
+# single-file page needs no asset server.
+USED_FONTS = ("MaterialCommunityIcons",)
+for m in set(re.findall(r'"(/assets/[^"]+\.ttf)"', js)):
+    if os.path.basename(m).split(".")[0] in USED_FONTS:
+        data = base64.b64encode(open(dist + m, "rb").read()).decode()
+        js = js.replace(f'"{m}"', f'"data:font/ttf;base64,{data}"')
+
+js = js.replace("</script", "<\\/script")
 html = re.sub(r'<script src="[^"]+" defer></script>', lambda m: "<script>" + js + "</script>", html)
 html = html.replace("<!doctype html>", "<!DOCTYPE html>")
 html = re.sub(r"<title>[^<]*</title>", "<title>Mobile DAW web preview</title>", html)
