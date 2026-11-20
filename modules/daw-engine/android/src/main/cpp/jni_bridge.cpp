@@ -1,0 +1,168 @@
+// JNI entry points for expo.modules.dawengine.DawNative (Kotlin object, @JvmStatic externals).
+// Everything here either pushes a command onto the engine's lock-free queue or reads state.
+#include <jni.h>
+
+#include <memory>
+#include <vector>
+
+#include "DawEngine.h"
+
+using daw::DawEngine;
+
+#define JNI_FN(name) Java_expo_modules_dawengine_DawNative_##name
+
+namespace {
+DawEngine &E() { return DawEngine::instance(); }
+
+std::shared_ptr<daw::SampleData> toSampleData(JNIEnv *env, jfloatArray stereo, jint sampleRate) {
+    const jsize len = env->GetArrayLength(stereo);
+    if (len < 4 || sampleRate <= 0) return nullptr;
+    auto d = std::make_shared<daw::SampleData>();
+    d->data.resize(static_cast<size_t>(len));
+    env->GetFloatArrayRegion(stereo, 0, len, d->data.data());
+    d->frames = len / 2;
+    d->sampleRate = sampleRate;
+    return d;
+}
+
+jfloatArray peaksArray(JNIEnv *env, const std::shared_ptr<const daw::SampleData> &d, jlong start, jlong end, jint buckets) {
+    if (!d || buckets <= 0 || buckets > 200000) return env->NewFloatArray(0);
+    std::vector<float> out(static_cast<size_t>(buckets) * 2);
+    daw::computePeaks(*d, start, end, buckets, out.data());
+    jfloatArray arr = env->NewFloatArray(buckets * 2);
+    env->SetFloatArrayRegion(arr, 0, buckets * 2, out.data());
+    return arr;
+}
+
+jdoubleArray doubles(JNIEnv *env, const std::vector<double> &v) {
+    jdoubleArray arr = env->NewDoubleArray(static_cast<jsize>(v.size()));
+    if (!v.empty()) env->SetDoubleArrayRegion(arr, 0, static_cast<jsize>(v.size()), v.data());
+    return arr;
+}
+}  // namespace
+
+extern "C" {
+
+JNIEXPORT void JNICALL JNI_FN(nativeSetDefaultStreamValues)(JNIEnv *, jclass, jint sampleRate, jint framesPerBurst) {
+    oboe::DefaultStreamValues::SampleRate = sampleRate;
+    oboe::DefaultStreamValues::FramesPerBurst = framesPerBurst;
+}
+
+JNIEXPORT jboolean JNICALL JNI_FN(nativeStart)(JNIEnv *, jclass) { return E().start(); }
+JNIEXPORT void JNICALL JNI_FN(nativeShutdown)(JNIEnv *, jclass) { E().shutdown(); }
+JNIEXPORT void JNICALL JNI_FN(nativeCollectGarbage)(JNIEnv *, jclass) { E().collectGarbage(); }
+
+// [running, sampleRate, framesPerBurst, bufferSize, aaudio, exclusive, latencyMs, xruns, voices]
+JNIEXPORT jdoubleArray JNICALL JNI_FN(nativeGetInfo)(JNIEnv *env, jclass) {
+    auto i = E().info();
+    return doubles(env, {i.running ? 1.0 : 0.0, double(i.sampleRate), double(i.framesPerBurst), double(i.bufferSizeFrames),
+                         i.aaudio ? 1.0 : 0.0, i.exclusive ? 1.0 : 0.0, i.latencyMs, double(i.xruns), double(i.activeVoices)});
+}
+
+// ---- arrangement ----
+
+JNIEXPORT jboolean JNICALL JNI_FN(nativeSetSong)(JNIEnv *env, jclass, jdoubleArray data) {
+    const jsize n = env->GetArrayLength(data);
+    std::vector<double> v(static_cast<size_t>(n));
+    env->GetDoubleArrayRegion(data, 0, n, v.data());
+    return E().setSong(v.data(), v.size());
+}
+
+JNIEXPORT jboolean JNICALL JNI_FN(nativeSetTrackInstrument)(JNIEnv *, jclass, jint slot, jint type) {
+    return E().setTrackInstrument(slot, type);
+}
+
+JNIEXPORT void JNICALL JNI_FN(nativeSetSynthParams)(JNIEnv *env, jclass, jint slot, jfloatArray values) {
+    const jsize n = env->GetArrayLength(values);
+    std::vector<float> v(static_cast<size_t>(n));
+    env->GetFloatArrayRegion(values, 0, n, v.data());
+    E().setSynthParams(slot, v.data(), n);
+}
+
+// ---- sampler plugin ----
+
+JNIEXPORT jboolean JNICALL JNI_FN(nativeSamplerLoadPcm)(JNIEnv *env, jclass, jint slot, jint pad, jfloatArray stereo, jint sr) {
+    auto d = toSampleData(env, stereo, sr);
+    return d && E().samplerLoad(slot, pad, std::move(d));
+}
+
+JNIEXPORT void JNICALL JNI_FN(nativeSamplerClearPad)(JNIEnv *, jclass, jint slot, jint pad) { E().samplerLoad(slot, pad, nullptr); }
+
+JNIEXPORT void JNICALL JNI_FN(nativeSamplerCopyPad)(JNIEnv *, jclass, jint slot, jint src, jint dst) { E().samplerCopyPad(slot, src, dst); }
+
+JNIEXPORT void JNICALL JNI_FN(nativeSamplerSetPadParams)(JNIEnv *, jclass, jint slot, jint pad, jfloat gain, jfloat pitch,
+                                                         jboolean gate, jboolean mono, jlong start, jlong end) {
+    daw::PadParams p;
+    p.gain = gain;
+    p.pitchSemitones = pitch;
+    p.gate = gate == JNI_TRUE;
+    p.mono = mono == JNI_TRUE;
+    p.startFrame = start < 0 ? 0 : start;
+    p.endFrame = end;
+    E().samplerSetPadParams(slot, pad, p);
+}
+
+JNIEXPORT void JNICALL JNI_FN(nativeSamplerPreview)(JNIEnv *, jclass, jint slot, jint pad, jlong start, jlong end) {
+    E().samplerPreview(slot, pad, start, end);
+}
+
+// [frames, sampleRate]; frames 0 if empty
+JNIEXPORT jdoubleArray JNICALL JNI_FN(nativeSamplerGetSampleInfo)(JNIEnv *env, jclass, jint slot, jint pad) {
+    auto d = E().samplerPadData(slot, pad);
+    return doubles(env, {d ? double(d->frames) : 0.0, d ? double(d->sampleRate) : 0.0});
+}
+
+JNIEXPORT jfloatArray JNICALL JNI_FN(nativeSamplerGetPeaks)(JNIEnv *env, jclass, jint slot, jint pad, jlong start, jlong end, jint buckets) {
+    return peaksArray(env, E().samplerPadData(slot, pad), start, end, buckets);
+}
+
+// ---- live playing ----
+
+JNIEXPORT void JNICALL JNI_FN(nativeNoteOn)(JNIEnv *, jclass, jint slot, jint pitch, jfloat velocity) { E().noteOn(slot, pitch, velocity); }
+JNIEXPORT void JNICALL JNI_FN(nativeNoteOff)(JNIEnv *, jclass, jint slot, jint pitch) { E().noteOff(slot, pitch); }
+JNIEXPORT void JNICALL JNI_FN(nativeAllNotesOff)(JNIEnv *, jclass) { E().allNotesOff(); }
+
+// ---- transport ----
+
+JNIEXPORT void JNICALL JNI_FN(nativePlay)(JNIEnv *, jclass) { E().play(); }
+JNIEXPORT void JNICALL JNI_FN(nativeStop)(JNIEnv *, jclass) { E().stop(); }
+JNIEXPORT void JNICALL JNI_FN(nativeSetPosition)(JNIEnv *, jclass, jdouble tick) { E().setPosition(tick); }
+JNIEXPORT void JNICALL JNI_FN(nativeSetMetronome)(JNIEnv *, jclass, jboolean on) { E().setMetronome(on == JNI_TRUE); }
+
+// [playing, recording, tick]
+JNIEXPORT jdoubleArray JNICALL JNI_FN(nativeGetTransport)(JNIEnv *env, jclass) {
+    auto t = E().transport();
+    return doubles(env, {t.playing ? 1.0 : 0.0, t.recording ? 1.0 : 0.0, t.tick});
+}
+
+JNIEXPORT jboolean JNICALL JNI_FN(nativeStartRecording)(JNIEnv *, jclass, jboolean audio) {
+    return E().startRecording(audio == JNI_TRUE);
+}
+
+// [assetId, startTick, frames, sampleRate]
+JNIEXPORT jdoubleArray JNICALL JNI_FN(nativeStopRecording)(JNIEnv *env, jclass) {
+    auto r = E().stopRecording();
+    return doubles(env, {double(r.assetId), r.startTick, double(r.frames), double(r.sampleRate)});
+}
+
+// flat [slot, pitch, velocity, tick, on] * n
+JNIEXPORT jdoubleArray JNICALL JNI_FN(nativeTakeRecordedNotes)(JNIEnv *env, jclass) {
+    std::vector<double> v;
+    for (const auto &n : E().takeRecordedNotes()) {
+        v.insert(v.end(), {double(n.slot), double(n.pitch), double(n.velocity), n.tick, n.on ? 1.0 : 0.0});
+    }
+    return doubles(env, v);
+}
+
+// ---- audio assets ----
+
+JNIEXPORT jint JNICALL JNI_FN(nativeAddAsset)(JNIEnv *env, jclass, jfloatArray stereo, jint sr) {
+    auto d = toSampleData(env, stereo, sr);
+    return d ? E().addAsset(std::move(d)) : -1;
+}
+
+JNIEXPORT jfloatArray JNICALL JNI_FN(nativeGetAssetPeaks)(JNIEnv *env, jclass, jint id, jlong start, jlong end, jint buckets) {
+    return peaksArray(env, E().asset(id), start, end, buckets);
+}
+
+}  // extern "C"

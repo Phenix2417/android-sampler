@@ -1,4 +1,4 @@
-package expo.modules.samplerengine
+package expo.modules.dawengine
 
 import android.content.Context
 import android.media.AudioFormat
@@ -19,9 +19,7 @@ class DecodedAudio(val stereo: FloatArray, val sampleRate: Int) {
  */
 object AudioDecoder {
   private const val TIMEOUT_US = 10_000L
-  private const val MAX_SECONDS = 60
-
-  fun decode(context: Context, uri: Uri): DecodedAudio {
+  fun decode(context: Context, uri: Uri, maxSeconds: Int = 60): DecodedAudio {
     val extractor = MediaExtractor()
     try {
       extractor.setDataSource(context, uri, null)
@@ -43,7 +41,7 @@ object AudioDecoder {
 
         var out = FloatArray(1 shl 16)
         var outLen = 0
-        val maxFloats = MAX_SECONDS * sampleRate * 2
+        val maxFloats = maxSeconds.toLong() * sampleRate * 2
         val info = MediaCodec.BufferInfo()
         var inputDone = false
         var outputDone = false
@@ -101,7 +99,7 @@ object AudioDecoder {
               }
 
               codec.releaseOutputBuffer(outIndex, false)
-              if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0 || outLen >= maxFloats) {
+              if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0 || outLen.toLong() >= maxFloats) {
                 outputDone = true
               }
             }
@@ -109,7 +107,7 @@ object AudioDecoder {
         }
 
         if (outLen < 4) throw IllegalArgumentException("File decoded to no audio")
-        return DecodedAudio(out.copyOf(minOf(outLen, maxFloats)), sampleRate)
+        return DecodedAudio(out.copyOf(minOf(outLen.toLong(), maxFloats).toInt()), sampleRate)
       } finally {
         try { codec.stop() } catch (_: Exception) {}
         codec.release()

@@ -1,4 +1,4 @@
-package expo.modules.samplerengine
+package expo.modules.dawengine
 
 import kotlin.math.PI
 import kotlin.math.exp

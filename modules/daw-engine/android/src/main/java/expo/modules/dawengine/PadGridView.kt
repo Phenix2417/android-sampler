@@ -1,4 +1,4 @@
-package expo.modules.samplerengine
+package expo.modules.dawengine
 
 import android.annotation.SuppressLint
 import android.content.Context
@@ -31,10 +31,12 @@ class PadGridView(context: Context, appContext: AppContext) : ExpoView(context, 
   var selectedPad: Int = -1
     set(value) { field = value; invalidate() }
   var haptics: Boolean = false
+  /** Track slot whose sampler these pads play. Pad i sends MIDI note 36 + i. */
+  var slot: Int = 0
 
-  private val pressedCount = IntArray(SamplerNative.NUM_PADS)
+  private val pressedCount = IntArray(DawNative.NUM_PADS)
   private val pointerPad = HashMap<Int, Int>()
-  private val rects = Array(SamplerNative.NUM_PADS) { RectF() }
+  private val rects = Array(DawNative.NUM_PADS) { RectF() }
 
   private val density = resources.displayMetrics.density
   private val padPaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -65,7 +67,7 @@ class PadGridView(context: Context, appContext: AppContext) : ExpoView(context, 
     val cell = minOf((w - gap * 5) / 4f, (h - gap * 5) / 4f)
     val offsetX = (w - (cell * 4 + gap * 5)) / 2f
     val offsetY = (h - (cell * 4 + gap * 5)) / 2f
-    for (pad in 0 until SamplerNative.NUM_PADS) {
+    for (pad in 0 until DawNative.NUM_PADS) {
       val col = pad % 4
       val rowFromBottom = pad / 4
       val row = 3 - rowFromBottom
@@ -78,7 +80,7 @@ class PadGridView(context: Context, appContext: AppContext) : ExpoView(context, 
   override fun onDraw(canvas: Canvas) {
     super.onDraw(canvas)
     val radius = 10f * density
-    for (pad in 0 until SamplerNative.NUM_PADS) {
+    for (pad in 0 until DawNative.NUM_PADS) {
       val r = rects[pad]
       val label = labels.getOrNull(pad).orEmpty()
       padPaint.color = when {
@@ -97,7 +99,7 @@ class PadGridView(context: Context, appContext: AppContext) : ExpoView(context, 
   }
 
   private fun hitTest(x: Float, y: Float): Int {
-    for (pad in 0 until SamplerNative.NUM_PADS) if (rects[pad].contains(x, y)) return pad
+    for (pad in 0 until DawNative.NUM_PADS) if (rects[pad].contains(x, y)) return pad
     return -1
   }
 
@@ -109,7 +111,7 @@ class PadGridView(context: Context, appContext: AppContext) : ExpoView(context, 
         val pad = hitTest(event.getX(i), event.getY(i))
         if (pad >= 0) {
           // Audio first, everything else after.
-          SamplerNative.nativeNoteOn(pad, 1.0f)
+          DawNative.nativeNoteOn(slot, DawNative.PAD_BASE_NOTE + pad, 1.0f)
           pointerPad[event.getPointerId(i)] = pad
           pressedCount[pad]++
           if (haptics) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
@@ -131,7 +133,7 @@ class PadGridView(context: Context, appContext: AppContext) : ExpoView(context, 
   private fun releasePointer(pointerId: Int) {
     val pad = pointerPad.remove(pointerId) ?: return
     pressedCount[pad] = maxOf(0, pressedCount[pad] - 1)
-    if (pressedCount[pad] == 0) SamplerNative.nativeNoteOff(pad)
+    if (pressedCount[pad] == 0) DawNative.nativeNoteOff(slot, DawNative.PAD_BASE_NOTE + pad)
     invalidate()
   }
 }
