@@ -1,8 +1,8 @@
-import React, { useMemo, useRef, useState } from 'react';
-import { LayoutChangeEvent, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Animated, LayoutChangeEvent, PanResponder, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Daw, PAD_BASE_NOTE, PPQ } from '../../modules/daw-engine';
-import { Button, C, Slider, ui } from '../ui';
+import { Button, C, Slider } from '../ui';
 import { BAR, MidiClip, Note, noteName, Project, Track, uid } from './model';
 import { useStore, useTransportListener } from './store';
 
@@ -237,61 +237,48 @@ function Editor({
             })}
             <ClipPlayhead clipStart={clip.start} clipLength={clip.length} ppt={ppt} scrollX={scroll.x} />
           </View>
-          {(() => {
-            const n = clip.notes.find((x) => x.id === selectedNote);
-            const row = n ? rows.indexOf(n.pitch) : -1;
-            if (!n || row < 0) return null;
-            return (
-              <NoteBubble
-                note={n}
-                name={label(n.pitch)}
-                x={(n.tick - scroll.x) * ppt}
-                y={row * rowH - scroll.y}
-                rowH={rowH}
-                gridW={size.w}
-                gridH={size.h}
-                step={step}
-                clipLength={clip.length}
-                color={track.color}
-                onChange={(patch, record) => setClip((c) => ({ ...c, notes: c.notes.map((x) => (x.id === n.id ? { ...x, ...patch } : x)) }), record)}
-                onBegin={beginGesture}
-                onEnd={() => {
-                  endGesture();
-                  const cur = live.current.clip.notes.find((x) => x.id === n.id);
-                  if (cur) preview(cur.pitch, cur.vel, cur.pan ?? 0, cur.cents ?? 0);
-                }}
-                onPlay={() => preview(n.pitch, n.vel, n.pan ?? 0, n.cents ?? 0)}
-                onDuplicate={() => {
-                  const copy = { ...n, id: uid('n'), tick: Math.min(clip.length - step, n.tick + n.length) };
-                  setClip((c) => ({ ...c, notes: [...c.notes, copy] }));
-                  setSelectedNote(copy.id);
-                }}
-                onDelete={() => {
-                  setClip((c) => ({ ...c, notes: c.notes.filter((x) => x.id !== n.id) }));
-                  setSelectedNote(null);
-                }}
-                onClose={() => setSelectedNote(null)}
-              />
-            );
-          })()}
         </View>
       </View>
-      <Text style={styles.hint}>Tap empty: add note · tap a note: edit (velocity, pan, tune, delete) · drag note: move · drag its right edge: resize · drag empty: scroll</Text>
+      {(() => {
+        const n = clip.notes.find((x) => x.id === selectedNote);
+        if (!n || !rows.includes(n.pitch)) {
+          return null;
+        }
+        return (
+          <NotePanel
+            note={n}
+            name={label(n.pitch)}
+            step={step}
+            clipLength={clip.length}
+            color={track.color}
+            onChange={(patch, record) => setClip((c) => ({ ...c, notes: c.notes.map((x) => (x.id === n.id ? { ...x, ...patch } : x)) }), record)}
+            onBegin={beginGesture}
+            onEnd={() => {
+              endGesture();
+              const cur = live.current.clip.notes.find((x) => x.id === n.id);
+              if (cur) preview(cur.pitch, cur.vel, cur.pan ?? 0, cur.cents ?? 0);
+            }}
+            onPlay={() => preview(n.pitch, n.vel, n.pan ?? 0, n.cents ?? 0)}
+            onDuplicate={() => {
+              const copy = { ...n, id: uid('n'), tick: Math.min(clip.length - step, n.tick + n.length) };
+              setClip((c) => ({ ...c, notes: [...c.notes, copy] }));
+              setSelectedNote(copy.id);
+            }}
+            onDelete={() => {
+              setClip((c) => ({ ...c, notes: c.notes.filter((x) => x.id !== n.id) }));
+              setSelectedNote(null);
+            }}
+            onClose={() => setSelectedNote(null)}
+          />
+        );
+      })()}
     </View>
   );
 }
 
-const BUBBLE_W = 264;
-const BUBBLE_H = 300;
-
-function NoteBubble(props: {
+function NotePanel(props: {
   note: Note;
   name: string;
-  x: number;
-  y: number;
-  rowH: number;
-  gridW: number;
-  gridH: number;
   step: number;
   clipLength: number;
   color: string;
@@ -303,59 +290,59 @@ function NoteBubble(props: {
   onDelete: () => void;
   onClose: () => void;
 }) {
-  const { note: n, x, y, rowH, gridW, gridH, step, color } = props;
-  // Above the note if there's room, else below; keep it inside the grid horizontally.
-  const above = y - BUBBLE_H - 10 >= 0 || y + rowH + BUBBLE_H + 10 > gridH;
-  const top = above ? Math.max(0, y - BUBBLE_H - 10) : y + rowH + 10;
-  const left = Math.max(4, Math.min(gridW - BUBBLE_W - 4, x - BUBBLE_W / 2 + 12));
-  const arrowX = Math.max(14, Math.min(BUBBLE_W - 26, x + 6 - left));
+  const { note: n, step, color } = props;
   const pan = n.pan ?? 0;
   const cents = n.cents ?? 0;
   const pos = `${Math.floor(n.tick / BAR) + 1}.${Math.floor((n.tick % BAR) / PPQ) + 1}.${Math.floor((n.tick % PPQ) / (PPQ / 4)) + 1}`;
   const sixteenths = Math.round((n.length / PPQ) * 4 * 100) / 100;
   const slide = { onStart: props.onBegin, onEnd: props.onEnd, compact: true, color };
 
+  // Slides up from the bottom when it appears.
+  const rise = useRef(new Animated.Value(40)).current;
+  useEffect(() => {
+    Animated.timing(rise, { toValue: 0, duration: 160, useNativeDriver: Platform.OS !== 'web' }).start();
+  }, [rise]);
+
   return (
-    // Claims touches so taps on the bubble's background don't reach the grid.
-    <View style={[styles.bubble, { left, top }]} onStartShouldSetResponder={() => true}>
-      <View style={[styles.arrow, above ? { bottom: -7, borderRightWidth: 1, borderBottomWidth: 1 } : { top: -7, borderLeftWidth: 1, borderTopWidth: 1 }, { left: arrowX }]} />
-      <View style={styles.bubbleHead}>
+    <Animated.View style={[styles.panel, { transform: [{ translateY: rise }] }]}>
+      <View style={styles.panelHead}>
         <View style={[styles.bubbleDot, { backgroundColor: color }]} />
-        <View style={{ flex: 1 }}>
-          <Text style={styles.bubbleTitle} numberOfLines={1}>
-            {props.name}
-          </Text>
-          <Text style={styles.bubbleSub}>
-            at {pos} · {sixteenths} sixteenth{sixteenths === 1 ? '' : 's'}
-          </Text>
-        </View>
-        <Pressable onPress={props.onClose} style={styles.bubbleClose} hitSlop={6}>
+        <Text style={styles.bubbleTitle} numberOfLines={1}>
+          {props.name} <Text style={styles.bubbleSub}>at {pos} · {sixteenths} sixteenth{sixteenths === 1 ? '' : 's'}</Text>
+        </Text>
+        <Button small label="▶" onPress={props.onPlay} />
+        <Pressable onPress={props.onClose} style={styles.bubbleClose} hitSlop={6} accessibilityLabel="Close">
           <Text style={{ color: C.text, fontWeight: '700' }}>✕</Text>
         </Pressable>
       </View>
-      <Slider label="Velocity" value={n.vel} min={0.01} max={1} format={(v) => `${Math.round(v * 127)}`} onChange={(v) => props.onChange({ vel: v }, false)} {...slide} />
-      <Slider
-        label="Pan"
-        value={pan}
-        min={-1}
-        max={1}
-        format={(v) => (Math.abs(v) < 0.02 ? 'Center' : v < 0 ? `L ${Math.round(-v * 100)}` : `R ${Math.round(v * 100)}`)}
-        onChange={(v) => props.onChange({ pan: Math.abs(v) < 0.04 ? 0 : v }, false)}
-        {...slide}
-      />
-      <Slider label="Fine tune" value={cents} min={-50} max={50} step={1} format={(v) => `${v > 0 ? '+' : ''}${Math.round(v)} ct`} onChange={(v) => props.onChange({ cents: v }, false)} {...slide} />
-      <View style={ui.row}>
+      <View style={styles.panelSliders}>
+        <View style={styles.panelSlider}>
+          <Slider label="Velocity" value={n.vel} min={0.01} max={1} format={(v) => `${Math.round(v * 127)}`} onChange={(v) => props.onChange({ vel: v }, false)} {...slide} />
+        </View>
+        <View style={styles.panelSlider}>
+          <Slider
+            label="Pan"
+            value={pan}
+            min={-1}
+            max={1}
+            format={(v) => (Math.abs(v) < 0.02 ? 'C' : v < 0 ? `L${Math.round(-v * 100)}` : `R${Math.round(v * 100)}`)}
+            onChange={(v) => props.onChange({ pan: Math.abs(v) < 0.04 ? 0 : v }, false)}
+            {...slide}
+          />
+        </View>
+        <View style={styles.panelSlider}>
+          <Slider label="Tune" value={cents} min={-50} max={50} step={1} format={(v) => `${v > 0 ? '+' : ''}${Math.round(v)}ct`} onChange={(v) => props.onChange({ cents: v }, false)} {...slide} />
+        </View>
+      </View>
+      <View style={styles.panelRow}>
         <Text style={styles.small}>Length</Text>
         <Button small label="−" onPress={() => props.onChange({ length: Math.max(step, n.length - step) }, true)} />
         <Button small label="+" onPress={() => props.onChange({ length: Math.min(props.clipLength - n.tick, n.length + step) }, true)} />
         <View style={{ flex: 1 }} />
-        <Button small label="▶" onPress={props.onPlay} />
+        <Button small label="Duplicate" onPress={props.onDuplicate} />
+        <Button small label="Delete" onPress={props.onDelete} color="#5a2626" />
       </View>
-      <View style={ui.row}>
-        <Button small grow label="Duplicate" onPress={props.onDuplicate} />
-        <Button small grow label="Delete" onPress={props.onDelete} color="#5a2626" />
-      </View>
-    </View>
+    </Animated.View>
   );
 }
 
@@ -394,13 +381,15 @@ const styles = StyleSheet.create({
   outside: { position: 'absolute', top: 0, bottom: 0, right: -10000, backgroundColor: '#00000088' },
   note: { position: 'absolute', borderRadius: 3, borderWidth: 1, borderColor: '#ffffff55' },
   noteSel: { borderColor: '#fff', borderWidth: 2, opacity: 1 },
-  bubble: { position: 'absolute', width: BUBBLE_W, backgroundColor: '#24242a', borderRadius: 12, padding: 12, gap: 10, borderWidth: 1, borderColor: '#ffffff26', shadowColor: '#000', shadowOpacity: 0.5, shadowRadius: 16, shadowOffset: { width: 0, height: 6 }, elevation: 12 },
-  bubbleHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  panel: { backgroundColor: '#24242a', borderTopWidth: 1, borderTopColor: '#ffffff26', paddingHorizontal: 10, paddingTop: 8, paddingBottom: 8, gap: 8 },
+  panelHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  panelSliders: { flexDirection: 'row', gap: 10 },
+  panelSlider: { flex: 1 },
+  panelRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   bubbleDot: { width: 10, height: 10, borderRadius: 5 },
   bubbleTitle: { color: C.text, fontSize: 14, fontWeight: '700', flex: 1 },
   bubbleSub: { color: C.dim, fontSize: 11 },
   bubbleClose: { width: 28, height: 28, borderRadius: 14, backgroundColor: C.raised, alignItems: 'center', justifyContent: 'center' },
-  arrow: { position: 'absolute', width: 12, height: 12, backgroundColor: '#24242a', transform: [{ rotate: '45deg' }], borderColor: '#ffffff26' },
   playhead: { position: 'absolute', top: 0, bottom: 0, width: 2, backgroundColor: '#fff' },
   hint: { color: C.dim, fontSize: 10, padding: 6, textAlign: 'center' },
 });

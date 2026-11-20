@@ -296,7 +296,6 @@ export function Arrange({ onOpenClip }: { onOpenClip: (clipId: string) => void }
           </>
         ) : (
           <>
-            <Text style={styles.hint}>Double-tap a lane for a new clip · tap a clip to select it</Text>
           </>
         )}
         <View style={{ flex: 1 }} />
