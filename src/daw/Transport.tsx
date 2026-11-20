@@ -5,6 +5,7 @@ import { Daw, PPQ } from '../../modules/daw-engine';
 import { C } from '../ui';
 import { BAR, Clip, framesToTicks, Note, uid } from './model';
 import { getTransportNow, useStore, useTransport, useTransportListener } from './store';
+import { openWebRecorder } from './WebRecorder';
 
 export function notify(title: string, msg: string) {
   if (Platform.OS === 'web') window.alert(`${title}\n${msg}`);
@@ -71,6 +72,11 @@ export function Transport() {
       let armed = project.tracks.find((tr) => tr.type === 'audio' && tr.armed);
       const sel = project.tracks.find((tr) => tr.id === selectedTrackId);
       if (!armed && sel?.type === 'audio') armed = sel;
+      if (armed?.inputSource === 'browser') {
+        // Recording web audio happens in the embedded browser, which has its own ● button.
+        openWebRecorder(armed.id);
+        return;
+      }
       const source = armed ? (armed.inputSource ?? 'mic') : 'none';
       if (source === 'mic') {
         const perm = await Daw.requestMicPermission();

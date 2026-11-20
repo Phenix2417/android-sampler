@@ -10,6 +10,7 @@ import { InstrumentPanel } from './src/daw/Instrument';
 import { Mixer } from './src/daw/Mixer';
 import { PianoRoll } from './src/daw/PianoRoll';
 import { StoreProvider, useStore } from './src/daw/store';
+import { WebRecorderHost } from './src/daw/WebRecorder';
 import { notify, Transport } from './src/daw/Transport';
 import { C } from './src/ui';
 
@@ -49,6 +50,7 @@ function App() {
     <SafeAreaView style={styles.root} edges={['top', 'bottom', 'left', 'right']}>
       <StatusBar style="light" />
       <EngineHost />
+      <WebRecorderHost />
       <View style={styles.tabs}>
         {TABS.map((t) => (
           <Pressable

@@ -59,7 +59,7 @@ export type Track = {
   solo: boolean;
   armed: boolean;
   /** Audio tracks: record from the microphone or from what other apps play. */
-  inputSource?: 'mic' | 'phone';
+  inputSource?: 'mic' | 'phone' | 'browser';
   fx: Fx;
   clips: Clip[];
   synth: number[];

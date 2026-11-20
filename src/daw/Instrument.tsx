@@ -10,6 +10,7 @@ import { Clip, framesToTicks, PadState, Track, uid } from './model';
 import { getTransportNow, KIT_NAMES, useStore } from './store';
 import { SYNTH_DEFAULT, SYNTH_PARAMS, SYNTH_PRESETS, WAVE_NAMES } from './synth';
 import { notify } from './Transport';
+import { openWebRecorder } from './WebRecorder';
 
 export function InstrumentPanel() {
   const { project, selectedTrackId } = useStore();
@@ -226,6 +227,7 @@ function AudioPanel({ track }: { track: Track }) {
       <Text style={ui.section}>Record from</Text>
       <View style={ui.row}>
         <Button label="Microphone" active={source === 'mic'} onPress={() => updateTrack(track.id, (t) => ({ ...t, inputSource: 'mic' }))} />
+        <Button label="Web browser" active={source === 'browser'} onPress={() => updateTrack(track.id, (t) => ({ ...t, inputSource: 'browser', armed: true }))} />
         <Button
           label={IS_EXPO_GO ? 'Phone audio (app only)' : 'Phone audio'}
           active={source === 'phone'}
@@ -233,7 +235,15 @@ function AudioPanel({ track }: { track: Track }) {
           onPress={() => updateTrack(track.id, (t) => ({ ...t, inputSource: 'phone', armed: true }))}
         />
       </View>
-      {source === 'phone' ? (
+      {source === 'browser' ? (
+        <>
+          <Button label="🌐 Open browser" active onPress={() => openWebRecorder(track.id)} />
+          <Text style={styles.help}>
+            Opens a browser inside the app. Find a video or song (YouTube, SoundCloud…), play it, and press ● at the bottom to record what the page plays. Press ■ to stop: the take is added to this track at the playhead.{'\n'}
+            Only audio from the page itself is recorded. Some sites block it (for example music behind DRM, or players inside other sites&apos; frames).
+          </Text>
+        </>
+      ) : source === 'phone' ? (
         <Text style={styles.help}>
           Records what other apps play, like a YouTube video.{'\n'}
           1. Press ● and allow the recording prompt (choose “Entire screen” if Android asks).{'\n'}
