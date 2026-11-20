@@ -2,7 +2,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import { useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { Daw, Keyboard, PadGrid } from '../../modules/daw-engine';
+import { Daw, IS_EXPO_GO, Keyboard, PadGrid } from '../../modules/daw-engine';
 import type { Slice } from '../chop';
 import { SampleEditor } from '../SampleEditor';
 import { Button, C, Slider, Stepper, ui } from '../ui';
@@ -226,7 +226,12 @@ function AudioPanel({ track }: { track: Track }) {
       <Text style={ui.section}>Record from</Text>
       <View style={ui.row}>
         <Button label="Microphone" active={source === 'mic'} onPress={() => updateTrack(track.id, (t) => ({ ...t, inputSource: 'mic' }))} />
-        <Button label="Phone audio" active={source === 'phone'} onPress={() => updateTrack(track.id, (t) => ({ ...t, inputSource: 'phone', armed: true }))} />
+        <Button
+          label={IS_EXPO_GO ? 'Phone audio (app only)' : 'Phone audio'}
+          active={source === 'phone'}
+          disabled={IS_EXPO_GO}
+          onPress={() => updateTrack(track.id, (t) => ({ ...t, inputSource: 'phone', armed: true }))}
+        />
       </View>
       {source === 'phone' ? (
         <Text style={styles.help}>

@@ -1,0 +1,182 @@
+// Expo Go versions of the native PadGridView and KeyboardView, built from plain Views with raw
+// multi-touch events (each finger tracked by its touch identifier).
+import { useRef, useState } from 'react';
+import { GestureResponderEvent, LayoutChangeEvent, StyleSheet, Text, View } from 'react-native';
+
+import type { KeyboardProps, PadGridProps } from '../types';
+import { PAD_BASE_NOTE } from '../types';
+import { GoDaw } from './GoDaw';
+
+type Touch = { identifier: number | string; locationX: number; locationY: number };
+
+// Children are pointerEvents="none", so locationX/Y are relative to the container itself, which
+// stays correct inside scroll views.
+function useLocalTouches() {
+  const size = useRef({ w: 1, h: 1 });
+  const onLayout = (e: LayoutChangeEvent) => {
+    size.current = { w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height };
+  };
+  const local = (t: Touch) => ({ x: t.locationX, y: t.locationY, w: size.current.w, h: size.current.h });
+  return { onLayout, local };
+}
+
+const changed = (e: GestureResponderEvent) => (e.nativeEvent.changedTouches ?? []) as unknown as Touch[];
+
+// MPC order: pad 1 bottom-left.
+const ORDER = [12, 13, 14, 15, 8, 9, 10, 11, 4, 5, 6, 7, 0, 1, 2, 3];
+
+export function GoPadGrid({ slot, labels, selectedPad = -1, onPadDown, style }: PadGridProps) {
+  const t = useLocalTouches();
+  const fingers = useRef(new Map<string, number>());
+  const [pressed, setPressed] = useState<number[]>(() => Array(16).fill(0));
+  const bump = (pad: number, d: number) => setPressed((p) => p.map((v, i) => (i === pad ? Math.max(0, v + d) : v)));
+
+  const padAt = (x: number, y: number, w: number, h: number) => {
+    if (x < 0 || y < 0 || x > w || y > h) return -1;
+    const col = Math.min(3, Math.floor((x / w) * 4));
+    const row = Math.min(3, Math.floor((y / h) * 4));
+    return ORDER[row * 4 + col];
+  };
+  const up = (id: string) => {
+    const pad = fingers.current.get(id);
+    if (pad === undefined) return;
+    fingers.current.delete(id);
+    if (![...fingers.current.values()].includes(pad)) GoDaw.noteOff(slot, PAD_BASE_NOTE + pad);
+    bump(pad, -1);
+  };
+
+  return (
+    <View
+      style={style}
+      onLayout={t.onLayout}
+      onStartShouldSetResponder={() => true}
+      onResponderTerminationRequest={() => false}
+      onTouchStart={(e) => {
+        for (const touch of changed(e)) {
+          const p = t.local(touch);
+          const pad = padAt(p.x, p.y, p.w, p.h);
+          if (pad < 0) continue;
+          GoDaw.noteOn(slot, PAD_BASE_NOTE + pad, 1); // audio first
+          fingers.current.set(String(touch.identifier), pad);
+          bump(pad, 1);
+          onPadDown?.({ nativeEvent: { pad } });
+        }
+      }}
+      onTouchEnd={(e) => changed(e).forEach((touch) => up(String(touch.identifier)))}
+      onTouchCancel={(e) => changed(e).forEach((touch) => up(String(touch.identifier)))}
+    >
+      <View pointerEvents="none" style={styles.grid}>
+        {ORDER.map((pad) => {
+          const label = labels[pad] ?? '';
+          return (
+            <View key={pad} style={styles.cell}>
+              <View style={[styles.pad, { backgroundColor: pressed[pad] > 0 ? '#ff5c33' : label ? '#3a3a40' : '#202024' }, pad === selectedPad && styles.padSel]}>
+                <Text style={styles.num}>{pad + 1}</Text>
+                {label ? (
+                  <Text style={styles.label} numberOfLines={1}>
+                    {label}
+                  </Text>
+                ) : null}
+              </View>
+            </View>
+          );
+        })}
+      </View>
+    </View>
+  );
+}
+
+const WHITE_STEPS = [0, 2, 4, 5, 7, 9, 11];
+const HAS_BLACK = [true, true, false, true, true, true, false];
+
+export function GoKeyboard({ slot, baseNote, octaves = 2, style }: KeyboardProps) {
+  const t = useLocalTouches();
+  const fingers = useRef(new Map<string, number>());
+  const [held, setHeld] = useState<Record<number, number>>({});
+  const whiteCount = octaves * 7 + 1;
+  const whiteNote = (i: number) => baseNote + Math.floor(i / 7) * 12 + WHITE_STEPS[i % 7];
+  const noteAt = (x: number, y: number, w: number, h: number) => {
+    const ww = w / whiteCount;
+    const bw = ww * 0.62;
+    if (y < h * 0.6) {
+      for (let i = 0; i < whiteCount - 1; i++) {
+        if (!HAS_BLACK[i % 7]) continue;
+        const cx = (i + 1) * ww;
+        if (x >= cx - bw / 2 && x <= cx + bw / 2) return whiteNote(i) + 1;
+      }
+    }
+    return whiteNote(Math.max(0, Math.min(whiteCount - 1, Math.floor(x / ww))));
+  };
+  const count = (n: number, d: number) => setHeld((p) => ({ ...p, [n]: Math.max(0, (p[n] ?? 0) + d) }));
+  const press = (id: string, note: number, vel: number) => {
+    GoDaw.noteOn(slot, note, vel);
+    fingers.current.set(id, note);
+    count(note, 1);
+  };
+  const release = (id: string) => {
+    const note = fingers.current.get(id);
+    if (note === undefined) return;
+    fingers.current.delete(id);
+    if (![...fingers.current.values()].includes(note)) GoDaw.noteOff(slot, note);
+    count(note, -1);
+  };
+  const ww = 100 / whiteCount;
+
+  return (
+    <View
+      style={style}
+      onLayout={t.onLayout}
+      onStartShouldSetResponder={() => true}
+      onResponderTerminationRequest={() => false}
+      onTouchStart={(e) => {
+        for (const touch of changed(e)) {
+          const p = t.local(touch);
+          press(String(touch.identifier), noteAt(p.x, p.y, p.w, p.h), 0.45 + 0.55 * Math.min(1, p.y / p.h));
+        }
+      }}
+      onTouchMove={(e) => {
+        for (const touch of changed(e)) {
+          const id = String(touch.identifier);
+          const cur = fingers.current.get(id);
+          if (cur === undefined) continue;
+          const p = t.local(touch);
+          const n = noteAt(p.x, p.y, p.w, p.h);
+          if (n !== cur) {
+            release(id);
+            press(id, n, 0.45 + 0.55 * Math.min(1, p.y / p.h));
+          }
+        }
+      }}
+      onTouchEnd={(e) => changed(e).forEach((touch) => release(String(touch.identifier)))}
+      onTouchCancel={(e) => changed(e).forEach((touch) => release(String(touch.identifier)))}
+    >
+      <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+        {Array.from({ length: whiteCount }, (_, i) => {
+          const n = whiteNote(i);
+          return (
+            <View key={`w${i}`} style={[styles.white, { left: `${i * ww}%`, width: `${ww}%`, backgroundColor: held[n] ? '#ff5c33' : '#e8e8ec' }]}>
+              {(n - baseNote) % 12 === 0 ? <Text style={styles.c}>C{Math.floor(n / 12) - 1}</Text> : null}
+            </View>
+          );
+        })}
+        {Array.from({ length: whiteCount - 1 }, (_, i) => {
+          if (!HAS_BLACK[i % 7]) return null;
+          const n = whiteNote(i) + 1;
+          return <View key={`b${i}`} style={[styles.black, { left: `${(i + 1) * ww - ww * 0.31}%`, width: `${ww * 0.62}%`, backgroundColor: held[n] ? '#ff5c33' : '#1e1e22' }]} />;
+        })}
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  grid: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', padding: 4 },
+  cell: { width: '25%', height: '25%', padding: 4 },
+  pad: { flex: 1, borderRadius: 10, padding: 6, justifyContent: 'space-between' },
+  padSel: { borderWidth: 2.5, borderColor: '#fff' },
+  num: { color: '#ffffff80', fontSize: 10 },
+  label: { color: '#ffffffdd', fontSize: 12, fontWeight: '700' },
+  white: { position: 'absolute', top: 0, bottom: 0, borderRadius: 4, borderWidth: 1, borderColor: '#121214', alignItems: 'center', justifyContent: 'flex-end', paddingBottom: 6 },
+  black: { position: 'absolute', top: 0, height: '60%', borderRadius: 4 },
+  c: { color: '#6e6e78', fontSize: 10 },
+});

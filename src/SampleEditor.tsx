@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
-import { Daw } from '../modules/daw-engine';
+import { Daw, useEngineCacheVersion } from '../modules/daw-engine';
 import { detectTransients, equalMarkers, Slice, slicesFromMarkers } from './chop';
 import { Button, Stepper, ui } from './ui';
 import { Marker, Waveform } from './Waveform';
@@ -28,7 +28,8 @@ const MIN_SLICE = 64; // frames
 export function SampleEditor(props: Props) {
   const { visible, slot, pad, padState, version, chopMarkers, onChopMarkersChange, onTrim, onAssign, onClose } = props;
 
-  const info = useMemo(() => (visible ? Daw.getSampleInfo(slot, pad) : { frames: 0, sampleRate: 0 }), [visible, slot, pad, version]);
+  const cacheVersion = useEngineCacheVersion();
+  const info = useMemo(() => (visible ? Daw.getSampleInfo(slot, pad) : { frames: 0, sampleRate: 0 }), [visible, slot, pad, version, cacheVersion]);
   const { frames, sampleRate } = info;
 
   const [mode, setMode] = useState<'chop' | 'trim'>('chop');
@@ -119,7 +120,30 @@ export function SampleEditor(props: Props) {
     onChopMarkersChange(m);
     setSelected(0);
   };
-  const detect = (sens = sensitivity) => setMarkers(detectTransients((a, b, n) => Daw.getPeaks(slot, pad, a, b, n), frames, sampleRate, sens));
+  // In Expo Go peaks arrive asynchronously: if they aren't cached yet, retry when they land.
+  const [pendingDetect, setPendingDetect] = useState<number | null>(null);
+  const detect = (sens = sensitivity) => {
+    let empty = false;
+    const markers = detectTransients(
+      (a, b, n) => {
+        const p = Daw.getPeaks(slot, pad, a, b, n);
+        empty = p.length === 0;
+        return p;
+      },
+      frames,
+      sampleRate,
+      sens,
+    );
+    if (empty) setPendingDetect(sens);
+    else {
+      setPendingDetect(null);
+      setMarkers(markers);
+    }
+  };
+  useEffect(() => {
+    if (pendingDetect !== null) detect(pendingDetect);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cacheVersion]);
   const splitAtCursor = () => {
     if (cursor === undefined) return;
     if (slices.some((s) => Math.abs(s.start - cursor) < MIN_SLICE)) return;

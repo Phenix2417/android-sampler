@@ -2,7 +2,7 @@ import React, { useMemo, useRef, useState } from 'react';
 import { LayoutChangeEvent, PanResponder, StyleSheet, View } from 'react-native';
 import Svg, { Line, Path, Rect, Text as SvgText } from 'react-native-svg';
 
-import { Daw } from '../modules/daw-engine';
+import { Daw, useEngineCacheVersion } from '../modules/daw-engine';
 
 export type Marker = { frame: number; color: string; draggable: boolean; label?: string };
 
@@ -31,6 +31,7 @@ const HANDLE_SLOP = 22; // px either side of a marker that grabs it
 export function Waveform(props: Props) {
   const { slot, pad, version, frames, viewStart, viewEnd, height = 200, markers, keep, highlight, cursor } = props;
   const [width, setWidth] = useState(0);
+  const cacheVersion = useEngineCacheVersion();
 
   const span = Math.max(1, viewEnd - viewStart);
   const toX = (f: number) => ((f - viewStart) / span) * width;
@@ -49,7 +50,7 @@ export function Waveform(props: Props) {
     }
     return d;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [slot, pad, version, frames, viewStart, viewEnd, width, height]);
+  }, [slot, pad, version, frames, viewStart, viewEnd, width, height, cacheVersion]);
 
   // PanResponder is created once; read the latest props through a ref.
   const live = useRef({ props, width, span });

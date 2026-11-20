@@ -2,7 +2,7 @@ import React, { memo, useMemo, useRef, useState } from 'react';
 import { LayoutChangeEvent, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
-import { Daw, MAX_TRACKS, PPQ } from '../../modules/daw-engine';
+import { Daw, MAX_TRACKS, PPQ, useEngineCacheVersion } from '../../modules/daw-engine';
 import { Button, C } from '../ui';
 import { AudioClip, BAR, Clip, MidiClip, newTrack, Project, ticksToFrames, Track, TrackType, uid } from './model';
 import { useStore, useTransportListener } from './store';
@@ -425,6 +425,7 @@ function MidiPreview({ clip, width, color, drum }: { clip: MidiClip; width: numb
 function AudioPreview({ clip, width, bpm, color }: { clip: AudioClip; width: number; bpm: number; color: string }) {
   const h = LANE_H - 14;
   const cols = Math.max(1, Math.min(2000, Math.round(width / 2)));
+  const cacheVersion = useEngineCacheVersion();
   const d = useMemo(() => {
     const frames = ticksToFrames(clip.length, bpm, clip.sampleRate);
     const p = Daw.getAssetPeaks(clip.assetId, clip.offsetFrames, clip.offsetFrames + frames, cols);
@@ -434,7 +435,7 @@ function AudioPreview({ clip, width, bpm, color }: { clip: AudioClip; width: num
       path += `M${x} ${(h / 2 - p[i * 2 + 1] * h * 0.5).toFixed(1)}V${(h / 2 - p[i * 2] * h * 0.5 + 0.5).toFixed(1)}`;
     }
     return path;
-  }, [clip.assetId, clip.offsetFrames, clip.length, clip.sampleRate, bpm, cols, h]);
+  }, [clip.assetId, clip.offsetFrames, clip.length, clip.sampleRate, bpm, cols, h, cacheVersion]);
   return (
     <View style={{ position: 'absolute', top: 6, left: 0 }}>
       <Svg width={Math.max(1, width)} height={h}>

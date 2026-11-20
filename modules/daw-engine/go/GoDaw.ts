@@ -1,0 +1,202 @@
+// Expo Go stand-in for the native engine: forwards every DawApi call to the Web Audio engine that
+// runs inside a hidden WebView (see EngineHost.tsx / bridgeEntry.ts). Synchronous getters are
+// answered from caches that the WebView keeps fresh; a cache miss returns an empty value, fetches in
+// the background and then notifies subscribers (useEngineCacheVersion) so the UI redraws.
+import { readAsStringAsync } from 'expo-file-system/legacy';
+import { requestRecordingPermissionsAsync } from 'expo-audio';
+import { useEffect, useState } from 'react';
+
+import type { AssetInfo, DawApi, EngineInfo, LoadResult, RecordResult, RecordSource, TransportState } from '../types';
+
+type Pending = { resolve: (v: unknown) => void; reject: (e: Error) => void };
+
+let send: ((js: string) => void) | null = null;
+let ready = false;
+const queue: string[] = [];
+const pending = new Map<number, Pending>();
+let nextId = 1;
+
+let transport: TransportState = { playing: false, recording: false, tick: 0 };
+let info: EngineInfo = {
+  running: false, sampleRate: 0, framesPerBurst: 128, bufferSizeFrames: 0, api: 'Web Audio',
+  exclusive: false, outputLatencyMs: -1, xruns: 0, activeVoices: 0,
+};
+
+// ---- cache of synchronous reads ----
+const cache = new Map<string, unknown>();
+const inflight = new Set<string>();
+const listeners = new Set<() => void>();
+let cacheVersion = 0;
+function bump() {
+  cacheVersion++;
+  listeners.forEach((l) => l());
+}
+function invalidate(prefix?: string) {
+  if (!prefix) cache.clear();
+  else for (const k of [...cache.keys()]) if (k.startsWith(prefix)) cache.delete(k);
+  bump();
+}
+
+/** Re-render when cached engine data (waveform peaks, sample info) arrives. */
+export function useEngineCacheVersion(): number {
+  const [v, setV] = useState(cacheVersion);
+  useEffect(() => {
+    const l = () => setV(cacheVersion);
+    listeners.add(l);
+    return () => {
+      listeners.delete(l);
+    };
+  }, []);
+  return v;
+}
+
+// ---- transport to the WebView ----
+function dispatch(js: string) {
+  if (send && ready) send(js);
+  else queue.push(js);
+}
+function call<T>(m: keyof DawApi, ...a: unknown[]): Promise<T> {
+  const id = nextId++;
+  return new Promise<T>((resolve, reject) => {
+    pending.set(id, { resolve: resolve as (v: unknown) => void, reject });
+    dispatch(`window.__daw && window.__daw(${JSON.stringify({ id, m, a })});true;`);
+  });
+}
+const fire = (m: keyof DawApi, ...a: unknown[]) => {
+  call(m, ...a).catch(() => {});
+};
+function cached<T>(key: string, empty: T, m: keyof DawApi, ...a: unknown[]): T {
+  if (cache.has(key)) return cache.get(key) as T;
+  if (!inflight.has(key)) {
+    inflight.add(key);
+    call<T>(m, ...a)
+      .then((r) => {
+        cache.set(key, r);
+        if (cache.size > 400) cache.delete(cache.keys().next().value as string);
+        bump();
+      })
+      .catch(() => {})
+      .finally(() => inflight.delete(key));
+  }
+  return empty;
+}
+
+/** Called by EngineHost. */
+export const goBridge = {
+  attach(fn: (js: string) => void) {
+    send = fn;
+  },
+  detach() {
+    send = null;
+    ready = false;
+  },
+  receive(raw: string) {
+    let msg: { id?: number; r?: unknown; e?: string; ev?: string; d?: unknown };
+    try {
+      msg = JSON.parse(raw);
+    } catch {
+      return;
+    }
+    if (msg.ev === 'ready') {
+      ready = true;
+      queue.splice(0).forEach((js) => send?.(js));
+      invalidate();
+      return;
+    }
+    if (msg.ev === 'transport') {
+      transport = msg.d as TransportState;
+      return;
+    }
+    if (msg.ev === 'info') {
+      info = msg.d as EngineInfo;
+      return;
+    }
+    if (msg.id !== undefined) {
+      const p = pending.get(msg.id);
+      if (!p) return;
+      pending.delete(msg.id);
+      if (msg.e !== undefined) p.reject(new Error(msg.e));
+      else p.resolve(msg.r);
+    }
+  },
+};
+
+/** file:// and content:// can't be fetched inside the WebView, so ship the bytes as a data URI. */
+async function toDataUri(uri: string): Promise<string> {
+  if (uri.startsWith('data:') || uri.startsWith('http')) return uri;
+  const b64 = await readAsStringAsync(uri, { encoding: 'base64' });
+  return `data:application/octet-stream;base64,${b64}`;
+}
+
+export const GoDaw: DawApi = {
+  async start() {
+    await call('start');
+    return info;
+  },
+  getInfo: () => info,
+
+  setSong: (data) => fire('setSong', data),
+  setTrackInstrument(slot, type) {
+    fire('setTrackInstrument', slot, type);
+    invalidate(`s${slot}:`);
+  },
+  setSynthParams: (slot, values) => fire('setSynthParams', slot, values),
+
+  async loadDefaultKit(slot) {
+    const r = await call<string[]>('loadDefaultKit', slot);
+    invalidate(`s${slot}:`);
+    return r;
+  },
+  async loadSample(slot, pad, uri) {
+    const r = await call<LoadResult>('loadSample', slot, pad, await toDataUri(uri));
+    invalidate(`s${slot}:`);
+    return r;
+  },
+  clearPad(slot, pad) {
+    fire('clearPad', slot, pad);
+    invalidate(`s${slot}:`);
+  },
+  copyPad(slot, src, dst) {
+    fire('copyPad', slot, src, dst);
+    invalidate(`s${slot}:`);
+  },
+  setPadParams: (...a) => fire('setPadParams', ...a),
+  previewRegion: (...a) => fire('previewRegion', ...a),
+  getSampleInfo: (slot, pad) => cached(`s${slot}:info:${pad}`, { frames: 0, sampleRate: 0 }, 'getSampleInfo', slot, pad),
+  getPeaks: (slot, pad, start, end, buckets) =>
+    cached(`s${slot}:peaks:${pad}:${Math.round(start)}:${Math.round(end)}:${buckets}`, [] as number[], 'getPeaks', slot, pad, start, end, buckets),
+
+  noteOn: (...a) => fire('noteOn', ...a),
+  noteOff: (...a) => fire('noteOff', ...a),
+  previewNote: (...a) => fire('previewNote', ...a),
+  allNotesOff: () => fire('allNotesOff'),
+
+  play: () => fire('play'),
+  stop: () => fire('stop'),
+  setPosition: (tick) => fire('setPosition', tick),
+  setMetronome: (on) => fire('setMetronome', on),
+  getTransport: () => transport,
+
+  async requestMicPermission() {
+    const p = await requestRecordingPermissionsAsync();
+    if (!p.granted) return { granted: false };
+    return call<{ granted: boolean }>('requestMicPermission');
+  },
+  async requestPhoneAudio() {
+    return { granted: false, reason: 'Recording phone audio needs the installed app (APK); Expo Go can only record the microphone.' };
+  },
+  startRecording: (source: RecordSource) => call<void>('startRecording', source === 'phone' ? 'mic' : source),
+  async stopRecording() {
+    const r = await call<RecordResult>('stopRecording');
+    invalidate('a');
+    return r;
+  },
+
+  async importAudio(uri) {
+    const r = await call<AssetInfo>('importAudio', await toDataUri(uri));
+    invalidate('a');
+    return r;
+  },
+  getAssetPeaks: (id, start, end, buckets) =>
+    cached(`a${id}:${Math.round(start)}:${Math.round(end)}:${buckets}`, [] as number[], 'getAssetPeaks', id, start, end, buckets),
+};

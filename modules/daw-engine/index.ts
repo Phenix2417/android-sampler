@@ -1,15 +1,33 @@
-import { NativeModule, requireNativeModule, requireNativeView } from 'expo';
+import { NativeModule, requireNativeView, requireOptionalNativeModule } from 'expo';
+import type { ComponentType } from 'react';
 
+import { EngineHost as GoEngineHost } from './go/EngineHost';
+import { GoDaw, useEngineCacheVersion as useGoCacheVersion } from './go/GoDaw';
+import { GoKeyboard, GoPadGrid } from './go/views';
 import type { DawApi, KeyboardProps, PadGridProps } from './types';
 
 export * from './types';
 
 declare class DawEngineModule extends NativeModule<{}> {}
 
-export const Daw = requireNativeModule<DawEngineModule & DawApi>('DawEngine');
+const native = requireOptionalNativeModule<DawEngineModule & DawApi>('DawEngine');
 
-/** Native 4x4 pads. Touches trigger the track's sampler in native code, without JS. */
-export const PadGrid = requireNativeView<PadGridProps>('DawEngine', 'PadGridView');
+/**
+ * true inside Expo Go, where the custom native engine isn't available: the app then runs the
+ * Web Audio engine in a hidden WebView (higher latency, no phone-audio capture).
+ */
+export const IS_EXPO_GO = !native;
 
-/** Native piano keyboard. Touches trigger the track's instrument in native code, without JS. */
-export const Keyboard = requireNativeView<KeyboardProps>('DawEngine', 'KeyboardView');
+export const Daw: DawApi = native ?? GoDaw;
+
+/** Native 4x4 pads (touch → sound in native code). Plain-View fallback in Expo Go. */
+export const PadGrid: ComponentType<PadGridProps> = native ? requireNativeView<PadGridProps>('DawEngine', 'PadGridView') : GoPadGrid;
+
+/** Native piano keyboard (touch → sound in native code). Plain-View fallback in Expo Go. */
+export const Keyboard: ComponentType<KeyboardProps> = native ? requireNativeView<KeyboardProps>('DawEngine', 'KeyboardView') : GoKeyboard;
+
+/** Mount once at the app root. Hosts the WebView engine in Expo Go; renders nothing otherwise. */
+export const EngineHost: ComponentType = native ? () => null : GoEngineHost;
+
+/** Changes when asynchronously-fetched engine data (waveform peaks) arrives — Expo Go only. */
+export const useEngineCacheVersion: () => number = native ? () => 0 : useGoCacheVersion;

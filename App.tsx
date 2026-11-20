@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
-import { Daw, EngineInfo } from './modules/daw-engine';
+import { Daw, EngineHost, EngineInfo, IS_EXPO_GO } from './modules/daw-engine';
 import { Arrange } from './src/daw/Arrange';
 import { InstrumentPanel } from './src/daw/Instrument';
 import { Mixer } from './src/daw/Mixer';
@@ -46,6 +46,7 @@ function App() {
   return (
     <SafeAreaView style={styles.root} edges={['top', 'bottom', 'left', 'right']}>
       <StatusBar style="light" />
+      <EngineHost />
       <View style={styles.tabs}>
         {TABS.map((t) => (
           <Pressable key={t.key} onPress={() => setTab(t.key)} style={[styles.tab, tab === t.key && styles.tabOn]}>
@@ -79,9 +80,9 @@ function App() {
 
 function formatInfo(i: EngineInfo | null) {
   if (!i) return 'Starting audio…';
-  if (!i.running) return i.api === 'Web Audio' ? 'Web preview · tap a pad, key or ▶ to start audio' : 'Audio stopped';
+  if (!i.running) return i.api === 'Web Audio' ? `${IS_EXPO_GO ? 'Expo Go mode' : 'Web preview'} · tap a pad, key or ▶ to start audio` : 'Audio stopped';
   const ms = i.outputLatencyMs >= 0 ? ` · ~${i.outputLatencyMs.toFixed(1)} ms out` : '';
-  if (i.api === 'Web Audio') return `Web preview (browser audio, not native timing) · ${i.sampleRate} Hz${ms}`;
+  if (i.api === 'Web Audio') return `${IS_EXPO_GO ? 'Expo Go mode (WebView audio, not native timing)' : 'Web preview (browser audio, not native timing)'} · ${i.sampleRate} Hz${ms}`;
   return `${i.api}${i.exclusive ? ' · exclusive' : ''} · ${i.sampleRate} Hz · buf ${i.bufferSizeFrames}/${i.framesPerBurst}${ms} · voices ${i.activeVoices} · xruns ${i.xruns}`;
 }
 

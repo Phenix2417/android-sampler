@@ -43,6 +43,28 @@ npx expo run:android --variant release
 
 Expo Go won't work because the app contains custom native code.
 
+## Run in Expo Go
+
+Expo Go can't load the custom native engine, so the app detects that and switches to **Expo Go mode**. The same Web Audio engine as the web preview runs in a hidden WebView (`modules/daw-engine/go/`), with React Native pads and keys. Everything works except phone-audio capture; latency is roughly 40–80 ms instead of native.
+
+Expo Go loads the app from a dev server. Published EAS Updates can't be opened in Expo Go.
+
+**On the Pixel itself (Linux Terminal):**
+
+```bash
+# once: Node 22 + the project
+curl -fsSL https://deb.nodesource.com/setup_22.x | sudo bash - && sudo apt install -y nodejs git
+git clone https://github.com/Phenix2417/android-sampler && cd android-sampler && npm install
+
+npm run go          # starts Metro on port 8081 — allow the port when Android asks
+```
+
+Then in Expo Go, choose **Enter URL manually** → `exp://127.0.0.1:8081`. If that doesn't connect, stop it and run `npm run go:tunnel`, then open the `exp://…exp.direct` URL it prints.
+
+**From a computer on the same Wi-Fi:** `npm install && npm run go`, then scan the QR code with Expo Go.
+
+After changing `modules/daw-engine/web/*`, run `npm run build:go-engine` to rebuild the WebView bundle.
+
 ## Web preview
 
 `npx expo start --web`, or `npx expo export --platform web` then `python3 scripts/build_web_preview.py dist preview.html` for a single file locked to a Pixel 10a screen (412 × 923 dp; on smaller windows the screen shrinks to the window rather than being scaled, so touch positions stay correct). On web, `modules/daw-engine/index.web.ts` swaps in a Web Audio engine with the same API (`web/WebDaw.ts`, look-ahead scheduler) and HTML pads/keys. It's for trying the UI; timing comes from the browser.

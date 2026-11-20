@@ -18,6 +18,9 @@
       },
       "predictiveBackGestureEnabled": false,
       "package": "com.example.sampler"
-    }
+    },
+    "plugins": [
+      "expo-audio"
+    ]
   }
 }
