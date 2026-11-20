@@ -197,6 +197,19 @@ export function Knob(props: {
   live.current = props;
   const start = useRef(0);
   const lastTap = useRef(0);
+  // Value bubble shown above the knob while it's being turned.
+  const [active, setActive] = useState(false);
+  const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const show = () => {
+    if (hideTimer.current) clearTimeout(hideTimer.current);
+    setActive(true);
+  };
+  const hideSoon = (ms: number) => {
+    if (hideTimer.current) clearTimeout(hideTimer.current);
+    hideTimer.current = setTimeout(() => setActive(false), ms);
+  };
+  const ctl = useRef({ show, hideSoon });
+  ctl.current = { show, hideSoon };
 
   const responder = useMemo(
     () =>
@@ -208,6 +221,7 @@ export function Knob(props: {
           const p = live.current;
           start.current = (p.value - p.min) / (p.max - p.min);
           p.onStart?.();
+          ctl.current.show();
           const now = Date.now();
           if (now - lastTap.current < 300 && p.defaultValue !== undefined) p.onChange(p.defaultValue);
           lastTap.current = now;
@@ -219,8 +233,14 @@ export function Knob(props: {
           if (p.step) v = Math.round(v / p.step) * p.step;
           p.onChange(v);
         },
-        onPanResponderRelease: () => live.current.onEnd?.(),
-        onPanResponderTerminate: () => live.current.onEnd?.(),
+        onPanResponderRelease: () => {
+          live.current.onEnd?.();
+          ctl.current.hideSoon(450);
+        },
+        onPanResponderTerminate: () => {
+          live.current.onEnd?.();
+          ctl.current.hideSoon(0);
+        },
       }),
     [],
   );
@@ -243,7 +263,14 @@ export function Knob(props: {
   const ia = ((angle - 90) * Math.PI) / 180;
 
   return (
-    <View style={ui.knobWrap}>
+    <View style={[ui.knobWrap, active && ui.knobWrapActive]}>
+      {active ? (
+        <View pointerEvents="none" style={[ui.knobBubble, { bottom: size + 34 }]}>
+          <Text style={ui.knobBubbleLabel}>{label}</Text>
+          <Text style={[ui.knobBubbleValue, { color }]}>{format(value)}</Text>
+          <View style={ui.knobBubbleTail} />
+        </View>
+      ) : null}
       <View style={{ width: size, height: size }} {...responder.panHandlers}>
         <View pointerEvents="none">
           <Svg width={size} height={size}>
@@ -282,6 +309,11 @@ export const ui = StyleSheet.create({
   sliderWrap: { gap: 4, minWidth: 140, flexGrow: 1, flexBasis: 140 },
   sliderCompact: { gap: 4, alignSelf: 'stretch' },
   knobWrap: { alignItems: 'center', minWidth: 64 },
+  knobWrapActive: { zIndex: 10, elevation: 10 },
+  knobBubble: { position: 'absolute', minWidth: 96, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 12, backgroundColor: '#2c2c33', borderWidth: 1, borderColor: '#ffffff30', alignItems: 'center', shadowColor: '#000', shadowOpacity: 0.5, shadowRadius: 12, shadowOffset: { width: 0, height: 4 }, elevation: 12 },
+  knobBubbleLabel: { color: C.dim, fontSize: 11, fontWeight: '600' },
+  knobBubbleValue: { fontSize: 22, fontWeight: '800', fontVariant: ['tabular-nums'] },
+  knobBubbleTail: { position: 'absolute', bottom: -6, width: 12, height: 12, backgroundColor: '#2c2c33', borderRightWidth: 1, borderBottomWidth: 1, borderColor: '#ffffff30', transform: [{ rotate: '45deg' }] },
   knobValue: { color: C.text, fontSize: 12, fontWeight: '600', fontVariant: ['tabular-nums'], marginTop: 2 },
   knobLabel: { color: C.dim, fontSize: 11 },
   sliderHead: { flexDirection: 'row', justifyContent: 'space-between' },
