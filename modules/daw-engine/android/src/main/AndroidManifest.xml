@@ -1,4 +1,15 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-  <!-- Audio tracks record from the microphone -->
+  <!-- Audio tracks record from the microphone, or from other apps' playback (needs RECORD_AUDIO too) -->
   <uses-permission android:name="android.permission.RECORD_AUDIO" />
+  <!-- Phone-audio capture holds a MediaProjection in a foreground service -->
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+  <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+  <application>
+    <service
+      android:name="expo.modules.dawengine.CaptureService"
+      android:exported="false"
+      android:foregroundServiceType="mediaProjection" />
+  </application>
 </manifest>

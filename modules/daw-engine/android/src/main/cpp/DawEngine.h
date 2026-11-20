@@ -115,7 +115,11 @@ public:
     void setMetronome(bool on);
     TransportState transport() const;
     // recordAudio: also capture the mic (needs RECORD_AUDIO already granted).
-    bool startRecording(bool recordAudio);
+    // source: kSourceNone (MIDI only), kSourceMic, or kSourceExternal (phone audio fed through
+    // writeCapture from Android's playback-capture AudioRecord).
+    static constexpr int kSourceNone = 0, kSourceMic = 1, kSourceExternal = 2;
+    bool startRecording(int source);
+    void writeCapture(const float *stereo, int frames);  // any single producer thread
     RecordResult stopRecording();
     std::vector<RecordedNote> takeRecordedNotes();
 
@@ -182,7 +186,7 @@ private:
         DawEngine *e_;
     };
     InputCallback inputCallback_{this};
-    FloatRing ring_{1u << 21};
+    FloatRing ring_{1u << 22};  // interleaved stereo
     std::atomic<bool> capturing_{false};
     std::atomic<bool> draining_{false};
     std::thread drainThread_;

@@ -271,17 +271,19 @@ std::shared_ptr<const SampleData> DawEngine::asset(int id) {
 
 oboe::DataCallbackResult DawEngine::InputCallback::onAudioReady(oboe::AudioStream *, void *data, int32_t n) {
     if (e_->capturing_.load(std::memory_order_acquire)) {
+        // The ring holds interleaved stereo; a mono mic is copied to both sides.
         const auto *in = static_cast<const float *>(data);
-        if (e_->inputChannels_ == 1) {
-            e_->ring_.write(in, static_cast<size_t>(n));
-        } else {
-            float mono[512];
-            for (int32_t i = 0; i < n;) {
-                const int chunk = std::min<int32_t>(512, n - i);
-                for (int k = 0; k < chunk; ++k) mono[k] = in[(i + k) * e_->inputChannels_];
-                e_->ring_.write(mono, static_cast<size_t>(chunk));
-                i += chunk;
+        const int ch = e_->inputChannels_;
+        float st[512];
+        for (int32_t i = 0; i < n;) {
+            const int chunk = std::min<int32_t>(256, n - i);
+            for (int k = 0; k < chunk; ++k) {
+                const float *f = in + (i + k) * ch;
+                st[k * 2] = f[0];
+                st[k * 2 + 1] = ch > 1 ? f[1] : f[0];
             }
+            e_->ring_.write(st, static_cast<size_t>(chunk) * 2);
+            i += chunk;
         }
     }
     return oboe::DataCallbackResult::Continue;
@@ -326,23 +328,28 @@ void DawEngine::closeInputLocked() {
     }
 }
 
-bool DawEngine::startRecording(bool recordAudio) {
+bool DawEngine::startRecording(int source) {
+    const bool recordAudio = source == kSourceMic || source == kSourceExternal;
     {
         std::lock_guard<std::mutex> lock(streamMutex_);
         if (!out_) return false;
         recordingAudio_ = false;
         if (recordAudio) {
-            if (!in_ && !openInputLocked()) return false;
-            // What the player heard was late by the output latency, and what the mic captured is
-            // late by the input latency: shift the take earlier by both.
-            double ms = 0;
-            if (auto l = out_->calculateLatencyMillis()) ms += l.value();
-            else ms += 1000.0 * out_->getBufferSizeInFrames() / out_->getSampleRate();
-            if (auto l = in_->calculateLatencyMillis()) ms += l.value();
-            else ms += 1000.0 * in_->getFramesPerBurst() * 2 / in_->getSampleRate();
-            latencyCompFrames_ = static_cast<int64_t>(ms * 0.001 * sampleRate_.load());
+            latencyCompFrames_ = 0;
+            if (source == kSourceMic) {
+                if (!in_ && !openInputLocked()) return false;
+                // What the player heard was late by the output latency, and what the mic captured
+                // is late by the input latency: shift the take earlier by both.
+                double ms = 0;
+                if (auto l = out_->calculateLatencyMillis()) ms += l.value();
+                else ms += 1000.0 * out_->getBufferSizeInFrames() / out_->getSampleRate();
+                if (auto l = in_->calculateLatencyMillis()) ms += l.value();
+                else ms += 1000.0 * in_->getFramesPerBurst() * 2 / in_->getSampleRate();
+                latencyCompFrames_ = static_cast<int64_t>(ms * 0.001 * sampleRate_.load());
+            }
+            // kSourceExternal: frames arrive through writeCapture() (Android playback capture).
             recorded_.clear();
-            recorded_.reserve(static_cast<size_t>(sampleRate_.load()) * 60);
+            recorded_.reserve(static_cast<size_t>(sampleRate_.load()) * 2 * 60);
             ring_.reset();
             draining_ = true;
             drainThread_ = std::thread([this] {
@@ -373,20 +380,25 @@ RecordResult DawEngine::stopRecording() {
     recordingAudio_ = false;
     closeInputLocked();  // joins the drain thread after a final drain
 
-    const int64_t skip = std::min<int64_t>(latencyCompFrames_, static_cast<int64_t>(recorded_.size()));
-    const int64_t frames = static_cast<int64_t>(recorded_.size()) - skip;
+    const int64_t total = static_cast<int64_t>(recorded_.size()) / 2;
+    const int64_t skip = std::min<int64_t>(latencyCompFrames_, total);
+    const int64_t frames = total - skip;
     if (frames < 2) return res;
     auto d = std::make_shared<SampleData>();
     d->frames = frames;
     d->sampleRate = sampleRate_.load();
     d->data.resize(static_cast<size_t>(frames) * 2);
-    for (int64_t i = 0; i < frames; ++i) d->data[i * 2] = d->data[i * 2 + 1] = recorded_[skip + i];
+    std::copy(recorded_.begin() + skip * 2, recorded_.begin() + (skip + frames) * 2, d->data.begin());
     recorded_.clear();
     recorded_.shrink_to_fit();
     res.frames = frames;
     res.sampleRate = d->sampleRate;
     res.assetId = addAsset(std::move(d));
     return res;
+}
+
+void DawEngine::writeCapture(const float *stereo, int frames) {
+    if (capturing_.load(std::memory_order_acquire)) ring_.write(stereo, static_cast<size_t>(frames) * 2);
 }
 
 std::vector<RecordedNote> DawEngine::takeRecordedNotes() {

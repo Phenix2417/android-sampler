@@ -71,15 +71,22 @@ export function Transport() {
       let armed = project.tracks.find((tr) => tr.type === 'audio' && tr.armed);
       const sel = project.tracks.find((tr) => tr.id === selectedTrackId);
       if (!armed && sel?.type === 'audio') armed = sel;
-      if (armed) {
+      const source = armed ? (armed.inputSource ?? 'mic') : 'none';
+      if (source === 'mic') {
         const perm = await Daw.requestMicPermission();
         if (!perm.granted) {
           notify('Microphone', 'Recording an audio track needs microphone access.');
           return;
         }
+      } else if (source === 'phone') {
+        const perm = await Daw.requestPhoneAudio();
+        if (!perm.granted) {
+          notify('Phone audio', perm.reason || 'Permission to capture phone audio was not given.');
+          return;
+        }
       }
       if (t.playing) Daw.stop();
-      await Daw.startRecording(!!armed);
+      await Daw.startRecording(source);
     } catch (e) {
       notify('Recording', String(e));
     } finally {

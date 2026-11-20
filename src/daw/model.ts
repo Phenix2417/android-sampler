@@ -57,6 +57,8 @@ export type Track = {
   mute: boolean;
   solo: boolean;
   armed: boolean;
+  /** Audio tracks: record from the microphone or from what other apps play. */
+  inputSource?: 'mic' | 'phone';
   fx: Fx;
   clips: Clip[];
   synth: number[];

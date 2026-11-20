@@ -189,6 +189,7 @@ function SynthPanel({ track }: { track: Track }) {
 function AudioPanel({ track }: { track: Track }) {
   const { updateTrack, update } = useStore();
   const [busy, setBusy] = useState(false);
+  const source = track.inputSource ?? 'mic';
   const importFile = async () => {
     const r = await DocumentPicker.getDocumentAsync({ type: 'audio/*', copyToCacheDirectory: true });
     if (r.canceled) return;
@@ -222,9 +223,24 @@ function AudioPanel({ track }: { track: Track }) {
         <Button label={track.armed ? '● Armed for recording' : 'Arm for recording'} active={track.armed} color={track.armed ? C.rec : undefined} onPress={() => updateTrack(track.id, (t) => ({ ...t, armed: !t.armed }))} />
         <Button label={busy ? 'Importing…' : 'Import audio file'} onPress={importFile} disabled={busy} />
       </View>
-      <Text style={styles.help}>
-        Arm this track, then press ● in the transport to record from the microphone. Recording starts from the playhead; press ● or ■ to stop and the take appears as a clip. Imported files are placed at the playhead.
-      </Text>
+      <Text style={ui.section}>Record from</Text>
+      <View style={ui.row}>
+        <Button label="Microphone" active={source === 'mic'} onPress={() => updateTrack(track.id, (t) => ({ ...t, inputSource: 'mic' }))} />
+        <Button label="Phone audio" active={source === 'phone'} onPress={() => updateTrack(track.id, (t) => ({ ...t, inputSource: 'phone', armed: true }))} />
+      </View>
+      {source === 'phone' ? (
+        <Text style={styles.help}>
+          Records what other apps play, like a YouTube video.{'\n'}
+          1. Press ● and allow the recording prompt (choose “Entire screen” if Android asks).{'\n'}
+          2. Switch to YouTube and play the video. Recording keeps going in the background.{'\n'}
+          3. Come back and press ● or ■ to stop. The take appears as a clip on this track.{'\n'}
+          The DAW&apos;s own sound isn&apos;t recorded. Some apps block capture, and phone calls never are.
+        </Text>
+      ) : (
+        <Text style={styles.help}>
+          Arm this track, then press ● to record from the microphone. Recording starts from the playhead; press ● or ■ to stop and the take appears as a clip. Imported files are placed at the playhead.
+        </Text>
+      )}
       <Text style={styles.help}>{track.clips.length} clip{track.clips.length === 1 ? '' : 's'} on this track.</Text>
     </ScrollView>
   );

@@ -2,6 +2,7 @@
 // Everything here either pushes a command onto the engine's lock-free queue or reads state.
 #include <jni.h>
 
+#include <algorithm>
 #include <memory>
 #include <vector>
 
@@ -135,8 +136,19 @@ JNIEXPORT jdoubleArray JNICALL JNI_FN(nativeGetTransport)(JNIEnv *env, jclass) {
     return doubles(env, {t.playing ? 1.0 : 0.0, t.recording ? 1.0 : 0.0, t.tick});
 }
 
-JNIEXPORT jboolean JNICALL JNI_FN(nativeStartRecording)(JNIEnv *, jclass, jboolean audio) {
-    return E().startRecording(audio == JNI_TRUE);
+JNIEXPORT jboolean JNICALL JNI_FN(nativeStartRecording)(JNIEnv *, jclass, jint source) {
+    return E().startRecording(source);
+}
+
+// Phone audio frames from the playback-capture thread (interleaved stereo float).
+JNIEXPORT void JNICALL JNI_FN(nativeWriteCapture)(JNIEnv *env, jclass, jfloatArray stereo, jint frames) {
+    const jsize len = env->GetArrayLength(stereo);
+    frames = std::min<jint>(frames, len / 2);
+    if (frames <= 0) return;
+    float *p = static_cast<float *>(env->GetPrimitiveArrayCritical(stereo, nullptr));
+    if (!p) return;
+    E().writeCapture(p, frames);
+    env->ReleasePrimitiveArrayCritical(stereo, p, JNI_ABORT);
 }
 
 // [assetId, startTick, frames, sampleRate]

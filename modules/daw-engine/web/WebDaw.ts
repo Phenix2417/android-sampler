@@ -512,6 +512,7 @@ function stopTransport() {
 // ------------------------------------------------------------------------------------------------
 
 let micStream: MediaStream | null = null;
+let displayStream: MediaStream | null = null;
 let recNode: ScriptProcessorNode | null = null;
 let recChunks: Float32Array[] = [];
 let capturing = false;
@@ -664,12 +665,28 @@ export const Daw: DawApi = {
       return { granted: false };
     }
   },
-  async startRecording(withAudio) {
+  async requestPhoneAudio() {
+    // Browser stand-in: share a tab or screen *with audio* (Chrome). Blocked inside some frames.
+    try {
+      const md = navigator.mediaDevices as MediaDevices & { getDisplayMedia?: (c: unknown) => Promise<MediaStream> };
+      if (!md.getDisplayMedia) return { granted: false, reason: 'This browser cannot capture other tabs' };
+      const s = await md.getDisplayMedia({ audio: true, video: true });
+      if (!s.getAudioTracks().length) {
+        s.getTracks().forEach((t) => t.stop());
+        return { granted: false, reason: 'No audio was shared — tick "Share audio" in the picker' };
+      }
+      displayStream = s;
+      return { granted: true };
+    } catch (e) {
+      return { granted: false, reason: `Screen/tab sharing isn't available here (${String(e)})` };
+    }
+  },
+  async startRecording(source) {
     const c = audio();
     recordedNotes = [];
     recChunks = [];
-    if (withAudio) {
-      const stream = await getMic();
+    if (source !== 'none') {
+      const stream = source === 'phone' && displayStream ? displayStream : await getMic();
       const srcNode = c.createMediaStreamSource(stream);
       recNode = c.createScriptProcessor(2048, 1, 1);
       recNode.onaudioprocess = (e) => {
@@ -692,6 +709,10 @@ export const Daw: DawApi = {
     const notes = recordedNotes;
     recordedNotes = [];
     let result: RecordResult['audio'] = null;
+    if (displayStream) {
+      displayStream.getTracks().forEach((t) => t.stop());
+      displayStream = null;
+    }
     if (recNode) {
       recNode.disconnect();
       recNode = null;

@@ -1,10 +1,15 @@
 package expo.modules.dawengine
 
 import android.Manifest
+import android.app.Activity
 import android.content.Context
+import android.content.Intent
+import android.media.projection.MediaProjectionManager
+import android.os.Build
 import android.media.AudioManager
 import android.net.Uri
 import expo.modules.interfaces.permissions.Permissions
+import expo.modules.interfaces.permissions.PermissionsStatus
 import expo.modules.kotlin.Promise
 import expo.modules.kotlin.exception.Exceptions
 import expo.modules.kotlin.modules.Module
@@ -15,6 +20,12 @@ class DawEngineModule : Module() {
     get() = appContext.reactContext ?: throw Exceptions.ReactContextLost()
 
   @Volatile private var userStarted = false
+  @Volatile private var capturingPhone = false
+  private var pendingCapture: Promise? = null
+
+  companion object {
+    private const val CAPTURE_REQUEST = 47110
+  }
 
   override fun definition() = ModuleDefinition {
     Name("DawEngine")
@@ -27,7 +38,9 @@ class DawEngineModule : Module() {
     }
 
     OnActivityEntersBackground {
-      if (userStarted) {
+      // Keep running while recording (e.g. capturing YouTube from the background).
+      val recording = DawNative.nativeGetTransport()[1] == 1.0
+      if (userStarted && !recording) {
         DawNative.nativeStop()
         DawNative.nativeShutdown()
       }
@@ -118,13 +131,71 @@ class DawEngineModule : Module() {
     AsyncFunction("requestMicPermission") { promise: Promise ->
       Permissions.askForPermissionsWithPermissionsManager(appContext.permissions, promise, Manifest.permission.RECORD_AUDIO)
     }
-    AsyncFunction("startRecording") { audio: Boolean ->
-      if (!DawNative.nativeStartRecording(audio)) {
-        throw IllegalStateException(if (audio) "Could not open the microphone" else "Audio engine not running")
+    // Asks for the microphone permission and Android's screen-capture consent (needed to capture
+    // other apps' audio), then starts the foreground service that holds the capture token.
+    AsyncFunction("requestPhoneAudio") { promise: Promise ->
+      if (!PlaybackCapture.supported) {
+        promise.resolve(mapOf("granted" to false, "reason" to "Recording phone audio needs Android 10 or newer"))
+        return@AsyncFunction
+      }
+      val perms = appContext.permissions
+      val launch = {
+        val activity = appContext.currentActivity
+        if (activity == null) {
+          promise.resolve(mapOf("granted" to false, "reason" to "App is not in the foreground"))
+        } else {
+          pendingCapture = promise
+          val mgr = context.getSystemService(MediaProjectionManager::class.java)
+          activity.startActivityForResult(mgr.createScreenCaptureIntent(), CAPTURE_REQUEST)
+        }
+      }
+      if (perms == null || perms.hasGrantedPermissions(Manifest.permission.RECORD_AUDIO)) {
+        launch()
+      } else {
+        perms.askForPermissions({ result ->
+          if (result[Manifest.permission.RECORD_AUDIO]?.status == PermissionsStatus.GRANTED) launch()
+          else promise.resolve(mapOf("granted" to false, "reason" to "Microphone permission is needed to record phone audio"))
+        }, Manifest.permission.RECORD_AUDIO)
+      }
+    }
+
+    OnActivityResult { _, payload ->
+      if (payload.requestCode != CAPTURE_REQUEST) return@OnActivityResult
+      val promise = pendingCapture ?: return@OnActivityResult
+      pendingCapture = null
+      val data = payload.data
+      if (payload.resultCode != Activity.RESULT_OK || data == null) {
+        promise.resolve(mapOf("granted" to false, "reason" to "Screen capture was cancelled"))
+        return@OnActivityResult
+      }
+      CaptureService.onReady = { ok, reason -> promise.resolve(mapOf("granted" to ok, "reason" to (reason ?: ""))) }
+      val intent = Intent(context, CaptureService::class.java)
+        .putExtra(CaptureService.EXTRA_RESULT_CODE, payload.resultCode)
+        .putExtra(CaptureService.EXTRA_DATA, data)
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(intent) else context.startService(intent)
+    }
+
+    AsyncFunction("startRecording") { source: String ->
+      val code = when (source) { "mic" -> 1; "phone" -> 2; else -> 0 }
+      if (!DawNative.nativeStartRecording(code)) {
+        throw IllegalStateException(if (code == 1) "Could not open the microphone" else "Audio engine not running")
+      }
+      if (code == 2) {
+        val sampleRate = DawNative.nativeGetInfo()[1].toInt().takeIf { it > 0 } ?: 48000
+        if (!PlaybackCapture.supported || !PlaybackCapture.start(sampleRate)) {
+          DawNative.nativeStopRecording()
+          PlaybackCapture.stop(context)
+          throw IllegalStateException("Could not start capturing phone audio")
+        }
+        capturingPhone = true
       }
     }
     AsyncFunction("stopRecording") {
       val r = DawNative.nativeStopRecording()
+      if (capturingPhone) {
+        capturingPhone = false
+        PlaybackCapture.stop(context)
+      }
       val notes = DawNative.nativeTakeRecordedNotes()
       DawNative.nativeCollectGarbage()
       mapOf(

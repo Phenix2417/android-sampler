@@ -41,7 +41,9 @@ object DawNative {
   @JvmStatic external fun nativeSetPosition(tick: Double)
   @JvmStatic external fun nativeSetMetronome(on: Boolean)
   @JvmStatic external fun nativeGetTransport(): DoubleArray
-  @JvmStatic external fun nativeStartRecording(audio: Boolean): Boolean
+  /** source: 0 = MIDI only, 1 = microphone, 2 = phone audio (fed via nativeWriteCapture) */
+  @JvmStatic external fun nativeStartRecording(source: Int): Boolean
+  @JvmStatic external fun nativeWriteCapture(stereo: FloatArray, frames: Int)
   @JvmStatic external fun nativeStopRecording(): DoubleArray
   @JvmStatic external fun nativeTakeRecordedNotes(): DoubleArray
 

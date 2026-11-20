@@ -30,6 +30,8 @@ export type RecordResult = {
   notes: number[];
 };
 
+export type RecordSource = 'none' | 'mic' | 'phone';
+
 export type AssetInfo = { assetId: number; frames: number; sampleRate: number };
 
 /** Same API on Android (C++ engine) and web (Web Audio stand-in). */
@@ -65,7 +67,10 @@ export interface DawApi {
   setMetronome(on: boolean): void;
   getTransport(): TransportState;
   requestMicPermission(): Promise<{ granted: boolean }>;
-  startRecording(audio: boolean): Promise<void>;
+  /** Phone audio: asks for the mic permission + Android's screen-capture consent (each recording). */
+  requestPhoneAudio(): Promise<{ granted: boolean; reason?: string }>;
+  /** 'none' records MIDI only; 'mic' or 'phone' also records audio. Starts the transport. */
+  startRecording(source: RecordSource): Promise<void>;
   stopRecording(): Promise<RecordResult>;
 
   // audio clips
