@@ -1,11 +1,12 @@
 import * as DocumentPicker from 'expo-document-picker';
-import { useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useMemo, useRef, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { Daw, IS_EXPO_GO, Keyboard, PadGrid } from '../../modules/daw-engine';
+import { Daw, IS_EXPO_GO, Keyboard, PadGrid, useEngineCacheVersion } from '../../modules/daw-engine';
 import type { Slice } from '../chop';
 import { SampleEditor } from '../SampleEditor';
-import { Button, C, Slider, Stepper, ui } from '../ui';
+import { Button, C, Knob, Slider, ui } from '../ui';
+import { Waveform } from '../Waveform';
 import { Clip, framesToTicks, PadState, Track, uid } from './model';
 import { getTransportNow, KIT_NAMES, useStore } from './store';
 import { SYNTH_DEFAULT, SYNTH_PARAMS, SYNTH_PRESETS, WAVE_NAMES } from './synth';
@@ -33,7 +34,7 @@ export function InstrumentPanel() {
 // ------------------------------------------------------------------------------------------------
 
 function SamplerPanel({ track }: { track: Track }) {
-  const { updateTrack, update } = useStore();
+  const { updateTrack, update, beginGesture, endGesture } = useStore();
   const [selected, setSelected] = useState(0);
   const [loading, setLoading] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -89,31 +90,124 @@ function SamplerPanel({ track }: { track: Track }) {
   };
 
   const hasSample = pad.label !== '';
+  const cacheVersion = useEngineCacheVersion();
+  const info = useMemo(() => Daw.getSampleInfo(track.slot, selected), [track.slot, selected, pad.version, cacheVersion]);
+  const frames = info.frames;
+  const sr = info.sampleRate || 48000;
+  const start = Math.min(pad.start, Math.max(0, frames - 1));
+  const end = pad.end < 0 || pad.end > frames ? frames : pad.end;
+  const fmt = (f: number) => {
+    const ms = (f / sr) * 1000;
+    return ms >= 1000 ? `${(ms / 1000).toFixed(2)}s` : `${Math.round(ms)}ms`;
+  };
+
+  // Playhead on the screen: runs through the pad's region when the pad is hit.
+  const [playhead, setPlayhead] = useState<number | undefined>(undefined);
+  const anim = useRef<{ raf: number; t0: number } | null>(null);
+  const runPlayhead = (p: number) => {
+    const ps = track.pads[p];
+    if (!ps.label || anim.current?.raf) cancelAnimationFrame(anim.current?.raf ?? 0);
+    if (!ps.label) return;
+    const inf = Daw.getSampleInfo(track.slot, p);
+    if (!inf.frames) return;
+    const s0 = Math.min(ps.start, inf.frames - 1);
+    const e0 = ps.end < 0 || ps.end > inf.frames ? inf.frames : ps.end;
+    const rate = (inf.sampleRate || 48000) * Math.pow(2, ps.pitch / 12);
+    const t0 = Date.now();
+    const tick = () => {
+      const f = s0 + ((Date.now() - t0) / 1000) * rate;
+      if (f >= e0) {
+        setPlayhead(undefined);
+        anim.current = null;
+        return;
+      }
+      setPlayhead(f);
+      anim.current = { raf: requestAnimationFrame(tick), t0 };
+    };
+    tick();
+  };
+
   return (
-    <ScrollView contentContainerStyle={styles.body}>
-      <PadGrid slot={track.slot} style={styles.grid} labels={track.pads.map((p) => p.label)} selectedPad={selected} onPadDown={(e) => setSelected(e.nativeEvent.pad)} />
-      <Text style={styles.padName}>
-        Pad {selected + 1} <Text style={ui.dim}>{pad.label || 'empty'}</Text>
-      </Text>
-      <View style={ui.row}>
-        <Button small label={loading ? 'Loading…' : 'Load sample'} onPress={load} disabled={loading} />
-        <Button small label="Edit / Chop" onPress={() => setEditing(true)} disabled={!hasSample} active={hasSample} />
-        <Button
-          small
-          label="Clear"
+    <ScrollView contentContainerStyle={styles.mpc}>
+      {/* ---- screen ---- */}
+      <View style={styles.screen}>
+        <View style={styles.screenHead}>
+          <Text style={styles.screenPad}>{padName(selected)}</Text>
+          <Text style={styles.screenName} numberOfLines={1}>
+            {pad.label || 'Empty pad'}
+          </Text>
+          <Text style={styles.screenMeta}>{frames ? `${fmt(end - start)} · ${(sr / 1000).toFixed(1)}k` : ''}</Text>
+        </View>
+        {frames ? (
+          <Waveform
+            slot={track.slot}
+            pad={selected}
+            version={pad.version}
+            frames={frames}
+            viewStart={0}
+            viewEnd={frames}
+            height={118}
+            keep={[start, end]}
+            cursor={playhead}
+            markers={[
+              { frame: start, color: '#4cd964', draggable: true, label: 'S' },
+              { frame: end, color: C.accent, draggable: true, label: 'E' },
+            ]}
+            onTap={(f) => {
+              Daw.previewRegion(track.slot, selected, f, end);
+            }}
+            onMarkerMove={(i, f) => {
+              if (i === 0) setPad(selected, { start: Math.max(0, Math.min(f, end - 64)) }, false);
+              else {
+                const e = Math.max(start + 64, Math.min(f, frames));
+                setPad(selected, { end: e >= frames ? -1 : e }, false);
+              }
+            }}
+          />
+        ) : (
+          <Pressable onPress={load} style={styles.screenEmpty}>
+            <Text style={styles.screenEmptyText}>{loading ? 'LOADING…' : 'NO SAMPLE · TAP TO LOAD'}</Text>
+          </Pressable>
+        )}
+      </View>
+
+      {/* ---- Q-Link knobs (always edit the last pad you hit) ---- */}
+      <View style={styles.qlinks}>
+        <Knob label="Level" value={pad.gain} min={0} max={2} defaultValue={1} format={(v) => `${Math.round(v * 100)}%`} onChange={(v) => setPad(selected, { gain: v }, false)} onStart={beginGesture} onEnd={endGesture} color={track.color} size={54} />
+        <Knob label="Tune" value={pad.pitch} min={-24} max={24} step={1} bipolar defaultValue={0} format={(v) => `${v > 0 ? '+' : ''}${Math.round(v)} st`} onChange={(v) => setPad(selected, { pitch: Math.round(v) }, false)} onStart={beginGesture} onEnd={endGesture} color={track.color} size={54} />
+        <Knob label="Start" value={start} min={0} max={Math.max(1, frames)} defaultValue={0} format={fmt} onChange={(v) => setPad(selected, { start: Math.round(Math.min(v, end - 64)) }, false)} onStart={beginGesture} onEnd={endGesture} color="#4cd964" size={54} />
+        <Knob label="End" value={end} min={0} max={Math.max(1, frames)} defaultValue={frames} format={fmt} onChange={(v) => { const e = Math.round(Math.max(v, start + 64)); setPad(selected, { end: e >= frames ? -1 : e }, false); }} onStart={beginGesture} onEnd={endGesture} color={C.accent} size={54} />
+      </View>
+
+      {/* ---- function buttons ---- */}
+      <View style={styles.funcs}>
+        <MpcButton label={loading ? 'LOADING' : 'LOAD'} onPress={load} disabled={loading} />
+        <MpcButton label="SAMPLE EDIT" onPress={() => setEditing(true)} disabled={!hasSample} />
+        <MpcButton label={pad.gate ? 'NOTE ON' : 'ONE SHOT'} led={pad.gate} onPress={() => setPad(selected, { gate: !pad.gate })} />
+        <MpcButton label="MONO" led={pad.mono} onPress={() => setPad(selected, { mono: !pad.mono })} />
+        <MpcButton
+          label="CLEAR"
           onPress={() => {
             Daw.clearPad(track.slot, selected);
             setPad(selected, { label: '', start: 0, end: -1, chop: [0], version: pad.version + 1 });
           }}
+          disabled={!hasSample}
         />
-        <Button small label="Starter kit" onPress={loadKit} />
+        <MpcButton label="KIT" onPress={loadKit} />
       </View>
-      <Stepper label="Level" value={`${Math.round(pad.gain * 100)}%`} onMinus={() => setPad(selected, { gain: Math.max(0, Math.round((pad.gain - 0.1) * 10) / 10) })} onPlus={() => setPad(selected, { gain: Math.min(2, Math.round((pad.gain + 0.1) * 10) / 10) })} />
-      <Stepper label="Tune" value={`${pad.pitch > 0 ? '+' : ''}${pad.pitch} st`} onMinus={() => setPad(selected, { pitch: Math.max(-24, pad.pitch - 1) })} onPlus={() => setPad(selected, { pitch: Math.min(24, pad.pitch + 1) })} />
-      <View style={ui.row}>
-        <Button small label={pad.gate ? 'Mode: Gate' : 'Mode: One-shot'} active={pad.gate} onPress={() => setPad(selected, { gate: !pad.gate })} />
-        <Button small label={pad.mono ? 'Choke: on' : 'Choke: off'} active={pad.mono} onPress={() => setPad(selected, { mono: !pad.mono })} />
-      </View>
+
+      {/* ---- pads ---- */}
+      <PadGrid
+        slot={track.slot}
+        style={styles.grid}
+        labels={track.pads.map((p) => p.label)}
+        selectedPad={selected}
+        onPadDown={(e) => {
+          setSelected(e.nativeEvent.pad);
+          runPlayhead(e.nativeEvent.pad);
+        }}
+      />
+
       <SampleEditor
         visible={editing}
         slot={track.slot}
@@ -122,11 +216,24 @@ function SamplerPanel({ track }: { track: Track }) {
         version={pad.version}
         chopMarkers={pad.chop}
         onChopMarkersChange={(chop) => setPad(selected, { chop })}
-        onTrim={(start, end) => setPad(selected, { start, end })}
+        onTrim={(s, e) => setPad(selected, { start: s, end: e })}
         onAssign={assignSlices}
         onClose={() => setEditing(false)}
       />
     </ScrollView>
+  );
+}
+
+const padName = (p: number) => `A${String(p + 1).padStart(2, '0')}`;
+
+function MpcButton({ label, onPress, disabled, led }: { label: string; onPress: () => void; disabled?: boolean; led?: boolean }) {
+  return (
+    <Pressable onPress={onPress} disabled={disabled} hitSlop={4} style={({ pressed }) => [styles.mpcBtn, pressed && styles.mpcBtnDown, disabled && { opacity: 0.35 }]}>
+      {led !== undefined ? <View style={[styles.led, led && styles.ledOn]} /> : null}
+      <Text style={styles.mpcBtnText} numberOfLines={1}>
+        {label}
+      </Text>
+    </Pressable>
   );
 }
 
@@ -262,6 +369,21 @@ function AudioPanel({ track }: { track: Track }) {
 }
 
 const styles = StyleSheet.create({
+  mpc: { padding: 10, gap: 10, paddingBottom: 24 },
+  screen: { backgroundColor: '#0b0c0e', borderRadius: 10, borderWidth: 2, borderColor: '#2a2b30', padding: 8, gap: 6 },
+  screenHead: { flexDirection: 'row', alignItems: 'baseline', gap: 8 },
+  screenPad: { color: C.accent, fontSize: 13, fontWeight: '800', fontVariant: ['tabular-nums'] },
+  screenName: { color: C.text, fontSize: 14, fontWeight: '700', flex: 1 },
+  screenMeta: { color: C.dim, fontSize: 11, fontVariant: ['tabular-nums'] },
+  screenEmpty: { height: 118, borderRadius: 8, borderWidth: 1, borderStyle: 'dashed', borderColor: '#ffffff22', alignItems: 'center', justifyContent: 'center' },
+  screenEmptyText: { color: C.dim, fontSize: 12, fontWeight: '700', letterSpacing: 1 },
+  qlinks: { flexDirection: 'row', justifyContent: 'space-around', backgroundColor: C.panel, borderRadius: 10, paddingVertical: 8 },
+  funcs: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  mpcBtn: { flexGrow: 1, flexBasis: '30%', minHeight: 38, borderRadius: 6, backgroundColor: '#26272c', borderBottomWidth: 3, borderBottomColor: '#141518', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: 6 },
+  mpcBtnDown: { borderBottomWidth: 1, marginTop: 2, backgroundColor: '#1f2024' },
+  mpcBtnText: { color: '#d8d8de', fontSize: 11, fontWeight: '800', letterSpacing: 0.8 },
+  led: { width: 7, height: 7, borderRadius: 4, backgroundColor: '#3a2a26' },
+  ledOn: { backgroundColor: '#ff5c33', shadowColor: '#ff5c33', shadowOpacity: 0.9, shadowRadius: 4 },
   empty: { color: C.dim, padding: 24, textAlign: 'center' },
   title: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 8 },
   dot: { width: 12, height: 12, borderRadius: 6 },

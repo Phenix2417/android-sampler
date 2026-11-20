@@ -71,7 +71,7 @@ export function GoPadGrid({ slot, labels, selectedPad = -1, onPadDown, style }: 
           return (
             <View key={pad} style={styles.cell}>
               <View style={[styles.pad, { backgroundColor: pressed[pad] > 0 ? '#ff5c33' : label ? '#3a3a40' : '#202024' }, pad === selectedPad && styles.padSel]}>
-                <Text style={styles.num}>{pad + 1}</Text>
+                <Text style={styles.num}>A{String(pad + 1).padStart(2, '0')}</Text>
                 {label ? (
                   <Text style={styles.label} numberOfLines={1}>
                     {label}

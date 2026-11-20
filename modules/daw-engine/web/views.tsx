@@ -60,7 +60,7 @@ export function PadGrid({ slot, labels, selectedPad = -1, onPadDown, style }: Pa
                 color: 'rgba(255,255,255,0.86)',
               }}
             >
-              <span style={{ position: 'absolute', top: 6, left: 8, fontSize: 10, opacity: 0.55 }}>{pad + 1}</span>
+              <span style={{ position: 'absolute', top: 6, left: 8, fontSize: 10, opacity: 0.55 }}>A{String(pad + 1).padStart(2, '0')}</span>
               {label ? (
                 <span style={{ position: 'absolute', bottom: 8, left: 8, right: 6, fontSize: 12, fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                   {label}

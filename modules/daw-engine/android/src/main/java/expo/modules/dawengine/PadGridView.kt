@@ -90,7 +90,7 @@ class PadGridView(context: Context, appContext: AppContext) : ExpoView(context, 
       }
       canvas.drawRoundRect(r, radius, radius, padPaint)
       if (pad == selectedPad) canvas.drawRoundRect(r, radius, radius, outlinePaint)
-      canvas.drawText("${pad + 1}", r.left + 8 * density, r.top + 16 * density, numberPaint)
+      canvas.drawText("A%02d".format(pad + 1), r.left + 8 * density, r.top + 16 * density, numberPaint)
       if (label.isNotEmpty()) {
         val text = if (label.length > 10) label.take(9) + "…" else label
         canvas.drawText(text, r.left + 8 * density, r.bottom - 10 * density, textPaint)
