@@ -36,7 +36,9 @@ export function Button({
     <Pressable
       onPress={onPress}
       disabled={disabled}
-      hitSlop={4}
+      hitSlop={6}
+      // A finger that slides a little while tapping still counts as a tap.
+      pressRetentionOffset={{ top: 24, bottom: 24, left: 24, right: 24 }}
       style={({ pressed }) => [
         ui.button,
         small && ui.small,
