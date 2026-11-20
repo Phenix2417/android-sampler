@@ -38,6 +38,10 @@ npx expo run:android
 
 Expo Go **won't work** because the app contains custom native code. Use a dev build (`expo-dev-client` is included) or EAS Build: `eas build -p android`.
 
+## Web preview (no APK needed)
+
+`npx expo start --web`, or `npx expo export --platform web` for a static build. On web, `modules/sampler-engine/index.web.ts` swaps in a Web Audio stand-in (`web/WebEngine.tsx`) with the same API and an HTML pad grid. Use it to try the layout and controls. Timing comes from the browser, so it says nothing about the native app's latency.
+
 ## Using it
 
 - Pads 1–8 load with a synthesised starter kit (kick, snare, hats, clap, toms, rim).

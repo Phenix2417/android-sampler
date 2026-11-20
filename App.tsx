@@ -1,7 +1,7 @@
 import * as DocumentPicker from 'expo-document-picker';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
 import { EngineInfo, PadGrid, Sampler } from './modules/sampler-engine';
@@ -33,7 +33,7 @@ function App() {
         setPads((prev) => prev.map((p, i) => (names[i] ? { ...p, label: names[i] } : p)));
         setInfo(await Sampler.start());
       } catch (e) {
-        Alert.alert('Audio engine', String(e));
+        notify('Audio engine', e);
       }
     })();
     const timer = setInterval(() => alive && setInfo(Sampler.getInfo()), 1000);
@@ -62,7 +62,7 @@ function App() {
       await Sampler.loadSample(selected, asset.uri);
       updatePad(selected, { label: asset.name.replace(/\.[^.]+$/, '') });
     } catch (e) {
-      Alert.alert('Could not load sample', String(e));
+      notify('Could not load sample', e);
     } finally {
       setLoading(false);
     }
@@ -130,11 +130,21 @@ function App() {
   );
 }
 
+// Alert is a no-op in browsers, so fall back to window.alert on web.
+function notify(title: string, e: unknown) {
+  if (Platform.OS === 'web') window.alert(`${title}: ${String(e)}`);
+  else Alert.alert(title, String(e));
+}
+
 const round1 = (n: number) => Math.round(n * 10) / 10;
 
 function formatInfo(i: EngineInfo | null) {
   if (!i) return 'Starting audio…';
-  if (!i.running) return 'Audio stopped';
+  if (!i.running) return i.api === 'Web Audio' ? 'Tap a pad to start audio' : 'Audio stopped';
+  if (i.api === 'Web Audio') {
+    const ms = i.outputLatencyMs >= 0 ? ` · ~${i.outputLatencyMs.toFixed(1)} ms out` : '';
+    return `Web preview (browser audio, not native timing) · ${i.sampleRate} Hz${ms}`;
+  }
   const latency = i.outputLatencyMs >= 0 ? ` · ~${i.outputLatencyMs.toFixed(1)} ms out` : '';
   return `${i.api}${i.exclusive ? ' · exclusive' : ''} · ${i.sampleRate} Hz · buf ${i.bufferSizeFrames}/${i.framesPerBurst}${latency} · xruns ${i.xruns}`;
 }
