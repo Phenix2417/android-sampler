@@ -179,7 +179,7 @@ export function Transport() {
 }
 
 const styles = StyleSheet.create({
-  bar: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 6, backgroundColor: C.panel, borderBottomWidth: 1, borderBottomColor: C.line },
+  bar: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 6, backgroundColor: C.panel, borderTopWidth: 1, borderTopColor: C.line },
   tbtn: { minWidth: 34, height: 36, borderRadius: 8, backgroundColor: C.raised, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
   tbtnText: { color: C.text, fontSize: 16, fontWeight: '700' },
   position: { color: C.text, fontSize: 15, fontWeight: '700', fontVariant: ['tabular-nums'], minWidth: 54, textAlign: 'center' },

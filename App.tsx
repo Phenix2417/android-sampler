@@ -46,10 +46,13 @@ function App() {
   return (
     <SafeAreaView style={styles.root} edges={['top', 'bottom', 'left', 'right']}>
       <StatusBar style="light" />
-      <Transport />
-      <Text style={styles.status} numberOfLines={1}>
-        {formatInfo(info)}
-      </Text>
+      <View style={styles.tabs}>
+        {TABS.map((t) => (
+          <Pressable key={t.key} onPress={() => setTab(t.key)} style={[styles.tab, tab === t.key && styles.tabOn]}>
+            <Text style={[styles.tabText, tab === t.key && styles.tabTextOn]}>{t.label}</Text>
+          </Pressable>
+        ))}
+      </View>
       <View style={styles.content}>
         {tab === 'arrange' ? (
           <Arrange
@@ -66,13 +69,10 @@ function App() {
           <InstrumentPanel />
         )}
       </View>
-      <View style={styles.tabs}>
-        {TABS.map((t) => (
-          <Pressable key={t.key} onPress={() => setTab(t.key)} style={[styles.tab, tab === t.key && styles.tabOn]}>
-            <Text style={[styles.tabText, tab === t.key && styles.tabTextOn]}>{t.label}</Text>
-          </Pressable>
-        ))}
-      </View>
+      <Text style={styles.status} numberOfLines={1}>
+        {formatInfo(info)}
+      </Text>
+      <Transport />
     </SafeAreaView>
   );
 }
@@ -89,9 +89,9 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: C.bg },
   status: { color: C.dim, fontSize: 10, paddingHorizontal: 10, paddingVertical: 3, backgroundColor: C.panel },
   content: { flex: 1 },
-  tabs: { flexDirection: 'row', backgroundColor: C.panel, borderTopWidth: 1, borderTopColor: C.line },
+  tabs: { flexDirection: 'row', backgroundColor: C.panel, borderBottomWidth: 1, borderBottomColor: C.line },
   tab: { flex: 1, paddingVertical: 12, alignItems: 'center' },
-  tabOn: { borderTopWidth: 2, borderTopColor: C.accent, marginTop: -1 },
+  tabOn: { borderBottomWidth: 2, borderBottomColor: C.accent, marginBottom: -1 },
   tabText: { color: C.dim, fontSize: 13, fontWeight: '600' },
   tabTextOn: { color: C.text },
 });
