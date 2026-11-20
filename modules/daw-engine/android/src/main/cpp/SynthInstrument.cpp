@@ -79,7 +79,7 @@ float SynthInstrument::Env::process(float a, float d, float s, float r, float dt
     return level;
 }
 
-void SynthInstrument::noteOn(int pitch, float velocity) {
+void SynthInstrument::noteOn(int pitch, float velocity, float pan, float cents) {
     // Retrigger the same pitch if it's sounding, else a free voice, else steal the oldest.
     Voice *slot = nullptr;
     for (auto &v : voices_) {
@@ -101,6 +101,10 @@ void SynthInstrument::noteOn(int pitch, float velocity) {
     slot->pitch = pitch;
     slot->held = true;
     slot->velocity = velocity;
+    slot->cents = cents;
+    const float angle = (std::clamp(pan, -1.0f, 1.0f) + 1.0f) * 0.78539816f;
+    slot->gainL = std::cos(angle) * 1.41421356f;
+    slot->gainR = std::sin(angle) * 1.41421356f;
     if (fresh) {
         slot->phase1 = 0;
         slot->phase2 = 0.25;
@@ -143,8 +147,9 @@ void SynthInstrument::render(float *left, float *right, int n) {
 
     for (auto &v : voices_) {
         if (!v.active) continue;
-        const double f1 = noteHz(v.pitch);
-        const double f2 = noteHz(v.pitch + p.osc2Semitones + p.osc2Detune / 100.0);
+        const double fine = v.cents / 100.0;
+        const double f1 = noteHz(v.pitch + fine);
+        const double f2 = noteHz(v.pitch + fine + p.osc2Semitones + p.osc2Detune / 100.0);
         const double dt1 = f1 / sampleRate_, dt2 = f2 / sampleRate_;
         float g = 0, a1 = 0, a2 = 0, a3 = 0;
 
@@ -173,8 +178,8 @@ void SynthInstrument::render(float *left, float *right, int n) {
             v.ic2L = 2.0f * v2 - v.ic2L;
 
             const float out = v2 * aenv * v.velocity * p.gain * 0.5f;
-            left[i] += out;
-            right[i] += out;
+            left[i] += out * v.gainL;
+            right[i] += out * v.gainR;
             if (v.amp.stage == Env::Off) {
                 v.active = false;
                 break;

@@ -104,7 +104,7 @@ public:
     std::shared_ptr<const SampleData> samplerPadData(int slot, int pad);
 
     // ---- live playing (any thread; recorded while recording) ----
-    void noteOn(int slot, int pitch, float velocity);
+    void noteOn(int slot, int pitch, float velocity, float pan = 0.0f, float cents = 0.0f);
     void noteOff(int slot, int pitch);
     void allNotesOff();
 
@@ -208,7 +208,7 @@ private:
     Reverb reverbs_[kMaxTracks];
     std::bitset<128> seqNotes_[kMaxTracks];
     float trackL_[kMaxBlock], trackR_[kMaxBlock], mixL_[kMaxBlock], mixR_[kMaxBlock];
-    struct Ev { int offset; int pitch; float vel; int kind; };  // kind 0 off, 1 on, 2 all-off
+    struct Ev { int offset; int pitch; float vel; int kind; float pan; float cents; };  // kind 0 off, 1 on, 2 all-off
     static constexpr int kMaxEv = 512;
     Ev evs_[kMaxTracks][kMaxEv];
     int evCount_[kMaxTracks] = {};

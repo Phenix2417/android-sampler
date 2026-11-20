@@ -39,7 +39,7 @@ function audio(): AudioContext {
 // Song (same flat layout as Song.h / src/daw/serialize.ts)
 // ------------------------------------------------------------------------------------------------
 
-type Note = { tick: number; end: number; pitch: number; vel: number };
+type Note = { tick: number; end: number; pitch: number; vel: number; pan: number; cents: number };
 type AClip = { start: number; end: number; offsetFrames: number; assetId: number };
 type Fx = {
   filterOn: boolean; filterType: number; cutoff: number; resonance: number;
@@ -52,7 +52,9 @@ type Song = { bpm: number; loopOn: boolean; loopStart: number; loopEnd: number; 
 function parseSong(v: number[]): Song | null {
   let i = 0;
   const next = (fb = 0) => (i < v.length ? v[i++] : (i++, fb));
-  if (v.length < 7 || next() !== 1) return null;
+  if (v.length < 7) return null;
+  const version = next();
+  if (version !== 1 && version !== 2) return null;
   const s: Song = { bpm: Math.min(400, Math.max(20, next(120))), loopOn: next() !== 0, loopStart: Math.max(0, next()), loopEnd: next(), masterVolume: next(0.9), tracks: [], anySolo: false };
   if (s.loopEnd <= s.loopStart + PPQ / 4) s.loopOn = false;
   const nt = Math.min(MAX_TRACKS, Math.max(0, next()));
@@ -73,8 +75,10 @@ function parseSong(v: number[]): Song | null {
         const nn = Math.max(0, next());
         for (let k = 0; k < nn && i < v.length; k++) {
           const t0 = next(), len = next(1), pitch = next(60), vel = Math.min(1, Math.max(0, next(0.8)));
+          const pan = version >= 2 ? Math.max(-1, Math.min(1, next())) : 0;
+          const cents = version >= 2 ? next() : 0;
           if (t0 < 0 || t0 >= length || pitch < 0 || pitch > 127) continue;
-          tr.notes.push({ tick: start + t0, end: start + Math.min(t0 + Math.max(1, len), length), pitch, vel });
+          tr.notes.push({ tick: start + t0, end: start + Math.min(t0 + Math.max(1, len), length), pitch, vel, pan, cents });
         }
       } else {
         const assetId = next(-1), offsetFrames = Math.max(0, next());
@@ -182,7 +186,7 @@ let scheduled: Stoppable[] = []; // everything started by the sequencer, so Stop
 
 interface WebInstrument {
   type: number;
-  noteOn(pitch: number, vel: number, when: number, offAt?: number): Stoppable | null;
+  noteOn(pitch: number, vel: number, when: number, offAt?: number, pan?: number, cents?: number): Stoppable | null;
   noteOff(pitch: number, when: number): void;
   allNotesOff(when: number): void;
   voices(): number;
@@ -200,7 +204,7 @@ class WebSampler implements WebInstrument {
   active: SVoice[] = [];
   constructor(private slot: number) {}
 
-  play(pad: number, vel: number, when: number, s0 = -1, e0 = -1, offAt?: number): Stoppable | null {
+  play(pad: number, vel: number, when: number, s0 = -1, e0 = -1, offAt?: number, pan = 0, cents = 0): Stoppable | null {
     const buf = this.buffers[pad];
     if (!buf) return null;
     const c = audio();
@@ -213,11 +217,13 @@ class WebSampler implements WebInstrument {
     if (p.mono) this.active.filter((v) => v.pad === pad).forEach((v) => this.fade(v, when));
     const src = c.createBufferSource();
     src.buffer = buf;
-    const rate = Math.pow(2, p.pitch / 12);
+    const rate = Math.pow(2, (p.pitch + cents / 100) / 12);
     src.playbackRate.value = rate;
     const amp = c.createGain();
     amp.gain.value = p.gain * vel;
-    src.connect(amp).connect(strip(this.slot).input);
+    const panner = c.createStereoPanner();
+    panner.pan.value = Math.max(-1, Math.min(1, pan));
+    src.connect(amp).connect(panner).connect(strip(this.slot).input);
     const dur = (end - start) / buf.sampleRate;
     src.start(when, start / buf.sampleRate, dur);
     const v: SVoice = { pad, src, amp, endsAt: when + dur / rate };
@@ -236,8 +242,8 @@ class WebSampler implements WebInstrument {
     v.amp.gain.linearRampToValueAtTime(0, w + FADE_S);
     try { v.src.stop(w + FADE_S + 0.001); } catch {}
   }
-  noteOn(pitch: number, vel: number, when: number, offAt?: number) {
-    return this.play(pitch - PAD_BASE_NOTE, vel, when, -1, -1, offAt);
+  noteOn(pitch: number, vel: number, when: number, offAt?: number, pan = 0, cents = 0) {
+    return this.play(pitch - PAD_BASE_NOTE, vel, when, -1, -1, offAt, pan, cents);
   }
   noteOff(pitch: number, when: number) {
     const pad = pitch - PAD_BASE_NOTE;
@@ -264,10 +270,10 @@ class WebSynth implements WebInstrument {
   active: YVoice[] = [];
   constructor(private slot: number) {}
 
-  noteOn(pitch: number, vel: number, when: number, offAt?: number): Stoppable | null {
+  noteOn(pitch: number, vel: number, when: number, offAt?: number, pan = 0, cents = 0): Stoppable | null {
     const c = audio();
     const [w1, w2, semi, detune, mix, cutoff, reso, envAmt, fA, fD, fS, , aA, aD, aS, , gain] = this.p;
-    const hz = 440 * Math.pow(2, (pitch - 69) / 12);
+    const hz = 440 * Math.pow(2, (pitch + cents / 100 - 69) / 12);
     const filter = c.createBiquadFilter();
     filter.type = 'lowpass';
     filter.Q.value = 0.7 + reso * 14;
@@ -283,7 +289,9 @@ class WebSynth implements WebInstrument {
       o.start(when);
       return o;
     });
-    filter.connect(amp).connect(strip(this.slot).input);
+    const panner = c.createStereoPanner();
+    panner.pan.value = Math.max(-1, Math.min(1, pan));
+    filter.connect(amp).connect(panner).connect(strip(this.slot).input);
 
     const peak = Math.min(18000, cutoff * Math.pow(2, envAmt));
     const sus = Math.min(18000, cutoff * Math.pow(2, envAmt * fS));
@@ -458,7 +466,7 @@ function schedule() {
           if (n.tick < cursor.tick) continue;
           if (n.tick >= endTick) break;
           const offTick = wrap ? Math.min(n.end, sg.loopEnd) : n.end;
-          const h = inst.noteOn(n.pitch, n.vel, at(n.tick), at(n.tick) + (offTick - n.tick) / rate);
+          const h = inst.noteOn(n.pitch, n.vel, at(n.tick), at(n.tick) + (offTick - n.tick) / rate, n.pan, n.cents);
           if (h) scheduled.push(h);
         }
       }
@@ -628,6 +636,9 @@ export const Daw: DawApi = {
   noteOn(slot, pitch, velocity) {
     instruments[slot]?.noteOn(pitch, velocity, audio().currentTime);
     live(slot, pitch, velocity, true);
+  },
+  previewNote(slot, pitch, velocity, pan, cents) {
+    instruments[slot]?.noteOn(pitch, velocity, audio().currentTime, undefined, pan, cents);
   },
   noteOff(slot, pitch) {
     instruments[slot]?.noteOff(pitch, audio().currentTime);

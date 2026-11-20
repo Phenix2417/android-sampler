@@ -54,8 +54,8 @@ void SamplerInstrument::setPadParams(int pad, const PadParams &p) {
     if (pad >= 0 && pad < kNumPads) pads_[pad].params = p;
 }
 
-void SamplerInstrument::noteOn(int pitch, float velocity) {
-    start(pitch - kPadBaseNote, velocity, -1, -1);
+void SamplerInstrument::noteOn(int pitch, float velocity, float pan, float cents) {
+    start(pitch - kPadBaseNote, velocity, -1, -1, pan, cents);
 }
 
 void SamplerInstrument::preview(int pad, int64_t s, int64_t e) {
@@ -74,7 +74,7 @@ void SamplerInstrument::allNotesOff() {
     for (auto &v : voices_) release(v);
 }
 
-void SamplerInstrument::start(int pad, float velocity, int64_t startOverride, int64_t endOverride) {
+void SamplerInstrument::start(int pad, float velocity, int64_t startOverride, int64_t endOverride, float pan, float cents) {
     if (pad < 0 || pad >= kNumPads) return;
     Pad &p = pads_[pad];
     if (!p.sample || p.sample->frames < 2) return;
@@ -109,8 +109,11 @@ void SamplerInstrument::start(int pad, float velocity, int64_t startOverride, in
     slot->sample = p.sample;
     slot->position = static_cast<double>(s);
     slot->endFrame = e;
-    slot->rate = (static_cast<double>(p.sample->sampleRate) / sampleRate_) * std::pow(2.0, p.params.pitchSemitones / 12.0);
-    slot->gain = p.params.gain * velocity;
+    slot->rate = (static_cast<double>(p.sample->sampleRate) / sampleRate_) * std::pow(2.0, (p.params.pitchSemitones + cents / 100.0) / 12.0);
+    // Equal-power pan, unity at centre.
+    const float angle = (std::clamp(pan, -1.0f, 1.0f) + 1.0f) * 0.78539816f;
+    slot->gainL = p.params.gain * velocity * std::cos(angle) * 1.41421356f;
+    slot->gainR = p.params.gain * velocity * std::sin(angle) * 1.41421356f;
     slot->envelope = 1.0f;
     slot->envelopeStep = 0.0f;
     slot->startedAt = ++counter_;
@@ -127,9 +130,8 @@ void SamplerInstrument::render(float *left, float *right, int n) {
             if (idx >= end - 1) { finish(v); break; }
             const float frac = static_cast<float>(v.position - static_cast<double>(idx));
             const float *a = d + idx * 2;
-            const float g = v.gain * v.envelope;
-            left[f] += (a[0] + (a[2] - a[0]) * frac) * g;
-            right[f] += (a[1] + (a[3] - a[1]) * frac) * g;
+            left[f] += (a[0] + (a[2] - a[0]) * frac) * v.gainL * v.envelope;
+            right[f] += (a[1] + (a[3] - a[1]) * frac) * v.gainR * v.envelope;
             v.position += v.rate;
             if (v.releasing) {
                 v.envelope -= v.envelopeStep;

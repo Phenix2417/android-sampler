@@ -2,7 +2,8 @@ import { MAX_TRACKS, PPQ } from '../../modules/daw-engine';
 
 export const BAR = PPQ * 4; // 4/4 only
 
-export type Note = { id: string; tick: number; length: number; pitch: number; vel: number };
+/** pan -1..1 and cents (fine tune) are per-note; missing = 0. */
+export type Note = { id: string; tick: number; length: number; pitch: number; vel: number; pan?: number; cents?: number };
 
 export type MidiClip = { id: string; kind: 'midi'; start: number; length: number; notes: Note[] };
 export type AudioClip = {

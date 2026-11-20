@@ -115,6 +115,10 @@ class DawEngineModule : Module() {
 
     Function("noteOn") { slot: Int, pitch: Int, velocity: Double -> DawNative.nativeNoteOn(slot, pitch, velocity.toFloat()) }
     Function("noteOff") { slot: Int, pitch: Int -> DawNative.nativeNoteOff(slot, pitch) }
+    // Note-on with per-note pan / fine tune (piano-roll preview). Release with noteOff.
+    Function("previewNote") { slot: Int, pitch: Int, velocity: Double, pan: Double, cents: Double ->
+      DawNative.nativePreviewNote(slot, pitch, velocity.toFloat(), pan.toFloat(), cents.toFloat())
+    }
     Function("allNotesOff") { DawNative.nativeAllNotesOff() }
 
     // ---------------- transport ----------------

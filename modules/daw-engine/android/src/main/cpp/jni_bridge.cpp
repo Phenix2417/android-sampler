@@ -120,6 +120,9 @@ JNIEXPORT jfloatArray JNICALL JNI_FN(nativeSamplerGetPeaks)(JNIEnv *env, jclass,
 // ---- live playing ----
 
 JNIEXPORT void JNICALL JNI_FN(nativeNoteOn)(JNIEnv *, jclass, jint slot, jint pitch, jfloat velocity) { E().noteOn(slot, pitch, velocity); }
+JNIEXPORT void JNICALL JNI_FN(nativePreviewNote)(JNIEnv *, jclass, jint slot, jint pitch, jfloat velocity, jfloat pan, jfloat cents) {
+    E().noteOn(slot, pitch, velocity, pan, cents);
+}
 JNIEXPORT void JNICALL JNI_FN(nativeNoteOff)(JNIEnv *, jclass, jint slot, jint pitch) { E().noteOff(slot, pitch); }
 JNIEXPORT void JNICALL JNI_FN(nativeAllNotesOff)(JNIEnv *, jclass) { E().allNotesOff(); }
 

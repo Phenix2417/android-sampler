@@ -33,6 +33,7 @@ object DawNative {
   @JvmStatic external fun nativeSamplerGetPeaks(slot: Int, pad: Int, start: Long, end: Long, buckets: Int): FloatArray
 
   @JvmStatic external fun nativeNoteOn(slot: Int, pitch: Int, velocity: Float)
+  @JvmStatic external fun nativePreviewNote(slot: Int, pitch: Int, velocity: Float, pan: Float, cents: Float)
   @JvmStatic external fun nativeNoteOff(slot: Int, pitch: Int)
   @JvmStatic external fun nativeAllNotesOff()
 

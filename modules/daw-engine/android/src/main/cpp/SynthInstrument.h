@@ -28,7 +28,7 @@ public:
     SynthInstrument() = default;
     int type() const override { return kSynth; }
     void setSampleRate(int sr) override { sampleRate_ = sr; }
-    void noteOn(int pitch, float velocity) override;
+    void noteOn(int pitch, float velocity, float pan = 0.0f, float cents = 0.0f) override;
     void noteOff(int pitch) override;
     void allNotesOff() override;
     void render(float *left, float *right, int n) override;
@@ -46,6 +46,8 @@ private:
         int pitch = -1;
         bool held = false;
         float velocity = 1;
+        float gainL = 1, gainR = 1;  // per-note pan
+        float cents = 0;             // per-note fine tune
         double phase1 = 0, phase2 = 0;
         float ic1L = 0, ic2L = 0;  // SVF state
         Env amp, filter;

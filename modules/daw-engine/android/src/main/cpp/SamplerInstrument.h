@@ -21,7 +21,7 @@ public:
 
     int type() const override { return kSampler; }
     void setSampleRate(int sr) override { sampleRate_ = sr; }
-    void noteOn(int pitch, float velocity) override;
+    void noteOn(int pitch, float velocity, float pan = 0.0f, float cents = 0.0f) override;
     void noteOff(int pitch) override;
     void allNotesOff() override;
     void render(float *left, float *right, int n) override;
@@ -43,7 +43,8 @@ private:
         double position = 0.0;
         int64_t endFrame = 0;
         double rate = 1.0;
-        float gain = 1.0f;
+        float gainL = 1.0f;
+        float gainR = 1.0f;
         float envelope = 1.0f;
         float envelopeStep = 0.0f;
         uint64_t startedAt = 0;
@@ -53,7 +54,7 @@ private:
         PadParams params;
     };
 
-    void start(int pad, float velocity, int64_t startOverride, int64_t endOverride);
+    void start(int pad, float velocity, int64_t startOverride, int64_t endOverride, float pan = 0.0f, float cents = 0.0f);
     void release(Voice &v);
     void finish(Voice &v);
     void unref(Sample *s);

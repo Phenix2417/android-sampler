@@ -58,6 +58,8 @@ export interface DawApi {
   // live playing (recorded while recording)
   noteOn(slot: number, pitch: number, velocity: number): void;
   noteOff(slot: number, pitch: number): void;
+  /** noteOn with per-note pan (-1..1) and fine tune in cents. */
+  previewNote(slot: number, pitch: number, velocity: number, pan: number, cents: number): void;
   allNotesOff(): void;
 
   // transport

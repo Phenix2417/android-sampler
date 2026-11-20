@@ -231,10 +231,12 @@ std::shared_ptr<const SampleData> DawEngine::samplerPadData(int slot, int pad) {
     return padData_[slot][pad];
 }
 
-void DawEngine::noteOn(int slot, int pitch, float velocity) {
+void DawEngine::noteOn(int slot, int pitch, float velocity, float pan, float cents) {
     if (!validSlot(slot) || pitch < 0 || pitch > 127) return;
     Command c = make(Cmd::NoteOn, slot, pitch);
     c.f[0] = std::clamp(velocity, 0.0f, 1.0f);
+    c.f[1] = std::clamp(pan, -1.0f, 1.0f);
+    c.f[2] = cents;
     push(c);
 }
 
@@ -462,7 +464,7 @@ void DawEngine::handle(const Command &c) {
         case Cmd::NoteOff: {
             const bool on = c.type == Cmd::NoteOn;
             if (Instrument *inst = inst_[c.slot]) {
-                if (on) inst->noteOn(c.a, c.f[0]);
+                if (on) inst->noteOn(c.a, c.f[0], c.f[1], c.f[2]);
                 else inst->noteOff(c.a);
             }
             if (recording_.load(std::memory_order_relaxed)) {
@@ -615,10 +617,10 @@ void DawEngine::processChunk(float *out, int n) {
                         int &cnt = evCount_[tr.slot];
                         if (cnt >= kMaxEv) break;
                         const int off = cursor + std::clamp(static_cast<int>((it->tick - t) / tpf), 0, frames - 1);
-                        evs_[tr.slot][cnt++] = {off, it->pitch, it->velocity, it->on ? 1 : 0};
+                        evs_[tr.slot][cnt++] = {off, it->pitch, it->velocity, it->on ? 1 : 0, it->pan, it->cents};
                     }
                     if (wrap && evCount_[tr.slot] < kMaxEv) {
-                        evs_[tr.slot][evCount_[tr.slot]++] = {cursor + frames - 1, -1, 0, 2};
+                        evs_[tr.slot][evCount_[tr.slot]++] = {cursor + frames - 1, -1, 0, 2, 0, 0};
                     }
                 }
             }
@@ -658,7 +660,7 @@ void DawEngine::processChunk(float *out, int n) {
                         pos = ev.offset;
                     }
                     if (ev.kind == 1) {
-                        inst->noteOn(ev.pitch, ev.vel);
+                        inst->noteOn(ev.pitch, ev.vel, ev.pan, ev.cents);
                         seqNotes_[slot].set(ev.pitch);
                     } else if (ev.kind == 0) {
                         if (seqNotes_[slot][ev.pitch]) inst->noteOff(ev.pitch);
