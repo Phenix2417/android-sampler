@@ -8,7 +8,7 @@ import { Modal, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'r
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { WebView, WebViewMessageEvent, WebViewNavigation, WebViewProps } from 'react-native-webview';
 
-import { Daw } from '../../modules/daw-engine';
+import { Daw, IS_EXPO_GO } from '../../modules/daw-engine';
 import { Button, C } from '../ui';
 import { Clip, framesToTicks, uid } from './model';
 import { getTransportNow, useStore } from './store';
@@ -187,10 +187,17 @@ export function WebRecorderHost() {
         notify('Nothing recorded', level.sources ? 'The page played no sound while recording.' : 'Start a video or song in the page, then record.');
         return;
       }
-      const file = `${cacheDirectory}web-take-${Date.now()}.wav`;
-      await writeAsStringAsync(file, bytesToB64(wavHeader(frames, sr)) + chunks.join(''), { encoding: 'base64' });
+      const wavB64 = bytesToB64(wavHeader(frames, sr)) + chunks.join('');
       take.current.chunks = [];
-      const a = await Daw.importAudio(file);
+      let source: string;
+      if (IS_EXPO_GO) {
+        // The WebView engine decodes data URIs directly; skips Expo Go's file-access limits.
+        source = `data:audio/wav;base64,${wavB64}`;
+      } else {
+        source = `${cacheDirectory}web-take-${Date.now()}.wav`;
+        await writeAsStringAsync(source, wavB64, { encoding: 'base64' });
+      }
+      const a = await Daw.importAudio(source);
       const host = (() => {
         try {
           return new URL(url).hostname.replace(/^www\.|^m\./, '');

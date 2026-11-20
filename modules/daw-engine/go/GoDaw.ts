@@ -2,6 +2,7 @@
 // runs inside a hidden WebView (see EngineHost.tsx / bridgeEntry.ts). Synchronous getters are
 // answered from caches that the WebView keeps fresh; a cache miss returns an empty value, fetches in
 // the background and then notifies subscribers (useEngineCacheVersion) so the UI redraws.
+import { File } from 'expo-file-system';
 import { readAsStringAsync } from 'expo-file-system/legacy';
 import { requestRecordingPermissionsAsync } from 'expo-audio';
 import { useEffect, useState } from 'react';
@@ -121,11 +122,50 @@ export const goBridge = {
   },
 };
 
-/** file:// and content:// can't be fetched inside the WebView, so ship the bytes as a data URI. */
+const MIME: Record<string, string> = {
+  wav: 'audio/wav', mp3: 'audio/mpeg', m4a: 'audio/mp4', aac: 'audio/aac', flac: 'audio/flac',
+  ogg: 'audio/ogg', opus: 'audio/ogg', webm: 'audio/webm', aif: 'audio/aiff', aiff: 'audio/aiff',
+};
+
+function blobToDataUri(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result));
+    r.onerror = () => reject(r.error ?? new Error('FileReader failed'));
+    r.readAsDataURL(blob);
+  });
+}
+
+/**
+ * file:// and content:// can't be fetched inside the WebView, so ship the bytes as a data URI.
+ * Expo Go restricts which paths expo-file-system may read (the document picker's cache isn't one
+ * of them), so try the new File API, then React Native's own fetch, then the legacy API.
+ */
 async function toDataUri(uri: string): Promise<string> {
   if (uri.startsWith('data:') || uri.startsWith('http')) return uri;
-  const b64 = await readAsStringAsync(uri, { encoding: 'base64' });
-  return `data:application/octet-stream;base64,${b64}`;
+  const ext = (uri.split('?')[0].split('.').pop() ?? '').toLowerCase();
+  const mime = MIME[ext] ?? 'application/octet-stream';
+  const errors: string[] = [];
+  try {
+    const b64 = await new File(uri).base64();
+    if (b64) return `data:${mime};base64,${b64}`;
+  } catch (e) {
+    errors.push(String(e));
+  }
+  try {
+    const res = await fetch(uri);
+    const dataUri = await blobToDataUri(await res.blob());
+    const comma = dataUri.indexOf(',');
+    if (comma > 0 && dataUri.length > comma + 1) return `data:${mime};base64,${dataUri.slice(comma + 1)}`;
+  } catch (e) {
+    errors.push(String(e));
+  }
+  try {
+    return `data:${mime};base64,${await readAsStringAsync(uri, { encoding: 'base64' })}`;
+  } catch (e) {
+    errors.push(String(e));
+  }
+  throw new Error(`Could not read the file in Expo Go.\n${errors.join('\n')}`);
 }
 
 export const GoDaw: DawApi = {
