@@ -2,7 +2,7 @@ import React, { memo, useMemo, useRef, useState } from 'react';
 import { LayoutChangeEvent, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
-import { Daw, PPQ } from '../../modules/daw-engine';
+import { Daw, MAX_TRACKS, PPQ } from '../../modules/daw-engine';
 import { Button, C } from '../ui';
 import { AudioClip, BAR, Clip, MidiClip, newTrack, Project, ticksToFrames, Track, TrackType, uid } from './model';
 import { useStore, useTransportListener } from './store';
@@ -21,6 +21,7 @@ export function Arrange({ onOpenClip }: { onOpenClip: (clipId: string) => void }
   const [scrollTick, setScrollTick] = useState(0);
   const [scrollY, setScrollY] = useState(0);
   const [size, setSize] = useState({ w: 0, h: 0 });
+  const [addOpen, setAddOpen] = useState(false);
 
   const view = useRef({ ppt, scrollTick, scrollY, size, project, selectedClipId });
   view.current = { ppt, scrollTick, scrollY, size, project, selectedClipId };
@@ -66,7 +67,7 @@ export function Arrange({ onOpenClip }: { onOpenClip: (clipId: string) => void }
           if (!st.moved) return;
           if (st.mode === 'scroll') {
             setScrollTick(Math.max(0, st.origScroll - s.dx / v.ppt));
-            const maxY = Math.max(0, v.project.tracks.length * LANE_H - v.size.h + 40);
+            const maxY = Math.max(0, (v.project.tracks.length + 1) * LANE_H - v.size.h + 40);
             setScrollY(Math.max(0, Math.min(maxY, st.origY - s.dy)));
             return;
           }
@@ -208,6 +209,16 @@ export function Arrange({ onOpenClip }: { onOpenClip: (clipId: string) => void }
             {project.tracks.map((t, i) => (
               <TrackHeader key={t.id} track={t} top={i * LANE_H - scrollY} selected={t.id === selectedTrackId} />
             ))}
+            {project.tracks.length < MAX_TRACKS ? (
+              <Pressable
+                onPress={() => setAddOpen(true)}
+                style={({ pressed }) => [styles.addRow, { top: project.tracks.length * LANE_H - scrollY }, pressed && { opacity: 0.6 }]}
+                accessibilityLabel="Add track"
+              >
+                <Text style={styles.addPlus}>+</Text>
+                <Text style={styles.addLabel}>Track</Text>
+              </Pressable>
+            ) : null}
           </View>
         </View>
 
@@ -285,19 +296,49 @@ export function Arrange({ onOpenClip }: { onOpenClip: (clipId: string) => void }
           </>
         ) : (
           <>
-            <Button small label="+ Drums" onPress={() => addTrack('sampler')} />
-            <Button small label="+ Synth" onPress={() => addTrack('synth')} />
-            <Button small label="+ Audio" onPress={() => addTrack('audio')} />
-            <Text style={styles.hint}>Double-tap lane: new clip</Text>
+            <Text style={styles.hint}>Double-tap a lane for a new clip · tap a clip to select it</Text>
           </>
         )}
         <View style={{ flex: 1 }} />
         <Button small label="−" onPress={() => zoom(0.6)} />
         <Button small label="+" onPress={() => zoom(1 / 0.6)} />
       </View>
+
+      {addOpen ? (
+        <Pressable style={styles.menuScrim} onPress={() => setAddOpen(false)}>
+          <View style={styles.menu}>
+            <Text style={styles.menuTitle}>Add track</Text>
+            {TRACK_KINDS.map((k) => (
+              <Pressable
+                key={k.type}
+                onPress={() => {
+                  addTrack(k.type);
+                  setAddOpen(false);
+                }}
+                style={({ pressed }) => [styles.menuItem, pressed && { backgroundColor: '#ffffff14' }]}
+              >
+                <Text style={styles.menuIcon}>{k.icon}</Text>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.menuName}>{k.name}</Text>
+                  <Text style={styles.menuDesc}>{k.desc}</Text>
+                </View>
+              </Pressable>
+            ))}
+            <Text style={styles.menuFoot}>
+              {project.tracks.length} of {MAX_TRACKS} tracks used
+            </Text>
+          </View>
+        </Pressable>
+      ) : null}
     </View>
   );
 }
+
+const TRACK_KINDS: { type: TrackType; name: string; icon: string; desc: string }[] = [
+  { type: 'sampler', name: 'Drums · Sampler', icon: '▦', desc: '16 pads, load and chop samples' },
+  { type: 'synth', name: 'Synth', icon: '∿', desc: 'Polyphonic synth played from the keyboard' },
+  { type: 'audio', name: 'Audio', icon: '◉', desc: 'Record the mic or import an audio file' },
+];
 
 let tickNow = 0;
 const getTick = () => tickNow;
@@ -464,5 +505,16 @@ const styles = StyleSheet.create({
   hb: { width: 22, height: 20, borderRadius: 4, backgroundColor: C.raised, alignItems: 'center', justifyContent: 'center' },
   hbText: { color: C.text, fontSize: 10, fontWeight: '800' },
   toolbar: { flexDirection: 'row', alignItems: 'center', gap: 6, padding: 6, backgroundColor: C.panel, borderTopWidth: 1, borderTopColor: C.line, flexWrap: 'wrap' },
-  hint: { color: C.dim, fontSize: 11 },
+  hint: { color: C.dim, fontSize: 11, flexShrink: 1 },
+  addRow: { position: 'absolute', left: 8, right: 8, height: LANE_H - 16, marginTop: 8, borderRadius: 10, borderWidth: 1.5, borderStyle: 'dashed', borderColor: '#ffffff33', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4 },
+  addPlus: { color: C.text, fontSize: 24, fontWeight: '300', lineHeight: 26 },
+  addLabel: { color: C.dim, fontSize: 12, fontWeight: '600' },
+  menuScrim: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: '#000a', justifyContent: 'center', padding: 24 },
+  menu: { backgroundColor: C.panel, borderRadius: 14, padding: 8, borderWidth: 1, borderColor: C.line },
+  menuTitle: { color: C.dim, fontSize: 12, fontWeight: '700', padding: 10 },
+  menuItem: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: 10 },
+  menuIcon: { color: C.accent, fontSize: 22, width: 28, textAlign: 'center' },
+  menuName: { color: C.text, fontSize: 15, fontWeight: '700' },
+  menuDesc: { color: C.dim, fontSize: 12, marginTop: 2 },
+  menuFoot: { color: C.dim, fontSize: 11, padding: 10, textAlign: 'center' },
 });
