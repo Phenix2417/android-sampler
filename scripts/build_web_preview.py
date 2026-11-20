@@ -22,21 +22,24 @@ frame = f"""<meta name="theme-color" content="#121214" />
          transform makes the body the containing block for position:fixed children (RN-web modals). */
       html {{ height: 100%; background: #0b0b0d; overflow: hidden; box-sizing: border-box; }}
       body {{
-        width: {DEVICE_W}px !important; height: {DEVICE_H}px !important; margin: 0 auto !important;
+        width: {DEVICE_W}px; height: {DEVICE_H}px; margin: 0 auto !important;
         position: relative; transform: translateZ(0); overflow: hidden !important;
         background: #121214; border-radius: 28px;
         box-shadow: 0 0 0 10px #1d1d22, 0 0 0 11px #34343c, 0 30px 80px #000c;
       }}
     </style>
     <script>
-      // Scale (not reflow) the {DEVICE_W}x{DEVICE_H} screen to fit smaller windows.
+      // Never scale (CSS zoom/transform scale breaks touch coordinates in react-native-web).
+      // If the window is smaller than the phone, the screen shrinks to the window instead.
       function fitDevice() {{
-        var pad = window.innerWidth > {DEVICE_W} + 60 ? 48 : 0;
-        var z = Math.min(1, (window.innerWidth - pad) / {DEVICE_W}, (window.innerHeight - pad) / {DEVICE_H});
-        document.documentElement.style.zoom = String(z);
-        document.documentElement.style.paddingTop = pad ? Math.max(0, (window.innerHeight / z - {DEVICE_H}) / 2) + 'px' : '0';
-        document.body.style.borderRadius = pad ? '28px' : '0';
-        document.body.style.boxShadow = pad ? '' : 'none';
+        var roomy = window.innerWidth >= {DEVICE_W} + 60 && window.innerHeight >= {DEVICE_H} + 40;
+        var w = Math.min({DEVICE_W}, window.innerWidth), h = Math.min({DEVICE_H}, window.innerHeight - (roomy ? 40 : 0));
+        var b = document.body.style;
+        b.width = w + 'px';
+        b.height = h + 'px';
+        b.borderRadius = roomy ? '28px' : '0';
+        b.boxShadow = roomy ? '' : 'none';
+        document.documentElement.style.paddingTop = roomy ? Math.max(0, (window.innerHeight - h) / 2) + 'px' : '0';
       }}
       window.addEventListener('resize', fitDevice);
       document.addEventListener('DOMContentLoaded', fitDevice);

@@ -45,7 +45,7 @@ Expo Go won't work because the app contains custom native code.
 
 ## Web preview
 
-`npx expo start --web`, or `npx expo export --platform web` then `python3 scripts/build_web_preview.py dist preview.html` for a single file locked to a Pixel 10a screen (412 × 923 dp, scaled down to fit smaller windows). On web, `modules/daw-engine/index.web.ts` swaps in a Web Audio engine with the same API (`web/WebDaw.ts`, look-ahead scheduler) and HTML pads/keys. It's for trying the UI; timing comes from the browser.
+`npx expo start --web`, or `npx expo export --platform web` then `python3 scripts/build_web_preview.py dist preview.html` for a single file locked to a Pixel 10a screen (412 × 923 dp; on smaller windows the screen shrinks to the window rather than being scaled, so touch positions stay correct). On web, `modules/daw-engine/index.web.ts` swaps in a Web Audio engine with the same API (`web/WebDaw.ts`, look-ahead scheduler) and HTML pads/keys. It's for trying the UI; timing comes from the browser.
 
 ## Layout
 
