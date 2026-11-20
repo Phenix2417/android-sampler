@@ -1,8 +1,7 @@
 name: Build APK
 
+# Builds only when started by hand (Actions tab -> Build APK -> Run workflow), not on every push.
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
     inputs:
       variant:
@@ -62,7 +61,7 @@ jobs:
           path: sampler-${{ github.run_number }}.apk
 
       - name: Publish as GitHub release (easy phone download)
-        if: github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' && inputs.variant != 'debug'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}

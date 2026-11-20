@@ -33,7 +33,7 @@ React only draws the UI. It learns the playhead position by polling once per ani
 
 ## Build and run
 
-GitHub Actions builds a release APK on every push to `main` and publishes it under **Releases**. To build locally (Android Studio, SDK + NDK 27):
+GitHub Actions builds a release APK when started by hand (**Actions → Build APK → Run workflow**) and publishes it under **Releases**. To build locally (Android Studio, SDK + NDK 27):
 
 ```bash
 npm install
