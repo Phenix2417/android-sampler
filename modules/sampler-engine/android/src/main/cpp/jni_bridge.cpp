@@ -6,6 +6,9 @@
 #include <cstring>  // must precede Oboe.h (FullDuplexStream.h uses memset)
 #include <oboe/Oboe.h>
 
+#include <memory>
+#include <vector>
+
 #include "SamplerEngine.h"
 
 using sampler::SamplerEngine;
@@ -48,12 +51,12 @@ JNIEXPORT jboolean JNICALL JNI_FN(nativeLoadPcm)(JNIEnv *env, jclass, jint pad,
                                                  jfloatArray stereoInterleaved, jint sampleRate) {
     jsize len = env->GetArrayLength(stereoInterleaved);
     if (len < 4 || sampleRate <= 0) return JNI_FALSE;
-    auto *s = new sampler::Sample();
-    s->data.resize(static_cast<size_t>(len));
-    env->GetFloatArrayRegion(stereoInterleaved, 0, len, s->data.data());
-    s->frames = len / 2;
-    s->sampleRate = sampleRate;
-    return SamplerEngine::instance().setSample(pad, s) ? JNI_TRUE : JNI_FALSE;
+    auto d = std::make_shared<sampler::SampleData>();
+    d->data.resize(static_cast<size_t>(len));
+    env->GetFloatArrayRegion(stereoInterleaved, 0, len, d->data.data());
+    d->frames = len / 2;
+    d->sampleRate = sampleRate;
+    return SamplerEngine::instance().setSample(pad, std::move(d)) ? JNI_TRUE : JNI_FALSE;
 }
 
 JNIEXPORT void JNICALL JNI_FN(nativeClearPad)(JNIEnv *, jclass, jint pad) {
@@ -69,13 +72,47 @@ JNIEXPORT void JNICALL JNI_FN(nativeNoteOff)(JNIEnv *, jclass, jint pad) {
 }
 
 JNIEXPORT void JNICALL JNI_FN(nativeSetPadParams)(JNIEnv *, jclass, jint pad, jfloat gain,
-                                                  jfloat pitch, jboolean gate, jboolean mono) {
+                                                  jfloat pitch, jboolean gate, jboolean mono,
+                                                  jlong startFrame, jlong endFrame) {
     sampler::PadParams p;
     p.gain = gain;
     p.pitchSemitones = pitch;
     p.gate = gate == JNI_TRUE;
     p.mono = mono == JNI_TRUE;
+    p.startFrame = startFrame < 0 ? 0 : startFrame;
+    p.endFrame = endFrame;
     SamplerEngine::instance().setPadParams(pad, p);
+}
+
+JNIEXPORT jboolean JNICALL JNI_FN(nativeCopyPad)(JNIEnv *, jclass, jint srcPad, jint dstPad) {
+    return SamplerEngine::instance().copyPad(srcPad, dstPad) ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT void JNICALL JNI_FN(nativePreviewRegion)(JNIEnv *, jclass, jint pad, jlong startFrame,
+                                                   jlong endFrame) {
+    SamplerEngine::instance().previewRegion(pad, startFrame, endFrame);
+}
+
+// [frames, sampleRate], or null if the pad is empty.
+JNIEXPORT jlongArray JNICALL JNI_FN(nativeGetSampleInfo)(JNIEnv *env, jclass, jint pad) {
+    auto d = SamplerEngine::instance().padData(pad);
+    if (!d) return nullptr;
+    jlong values[2] = {d->frames, d->sampleRate};
+    jlongArray arr = env->NewLongArray(2);
+    env->SetLongArrayRegion(arr, 0, 2, values);
+    return arr;
+}
+
+// `buckets` (min, max) pairs over [startFrame, endFrame), or null if the pad is empty.
+JNIEXPORT jfloatArray JNICALL JNI_FN(nativeGetPeaks)(JNIEnv *env, jclass, jint pad, jlong startFrame,
+                                                     jlong endFrame, jint buckets) {
+    auto d = SamplerEngine::instance().padData(pad);
+    if (!d || buckets <= 0 || buckets > 100000) return nullptr;
+    std::vector<float> out(static_cast<size_t>(buckets) * 2);
+    SamplerEngine::computePeaks(*d, startFrame, endFrame, buckets, out.data());
+    jfloatArray arr = env->NewFloatArray(buckets * 2);
+    env->SetFloatArrayRegion(arr, 0, buckets * 2, out.data());
+    return arr;
 }
 
 JNIEXPORT void JNICALL JNI_FN(nativeStopAll)(JNIEnv *, jclass) { SamplerEngine::instance().stopAll(); }

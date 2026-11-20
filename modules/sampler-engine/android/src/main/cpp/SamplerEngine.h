@@ -16,10 +16,21 @@ namespace sampler {
 constexpr int kNumPads = 16;
 constexpr int kMaxVoices = 48;
 
-// Decoded audio, always interleaved stereo float. Created on a loader thread, owned by the
-// audio thread once handed over, and deleted back on a non-audio thread (see garbage queue).
-struct Sample {
+// Decoded audio, always interleaved stereo float. Immutable once created, so the control
+// side (waveform peaks) can read it while the audio thread plays it.
+struct SampleData {
     std::vector<float> data;  // L R L R ...
+    int64_t frames = 0;
+    int sampleRate = 48000;
+};
+
+// The audio thread's handle on a SampleData. Created on a control thread, owned by the audio
+// thread once handed over, and deleted back on a control thread (see garbage queue), so the
+// shared_ptr inside is never released on the audio thread. Several pads (chopped slices) can
+// point at the same Sample.
+struct Sample {
+    std::shared_ptr<const SampleData> keep;
+    const float *data = nullptr;
     int64_t frames = 0;
     int sampleRate = 48000;
     int refs = 0;  // touched only on the audio thread
@@ -30,6 +41,8 @@ struct PadParams {
     float pitchSemitones = 0.0f;
     bool gate = false;  // true: plays while held, false: one-shot
     bool mono = true;   // true: retrigger cuts the previous hit (choke)
+    int64_t startFrame = 0;
+    int64_t endFrame = -1;  // -1 = end of sample
 };
 
 struct EngineInfo {
@@ -54,14 +67,23 @@ public:
     EngineInfo info();
 
     // Thread-safe, lock-free, callable from any thread (UI, JS, loaders).
-    bool setSample(int pad, Sample *sample);  // takes ownership; nullptr clears the pad
+    bool setSample(int pad, std::shared_ptr<const SampleData> data);  // nullptr clears the pad
+    bool copyPad(int srcPad, int dstPad);  // dst shares src's audio (no copy), e.g. for slices
     void noteOn(int pad, float velocity);
+    // Plays [start, end) of a pad's sample, ignoring the pad's own region. Used to audition
+    // slices in the editor. Choke/gain/pitch follow the pad.
+    void previewRegion(int pad, int64_t startFrame, int64_t endFrame);
     void noteOff(int pad);
     void setPadParams(int pad, const PadParams &params);
     void stopAll();
 
     // Frees samples the audio thread no longer uses. Call from a normal thread.
     void collectGarbage();
+
+    // Control-side view of a pad's audio for the waveform display (any non-audio thread).
+    std::shared_ptr<const SampleData> padData(int pad);
+    // Writes `buckets` (min, max) pairs of the mono mix over [start, end) into out.
+    static void computePeaks(const SampleData &d, int64_t start, int64_t end, int buckets, float *out);
 
     // oboe callbacks
     oboe::DataCallbackResult onAudioReady(oboe::AudioStream *stream, void *audioData,
@@ -71,13 +93,14 @@ public:
 private:
     SamplerEngine() = default;
 
-    enum class CmdType : uint8_t { NoteOn, NoteOff, SetSample, SetParams, StopAll };
+    enum class CmdType : uint8_t { NoteOn, NoteOff, SetSample, CopyPad, SetParams, StopAll };
     struct Command {
         CmdType type;
         int pad;
         float value;
-        PadParams params;
+        PadParams params;  // SetParams; for NoteOn: params.startFrame/endFrame override if >= 0
         Sample *sample;
+        int srcPad;
     };
 
     struct Voice {
@@ -86,6 +109,7 @@ private:
         int pad = -1;
         Sample *sample = nullptr;
         double position = 0.0;
+        int64_t endFrame = 0;
         double rate = 1.0;
         float gain = 1.0f;
         float envelope = 1.0f;
@@ -100,7 +124,7 @@ private:
 
     bool openAndStartLocked();
     void handleCommand(const Command &cmd);
-    void startVoice(int pad, float velocity);
+    void startVoice(int pad, float velocity, int64_t startOverride, int64_t endOverride);
     void releaseVoice(Voice &v);
     void finishVoice(Voice &v);
     void releaseRef(Sample *s);
@@ -110,6 +134,8 @@ private:
     std::shared_ptr<oboe::AudioStream> stream_;
     std::unique_ptr<oboe::LatencyTuner> tuner_;
     std::atomic<bool> wantRunning_{false};
+    std::mutex dataMutex_;
+    std::shared_ptr<const SampleData> padData_[kNumPads];
 
     // ---- cross-thread queues ----
     MpmcQueue<Command, 1024> commands_;

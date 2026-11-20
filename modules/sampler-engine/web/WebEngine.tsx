@@ -12,13 +12,14 @@ const NUM_PADS = 16;
 const MAX_VOICES = 48;
 const RELEASE_S = 0.004;
 
-type Params = { gain: number; pitch: number; gate: boolean; mono: boolean };
+type Params = { gain: number; pitch: number; gate: boolean; mono: boolean; start: number; end: number };
 type Voice = { pad: number; src: AudioBufferSourceNode; amp: GainNode; started: number };
 
 let ctx: AudioContext | null = null;
 let master: GainNode | null = null;
 const buffers: (AudioBuffer | null)[] = Array(NUM_PADS).fill(null);
-const params: Params[] = Array.from({ length: NUM_PADS }, () => ({ gain: 1, pitch: 0, gate: false, mono: true }));
+const defaults = (): Params => ({ gain: 1, pitch: 0, gate: false, mono: true, start: 0, end: -1 });
+const params: Params[] = Array.from({ length: NUM_PADS }, defaults);
 let voices: Voice[] = [];
 let counter = 0;
 
@@ -44,11 +45,17 @@ function fadeOut(v: Voice) {
   } catch {}
 }
 
-function noteOn(pad: number, velocity: number) {
+function noteOn(pad: number, velocity: number, startOverride = -1, endOverride = -1) {
   const c = audio();
   const buf = buffers[pad];
   if (!buf || !master) return;
   const p = params[pad];
+  const useOverride = startOverride >= 0;
+  let start = useOverride ? startOverride : p.start;
+  let end = useOverride ? endOverride : p.end;
+  if (end < 0 || end > buf.length) end = buf.length;
+  start = Math.max(0, Math.min(start, buf.length - 1));
+  if (end - start < 2) return;
   if (p.mono) voices.filter((v) => v.pad === pad).forEach(fadeOut);
   if (voices.length >= MAX_VOICES) {
     const oldest = voices.reduce((a, b) => (a.started < b.started ? a : b));
@@ -67,11 +74,50 @@ function noteOn(pad: number, velocity: number) {
     amp.disconnect();
   };
   voices.push(voice);
-  src.start();
+  src.start(0, start / buf.sampleRate, (end - start) / buf.sampleRate);
 }
 
 function noteOff(pad: number) {
   if (params[pad].gate) voices.filter((v) => v.pad === pad).forEach(fadeOut);
+}
+
+// Mono mix per buffer, cached, for waveform peaks.
+const monoCache = new WeakMap<AudioBuffer, Float32Array>();
+function mono(buf: AudioBuffer): Float32Array {
+  let m = monoCache.get(buf);
+  if (!m) {
+    const l = buf.getChannelData(0);
+    const r = buf.numberOfChannels > 1 ? buf.getChannelData(1) : l;
+    m = new Float32Array(buf.length);
+    for (let i = 0; i < m.length; i++) m[i] = 0.5 * (l[i] + r[i]);
+    monoCache.set(buf, m);
+  }
+  return m;
+}
+
+function peaks(pad: number, startFrame: number, endFrame: number, buckets: number): number[] {
+  const buf = buffers[pad];
+  if (!buf || buckets <= 0) return [];
+  const m = mono(buf);
+  const start = Math.max(0, Math.min(Math.floor(startFrame), m.length));
+  const end = Math.max(start, Math.min(endFrame < 0 ? m.length : Math.floor(endFrame), m.length));
+  const per = (end - start) / buckets;
+  const out = new Array<number>(buckets * 2);
+  for (let b = 0; b < buckets; b++) {
+    const from = start + Math.floor(b * per);
+    const to = Math.min(end, Math.max(from + 1, start + Math.floor((b + 1) * per)));
+    const step = Math.max(1, Math.floor((to - from) / 2048));
+    let lo = 0;
+    let hi = 0;
+    for (let f = from; f < to; f += step) {
+      const v = m[f];
+      if (v < lo) lo = v;
+      if (v > hi) hi = v;
+    }
+    out[b * 2] = lo;
+    out[b * 2 + 1] = hi;
+  }
+  return out;
 }
 
 // ---- synthesised starter kit (same sounds as DefaultKit.kt) ----
@@ -187,10 +233,21 @@ export const Sampler: SamplerApi = {
   clearPad(pad) {
     buffers[pad] = null;
   },
-  trigger: noteOn,
+  trigger: (pad, velocity) => noteOn(pad, velocity),
   release: noteOff,
-  setPadParams(pad, gain, pitch, gate, mono) {
-    params[pad] = { gain, pitch, gate, mono };
+  setPadParams(pad, gain, pitch, gate, mono, start, end) {
+    params[pad] = { gain, pitch, gate, mono, start, end };
+  },
+  getSampleInfo(pad) {
+    const b = buffers[pad];
+    return { frames: b?.length ?? 0, sampleRate: b?.sampleRate ?? 0 };
+  },
+  getPeaks: peaks,
+  previewRegion(pad, start, end) {
+    noteOn(pad, 1, Math.max(0, start), end);
+  },
+  copyPad(src, dst) {
+    buffers[dst] = buffers[src];
   },
   stopAll() {
     voices.forEach(fadeOut);

@@ -77,8 +77,33 @@ class SamplerEngineModule : Module() {
     Function("trigger") { pad: Int, velocity: Double -> SamplerNative.nativeNoteOn(pad, velocity.toFloat()) }
     Function("release") { pad: Int -> SamplerNative.nativeNoteOff(pad) }
 
-    Function("setPadParams") { pad: Int, gain: Double, pitch: Double, gate: Boolean, mono: Boolean ->
-      SamplerNative.nativeSetPadParams(pad, gain.toFloat(), pitch.toFloat(), gate, mono)
+    Function("setPadParams") { pad: Int, gain: Double, pitch: Double, gate: Boolean, mono: Boolean,
+                               startFrame: Double, endFrame: Double ->
+      SamplerNative.nativeSetPadParams(
+        pad, gain.toFloat(), pitch.toFloat(), gate, mono, startFrame.toLong(), endFrame.toLong(),
+      )
+    }
+
+    // ---- sample editing (waveform, trim, chop) ----
+
+    Function("getSampleInfo") { pad: Int ->
+      val v = SamplerNative.nativeGetSampleInfo(pad)
+      mapOf("frames" to (v?.get(0)?.toDouble() ?: 0.0), "sampleRate" to (v?.get(1)?.toInt() ?: 0))
+    }
+
+    // Returns `buckets` (min, max) pairs of the mono mix over [startFrame, endFrame).
+    Function("getPeaks") { pad: Int, startFrame: Double, endFrame: Double, buckets: Int ->
+      SamplerNative.nativeGetPeaks(pad, startFrame.toLong(), endFrame.toLong(), buckets) ?: FloatArray(0)
+    }
+
+    Function("previewRegion") { pad: Int, startFrame: Double, endFrame: Double ->
+      SamplerNative.nativePreviewRegion(pad, startFrame.toLong(), endFrame.toLong())
+    }
+
+    // dstPad plays the same audio as srcPad without copying it (chop slices share one buffer).
+    Function("copyPad") { srcPad: Int, dstPad: Int ->
+      SamplerNative.nativeCopyPad(srcPad, dstPad)
+      SamplerNative.nativeCollectGarbage()
     }
 
     Function("stopAll") { SamplerNative.nativeStopAll() }

@@ -18,6 +18,8 @@ JavaScript is **not** on that path. React only draws the settings panel. It gets
 | Mixing / resampling / pitch | C++, 48 voices, linear interpolation, no locks/allocations/JNI on the audio thread |
 | Thread hand-off | Bounded lock-free MPMC queue (commands in, used buffers out for freeing off the audio thread) |
 | Pads (draw + multitouch) | Native Kotlin view: `modules/sampler-engine/android/.../PadGridView.kt` |
+| Waveform peaks | C++ reads the same immutable audio buffer the audio thread plays (no copy, no locks on the audio thread) |
+| Chop slices | Pads share one refcounted buffer, freed off the audio thread when the last pad/voice lets go |
 | Decoding | `MediaExtractor`/`MediaCodec`, fully preloaded to RAM (WAV, MP3, AAC, FLAC, OGG, Opus…) |
 | Route changes | Headphones/Bluetooth disconnects reopen the stream automatically |
 | Background | Stream stops when the app is backgrounded and restarts in the foreground |
@@ -47,6 +49,11 @@ Expo Go **won't work** because the app contains custom native code. Use a dev bu
 - Pads 1–8 load with a synthesised starter kit (kick, snare, hats, clap, toms, rim).
 - Tap a pad to select it, then **Load sample** to assign any audio file.
 - Per pad: level, tune (±24 semitones), one-shot / gate mode, choke on/off.
+- **Edit / Chop** opens the sample editor (MPC-style):
+  - Waveform with zoom and scroll. Tap to play from that point, drag a marker to move it.
+  - **Chop:** auto-chop by **Threshold** (transient detection with a sensitivity setting) or into **Regions** (2/4/8/16 equal slices), or by hand with **Split at cursor** / **Delete marker**. Tap a slice to hear it.
+  - **Assign slices → pads**: every slice becomes a pad. The pads share one copy of the audio, so chopping uses no extra memory.
+  - **Trim:** drag start and end points for the pad.
 - The status line shows the API, sharing mode, sample rate, buffer/burst size, estimated output latency and xrun count.
 
 ## JS API (`modules/sampler-engine`)

@@ -17,7 +17,13 @@ object SamplerNative {
   @JvmStatic external fun nativeClearPad(pad: Int)
   @JvmStatic external fun nativeNoteOn(pad: Int, velocity: Float)
   @JvmStatic external fun nativeNoteOff(pad: Int)
-  @JvmStatic external fun nativeSetPadParams(pad: Int, gain: Float, pitch: Float, gate: Boolean, mono: Boolean)
+  @JvmStatic external fun nativeSetPadParams(
+    pad: Int, gain: Float, pitch: Float, gate: Boolean, mono: Boolean, startFrame: Long, endFrame: Long,
+  )
+  @JvmStatic external fun nativeCopyPad(srcPad: Int, dstPad: Int): Boolean
+  @JvmStatic external fun nativePreviewRegion(pad: Int, startFrame: Long, endFrame: Long)
+  @JvmStatic external fun nativeGetSampleInfo(pad: Int): LongArray?
+  @JvmStatic external fun nativeGetPeaks(pad: Int, startFrame: Long, endFrame: Long, buckets: Int): FloatArray?
   @JvmStatic external fun nativeStopAll()
   @JvmStatic external fun nativeCollectGarbage()
 

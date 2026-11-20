@@ -27,8 +27,27 @@ export interface SamplerApi {
   /** JS-side trigger. The on-screen <PadGrid> does NOT use this; it triggers natively. */
   trigger(pad: number, velocity: number): void;
   release(pad: number): void;
-  setPadParams(pad: number, gain: number, pitchSemitones: number, gate: boolean, mono: boolean): void;
+  /** endFrame -1 = to the end of the sample. */
+  setPadParams(
+    pad: number,
+    gain: number,
+    pitchSemitones: number,
+    gate: boolean,
+    mono: boolean,
+    startFrame: number,
+    endFrame: number,
+  ): void;
   stopAll(): void;
+
+  // ---- sample editing ----
+  /** frames = 0 when the pad is empty. */
+  getSampleInfo(pad: number): { frames: number; sampleRate: number };
+  /** `buckets` (min, max) pairs of the mono mix over [startFrame, endFrame), flattened. */
+  getPeaks(pad: number, startFrame: number, endFrame: number, buckets: number): number[];
+  /** Plays part of a pad's sample regardless of the pad's own start/end. */
+  previewRegion(pad: number, startFrame: number, endFrame: number): void;
+  /** dstPad plays the same audio as srcPad, without copying it. */
+  copyPad(srcPad: number, dstPad: number): void;
 }
 
 export type PadGridProps = ViewProps & {

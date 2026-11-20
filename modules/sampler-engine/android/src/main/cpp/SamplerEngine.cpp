@@ -121,37 +121,95 @@ EngineInfo SamplerEngine::info() {
 // Lock-free control API (any thread)
 // ---------------------------------------------------------------------------------------------
 
-bool SamplerEngine::setSample(int pad, Sample *sample) {
-    if (!validPad(pad)) {
+bool SamplerEngine::setSample(int pad, std::shared_ptr<const SampleData> data) {
+    if (!validPad(pad)) return false;
+    Sample *sample = nullptr;
+    if (data && data->frames >= 2) {
+        sample = new Sample();
+        sample->keep = data;
+        sample->data = data->data.data();
+        sample->frames = data->frames;
+        sample->sampleRate = data->sampleRate;
+    } else {
+        data.reset();
+    }
+    if (!commands_.push(Command{CmdType::SetSample, pad, 0.0f, {}, sample, -1})) {
         delete sample;
         return false;
     }
-    Command cmd{CmdType::SetSample, pad, 0.0f, {}, sample};
-    if (!commands_.push(cmd)) {
-        delete sample;
-        return false;
+    {
+        std::lock_guard<std::mutex> lock(dataMutex_);
+        padData_[pad] = std::move(data);
     }
     collectGarbage();
     return true;
 }
 
+bool SamplerEngine::copyPad(int srcPad, int dstPad) {
+    if (!validPad(srcPad) || !validPad(dstPad)) return false;
+    if (srcPad == dstPad) return true;
+    if (!commands_.push(Command{CmdType::CopyPad, dstPad, 0.0f, {}, nullptr, srcPad})) return false;
+    std::lock_guard<std::mutex> lock(dataMutex_);
+    padData_[dstPad] = padData_[srcPad];
+    return true;
+}
+
 void SamplerEngine::noteOn(int pad, float velocity) {
     if (!validPad(pad)) return;
-    commands_.push(Command{CmdType::NoteOn, pad, std::clamp(velocity, 0.0f, 1.0f), {}, nullptr});
+    PadParams region;
+    region.startFrame = -1;
+    region.endFrame = -1;
+    commands_.push(Command{CmdType::NoteOn, pad, std::clamp(velocity, 0.0f, 1.0f), region, nullptr, -1});
+}
+
+void SamplerEngine::previewRegion(int pad, int64_t startFrame, int64_t endFrame) {
+    if (!validPad(pad)) return;
+    PadParams region;
+    region.startFrame = std::max<int64_t>(0, startFrame);
+    region.endFrame = endFrame;
+    commands_.push(Command{CmdType::NoteOn, pad, 1.0f, region, nullptr, -1});
 }
 
 void SamplerEngine::noteOff(int pad) {
     if (!validPad(pad)) return;
-    commands_.push(Command{CmdType::NoteOff, pad, 0.0f, {}, nullptr});
+    commands_.push(Command{CmdType::NoteOff, pad, 0.0f, {}, nullptr, -1});
 }
 
 void SamplerEngine::setPadParams(int pad, const PadParams &params) {
     if (!validPad(pad)) return;
-    commands_.push(Command{CmdType::SetParams, pad, 0.0f, params, nullptr});
+    commands_.push(Command{CmdType::SetParams, pad, 0.0f, params, nullptr, -1});
 }
 
 void SamplerEngine::stopAll() {
-    commands_.push(Command{CmdType::StopAll, 0, 0.0f, {}, nullptr});
+    commands_.push(Command{CmdType::StopAll, 0, 0.0f, {}, nullptr, -1});
+}
+
+std::shared_ptr<const SampleData> SamplerEngine::padData(int pad) {
+    if (!validPad(pad)) return nullptr;
+    std::lock_guard<std::mutex> lock(dataMutex_);
+    return padData_[pad];
+}
+
+void SamplerEngine::computePeaks(const SampleData &d, int64_t start, int64_t end, int buckets, float *out) {
+    start = std::clamp<int64_t>(start, 0, d.frames);
+    end = std::clamp<int64_t>(end < 0 ? d.frames : end, start, d.frames);
+    const double perBucket = buckets > 0 ? static_cast<double>(end - start) / buckets : 0.0;
+    for (int b = 0; b < buckets; ++b) {
+        int64_t from = start + static_cast<int64_t>(b * perBucket);
+        int64_t to = std::max(from + 1, start + static_cast<int64_t>((b + 1) * perBucket));
+        to = std::min(to, end);
+        float lo = 0.0f, hi = 0.0f;
+        // Very wide buckets are sampled with a stride; the waveform looks the same and a
+        // full redraw of a long sample stays well under a millisecond.
+        const int64_t step = std::max<int64_t>(1, (to - from) / 2048);
+        for (int64_t f = from; f < to; f += step) {
+            float m = 0.5f * (d.data[f * 2] + d.data[f * 2 + 1]);
+            lo = std::min(lo, m);
+            hi = std::max(hi, m);
+        }
+        out[b * 2] = lo;
+        out[b * 2 + 1] = hi;
+    }
 }
 
 void SamplerEngine::collectGarbage() {
@@ -183,9 +241,16 @@ void SamplerEngine::releaseVoice(Voice &v) {
     v.envelopeStep = v.envelope / fadeFrames;
 }
 
-void SamplerEngine::startVoice(int pad, float velocity) {
+void SamplerEngine::startVoice(int pad, float velocity, int64_t startOverride, int64_t endOverride) {
     PadState &p = pads_[pad];
     if (!p.sample || p.sample->frames < 2) return;
+
+    const int64_t frames = p.sample->frames;
+    int64_t start = startOverride >= 0 ? startOverride : p.params.startFrame;
+    int64_t end = startOverride >= 0 ? endOverride : p.params.endFrame;
+    if (end < 0 || end > frames) end = frames;
+    start = std::clamp<int64_t>(start, 0, frames - 1);
+    if (end - start < 2) return;
 
     if (p.params.mono) {
         for (auto &v : voices_) {
@@ -211,7 +276,8 @@ void SamplerEngine::startVoice(int pad, float velocity) {
     slot->releasing = false;
     slot->pad = pad;
     slot->sample = p.sample;
-    slot->position = 0.0;
+    slot->position = static_cast<double>(start);
+    slot->endFrame = end;
     slot->rate = (static_cast<double>(p.sample->sampleRate) / sampleRate_.load(std::memory_order_relaxed)) *
                  std::pow(2.0, p.params.pitchSemitones / 12.0);
     slot->gain = p.params.gain * velocity;
@@ -223,7 +289,7 @@ void SamplerEngine::startVoice(int pad, float velocity) {
 void SamplerEngine::handleCommand(const Command &cmd) {
     switch (cmd.type) {
         case CmdType::NoteOn:
-            startVoice(cmd.pad, cmd.value);
+            startVoice(cmd.pad, cmd.value, cmd.params.startFrame, cmd.params.endFrame);
             break;
         case CmdType::NoteOff:
             if (pads_[cmd.pad].params.gate) {
@@ -237,6 +303,14 @@ void SamplerEngine::handleCommand(const Command &cmd) {
             if (cmd.sample) cmd.sample->refs++;
             releaseRef(p.sample);
             p.sample = cmd.sample;
+            break;
+        }
+        case CmdType::CopyPad: {
+            PadState &dst = pads_[cmd.pad];
+            Sample *src = pads_[cmd.srcPad].sample;
+            if (src) src->refs++;
+            releaseRef(dst.sample);
+            dst.sample = src;
             break;
         }
         case CmdType::SetParams:
@@ -261,8 +335,8 @@ oboe::DataCallbackResult SamplerEngine::onAudioReady(oboe::AudioStream * /*strea
     int active = 0;
     for (auto &v : voices_) {
         if (!v.active) continue;
-        const float *d = v.sample->data.data();
-        const int64_t frames = v.sample->frames;
+        const float *d = v.sample->data;
+        const int64_t frames = v.endFrame;  // interpolation reads frame idx+1 < endFrame <= sample frames
 
         for (int32_t f = 0; f < numFrames; ++f) {
             const auto idx = static_cast<int64_t>(v.position);
