@@ -16,8 +16,8 @@ type Tab = 'arrange' | 'piano' | 'mixer' | 'instrument';
 const TABS: { key: Tab; label: string }[] = [
   { key: 'arrange', label: 'Arrange' },
   { key: 'piano', label: 'Piano roll' },
-  { key: 'mixer', label: 'Mixer' },
   { key: 'instrument', label: 'Instrument' },
+  { key: 'mixer', label: 'Mixer' },
 ];
 
 export default function Root() {
