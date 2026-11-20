@@ -8,7 +8,7 @@ import { SampleEditor } from '../SampleEditor';
 import { Button, C, Slider, Stepper, ui } from '../ui';
 import { Clip, framesToTicks, PadState, Track, uid } from './model';
 import { getTransportNow, KIT_NAMES, useStore } from './store';
-import { SYNTH_PARAMS, SYNTH_PRESETS, WAVE_NAMES } from './synth';
+import { SYNTH_DEFAULT, SYNTH_PARAMS, SYNTH_PRESETS, WAVE_NAMES } from './synth';
 import { notify } from './Transport';
 
 export function InstrumentPanel() {
@@ -141,7 +141,7 @@ function SynthPanel({ track }: { track: Track }) {
   const slider = (i: number) => {
     const d = SYNTH_PARAMS[i];
     return (
-      <Slider key={d.key} label={d.label} value={v[i]} min={d.min} max={d.max} log={d.curve === 'log'} step={d.key === 'osc2Semitones' ? 1 : undefined} format={d.format} onChange={(x) => setParam(i, x, false)} onStart={beginGesture} onEnd={endGesture} color={track.color} />
+      <Slider key={d.key} label={d.label} defaultValue={SYNTH_DEFAULT[i]} value={v[i]} min={d.min} max={d.max} log={d.curve === 'log'} step={d.key === 'osc2Semitones' ? 1 : undefined} format={d.format} onChange={(x) => setParam(i, x, false)} onStart={beginGesture} onEnd={endGesture} color={track.color} />
     );
   };
   const waves = (i: number) => (

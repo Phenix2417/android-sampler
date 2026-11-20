@@ -91,12 +91,16 @@ export function Slider(props: {
   onEnd?: () => void;
   color?: string;
   compact?: boolean;
+  /** Double-tap resets to this. */
+  defaultValue?: number;
 }) {
   const { label, value, min, max, log, format, color = C.accent, compact } = props;
   const [width, setWidth] = useState(0);
   const live = useRef({ props, width });
   live.current = { props, width };
   const startNorm = useRef(0);
+  const lastTap = useRef(0);
+  const resetting = useRef(false);
 
   const responder = useMemo(
     () =>
@@ -107,12 +111,20 @@ export function Slider(props: {
         onPanResponderGrant: (e) => {
           const { props: p, width: w } = live.current;
           p.onStart?.();
+          const now = Date.now();
+          resetting.current = now - lastTap.current < 300 && p.defaultValue !== undefined;
+          lastTap.current = now;
+          if (resetting.current) {
+            p.onChange(p.defaultValue!);
+            return;
+          }
           const n = Math.max(0, Math.min(1, e.nativeEvent.locationX / Math.max(1, w)));
           startNorm.current = n;
           emit(n);
         },
         onPanResponderMove: (_e, g) => {
           const { width: w } = live.current;
+          if (resetting.current) return;
           emit(Math.max(0, Math.min(1, startNorm.current + g.dx / Math.max(1, w))));
         },
         onPanResponderRelease: () => live.current.props.onEnd?.(),
@@ -142,11 +154,22 @@ export function Slider(props: {
 }
 
 /** Vertical mixer fader, 0..1. */
-export function Fader(props: { value: number; onChange: (v: number) => void; onStart?: () => void; onEnd?: () => void; color?: string; height?: number }) {
+export function Fader(props: {
+  value: number;
+  onChange: (v: number) => void;
+  onStart?: () => void;
+  onEnd?: () => void;
+  color?: string;
+  height?: number;
+  /** Double-tap resets to this. */
+  defaultValue?: number;
+}) {
   const { value, color = C.accent, height = 160 } = props;
   const live = useRef(props);
   live.current = props;
   const start = useRef(0);
+  const lastTap = useRef(0);
+  const resetting = useRef(false);
   const responder = useMemo(
     () =>
       PanResponder.create({
@@ -154,10 +177,16 @@ export function Fader(props: { value: number; onChange: (v: number) => void; onS
         onMoveShouldSetPanResponder: () => true,
         onPanResponderTerminationRequest: () => false,
         onPanResponderGrant: () => {
-          live.current.onStart?.();
-          start.current = live.current.value;
+          const p = live.current;
+          p.onStart?.();
+          start.current = p.value;
+          const now = Date.now();
+          resetting.current = now - lastTap.current < 300 && p.defaultValue !== undefined;
+          lastTap.current = now;
+          if (resetting.current) p.onChange(p.defaultValue!);
         },
         onPanResponderMove: (_e, g) => {
+          if (resetting.current) return;
           live.current.onChange(Math.max(0, Math.min(1, start.current - g.dy / (live.current.height ?? 160))));
         },
         onPanResponderRelease: () => live.current.onEnd?.(),

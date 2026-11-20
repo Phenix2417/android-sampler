@@ -2,7 +2,9 @@ import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-
 
 import { Daw } from '../../modules/daw-engine';
 import { Button, C, Fader, Slider, ui } from '../ui';
-import { Fx, Track } from './model';
+import { defaultFx, Fx, Track } from './model';
+
+const D = defaultFx();
 import { useStore } from './store';
 
 const DELAY_TIMES = [
@@ -30,7 +32,7 @@ export function Mixer() {
         <View style={[styles.strip, styles.master]}>
           <Text style={styles.name}>Master</Text>
           <Text style={styles.small}>{Math.round(project.masterVolume * 100)}%</Text>
-          <Fader value={project.masterVolume} onStart={beginGesture} onEnd={endGesture} onChange={(v) => update((p) => ({ ...p, masterVolume: v }), false)} color="#ffffff" />
+          <Fader value={project.masterVolume} defaultValue={0.9} onStart={beginGesture} onEnd={endGesture} onChange={(v) => update((p) => ({ ...p, masterVolume: v }), false)} color="#ffffff" />
         </View>
       </ScrollView>
 
@@ -72,7 +74,7 @@ function Strip({ track, selected, onSelect }: { track: Track; selected: boolean;
         {track.name}
       </Text>
       <Text style={styles.small}>{db(track.volume)}</Text>
-      <Fader value={track.volume} color={track.color} onStart={beginGesture} onEnd={endGesture} onChange={(v) => updateTrack(track.id, (t) => ({ ...t, volume: v }), false)} />
+      <Fader value={track.volume} defaultValue={0.8} color={track.color} onStart={beginGesture} onEnd={endGesture} onChange={(v) => updateTrack(track.id, (t) => ({ ...t, volume: v }), false)} />
       <PanKnob value={track.pan} onStart={beginGesture} onEnd={endGesture} onChange={(pan) => updateTrack(track.id, (t) => ({ ...t, pan }), false)} />
       <View style={styles.ms}>
         <Pressable onPress={() => updateTrack(track.id, (t) => ({ ...t, mute: !t.mute }))} style={[styles.msb, track.mute && { backgroundColor: '#3a6dff' }]}>
@@ -91,7 +93,7 @@ function PanKnob({ value, onChange, onStart, onEnd }: { value: number; onChange:
   const label = Math.abs(value) < 0.02 ? 'C' : value < 0 ? `L${Math.round(-value * 100)}` : `R${Math.round(value * 100)}`;
   return (
     <View style={{ width: 76 }}>
-      <Slider compact label="Pan" value={value} min={-1} max={1} format={() => label} onChange={(v) => onChange(Math.abs(v) < 0.04 ? 0 : v)} onStart={onStart} onEnd={onEnd} color="#8a8a93" />
+      <Slider compact label="Pan" value={value} min={-1} max={1} defaultValue={0} format={() => label} onChange={(v) => onChange(Math.abs(v) < 0.04 ? 0 : v)} onStart={onStart} onEnd={onEnd} color="#8a8a93" />
     </View>
   );
 }
@@ -112,8 +114,8 @@ function FxEditor({ track }: { track: Track }) {
           ))}
         </View>
         <View style={ui.row}>
-          <Slider label="Cutoff" value={fx.cutoff} min={40} max={18000} log format={hz} onChange={(v) => set({ cutoff: v }, false)} {...slide} />
-          <Slider label="Resonance" value={fx.resonance} min={0} max={1} format={pct} onChange={(v) => set({ resonance: v }, false)} {...slide} />
+          <Slider label="Cutoff" defaultValue={D.cutoff} value={fx.cutoff} min={40} max={18000} log format={hz} onChange={(v) => set({ cutoff: v }, false)} {...slide} />
+          <Slider label="Resonance" defaultValue={D.resonance} value={fx.resonance} min={0} max={1} format={pct} onChange={(v) => set({ resonance: v }, false)} {...slide} />
         </View>
       </View>
 
@@ -125,8 +127,8 @@ function FxEditor({ track }: { track: Track }) {
           ))}
         </View>
         <View style={ui.row}>
-          <Slider label="Feedback" value={fx.delayFeedback} min={0} max={0.9} format={pct} onChange={(v) => set({ delayFeedback: v }, false)} {...slide} />
-          <Slider label="Mix" value={fx.delayMix} min={0} max={1} format={pct} onChange={(v) => set({ delayMix: v }, false)} {...slide} />
+          <Slider label="Feedback" defaultValue={D.delayFeedback} value={fx.delayFeedback} min={0} max={0.9} format={pct} onChange={(v) => set({ delayFeedback: v }, false)} {...slide} />
+          <Slider label="Mix" defaultValue={D.delayMix} value={fx.delayMix} min={0} max={1} format={pct} onChange={(v) => set({ delayMix: v }, false)} {...slide} />
         </View>
       </View>
 
@@ -135,8 +137,8 @@ function FxEditor({ track }: { track: Track }) {
           <Button small label={fx.reverbOn ? 'Reverb: on' : 'Reverb: off'} active={fx.reverbOn} onPress={() => set({ reverbOn: !fx.reverbOn })} />
         </View>
         <View style={ui.row}>
-          <Slider label="Size" value={fx.reverbSize} min={0} max={1} format={pct} onChange={(v) => set({ reverbSize: v }, false)} {...slide} />
-          <Slider label="Mix" value={fx.reverbMix} min={0} max={1} format={pct} onChange={(v) => set({ reverbMix: v }, false)} {...slide} />
+          <Slider label="Size" defaultValue={D.reverbSize} value={fx.reverbSize} min={0} max={1} format={pct} onChange={(v) => set({ reverbSize: v }, false)} {...slide} />
+          <Slider label="Mix" defaultValue={D.reverbMix} value={fx.reverbMix} min={0} max={1} format={pct} onChange={(v) => set({ reverbMix: v }, false)} {...slide} />
         </View>
       </View>
     </View>
