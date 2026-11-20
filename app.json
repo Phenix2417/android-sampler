@@ -3,7 +3,7 @@
     "name": "Mobile DAW",
     "slug": "sampler",
     "version": "1.0.0",
-    "orientation": "portrait",
+    "orientation": "default",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
     "ios": {

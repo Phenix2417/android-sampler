@@ -1,6 +1,6 @@
 import * as DocumentPicker from 'expo-document-picker';
 import { useMemo, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { Daw, IS_EXPO_GO, Keyboard, PadGrid, useEngineCacheVersion } from '../../modules/daw-engine';
 import type { Slice } from '../chop';
@@ -127,8 +127,25 @@ function SamplerPanel({ track }: { track: Track }) {
     tick();
   };
 
+  // Landscape: controls on the left, pads on the right (like an MPC on its side).
+  const { width: winW, height: winH } = useWindowDimensions();
+  const landscape = winW > winH;
+  const pads = (
+    <PadGrid
+      slot={track.slot}
+      style={landscape ? [styles.grid, { width: Math.min(winH - 190, winW * 0.45), maxWidth: undefined, alignSelf: 'flex-start' }] : styles.grid}
+      labels={track.pads.map((p) => p.label)}
+      selectedPad={selected}
+      onPadDown={(e) => {
+        setSelected(e.nativeEvent.pad);
+        runPlayhead(e.nativeEvent.pad);
+      }}
+    />
+  );
+
   return (
-    <ScrollView contentContainerStyle={styles.mpc}>
+    <ScrollView contentContainerStyle={[styles.mpc, landscape && styles.mpcLandscape]}>
+      <View style={landscape ? styles.mpcLeft : styles.mpcColumn}>
       {/* ---- screen ---- */}
       <View style={styles.screen}>
         <View style={styles.screenHead}>
@@ -196,17 +213,10 @@ function SamplerPanel({ track }: { track: Track }) {
         <MpcButton label="KIT" onPress={loadKit} />
       </View>
 
+      </View>
+
       {/* ---- pads ---- */}
-      <PadGrid
-        slot={track.slot}
-        style={styles.grid}
-        labels={track.pads.map((p) => p.label)}
-        selectedPad={selected}
-        onPadDown={(e) => {
-          setSelected(e.nativeEvent.pad);
-          runPlayhead(e.nativeEvent.pad);
-        }}
-      />
+      {pads}
 
       <SampleEditor
         visible={editing}
@@ -370,6 +380,9 @@ function AudioPanel({ track }: { track: Track }) {
 
 const styles = StyleSheet.create({
   mpc: { padding: 10, gap: 10, paddingBottom: 24 },
+  mpcLandscape: { flexDirection: 'row', alignItems: 'flex-start' },
+  mpcColumn: { gap: 10 },
+  mpcLeft: { flex: 1, gap: 10 },
   screen: { backgroundColor: '#0b0c0e', borderRadius: 10, borderWidth: 2, borderColor: '#2a2b30', padding: 8, gap: 6 },
   screenHead: { flexDirection: 'row', alignItems: 'baseline', gap: 8 },
   screenPad: { color: C.accent, fontSize: 13, fontWeight: '800', fontVariant: ['tabular-nums'] },
