@@ -544,26 +544,30 @@ function Editor({
     if (size.w > 0 && scroll.x > m) setScroll((sc) => ({ ...sc, x: m }));
   }, [ppt, size.w, clip.length, scroll.x]);
 
-  // Overlapping parts of notes in the same row (each stretch once, merged).
+  // Stacked notes (same row, overlapping in time): each stretch where 2+ notes overlap, with
+  // how many notes are stacked there (the most at any point).
   const overlaps = useMemo(() => {
-    const out: { row: number; from: number; to: number }[] = [];
+    const out: { row: number; from: number; to: number; count: number }[] = [];
     const byPitch = new Map<number, Note[]>();
     for (const n of clip.notes) if (n.tick < clip.length) byPitch.set(n.pitch, [...(byPitch.get(n.pitch) ?? []), n]);
     for (const [pitch, ns] of byPitch) {
       const row = rows.indexOf(pitch);
       if (row < 0 || ns.length < 2) continue;
-      const spans: [number, number][] = [];
-      for (let i = 0; i < ns.length; i++)
-        for (let j = i + 1; j < ns.length; j++) {
-          const from = Math.max(ns[i].tick, ns[j].tick);
-          const to = Math.min(ns[i].tick + ns[i].length, ns[j].tick + ns[j].length, clip.length);
-          if (to > from) spans.push([from, to]);
+      const ev: [number, number][] = [];
+      for (const n of ns) ev.push([n.tick, 1], [Math.min(n.tick + n.length, clip.length), -1]);
+      ev.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+      let depth = 0;
+      let cur: { row: number; from: number; to: number; count: number } | null = null;
+      for (const [t, d] of ev) {
+        depth += d;
+        if (depth >= 2) {
+          if (!cur) cur = { row, from: t, to: t, count: depth };
+          cur.count = Math.max(cur.count, depth);
+        } else if (cur) {
+          cur.to = t;
+          out.push(cur);
+          cur = null;
         }
-      spans.sort((a, b) => a[0] - b[0]);
-      for (const [from, to] of spans) {
-        const last = out[out.length - 1];
-        if (last && last.row === row && from <= last.to) last.to = Math.max(last.to, to);
-        else out.push({ row, from, to });
       }
     }
     return out;
@@ -683,12 +687,13 @@ function Editor({
                 />
               );
             })}
-            {/* Notes stacked on each other (same row, overlapping in time): a shadow under the overlap. */}
+            {/* Stacked notes: dots in the top-left corner of the overlap, one per note stacked there. */}
             {overlaps.map((o, k) => (
-              <View
-                key={`ov${k}`}
-                style={[styles.overlap, { left: (o.from - scroll.x) * ppt + 2, width: Math.max(3, (o.to - o.from) * ppt - 5), top: o.row * rowH - scroll.y + rowH, backgroundColor: (drum ? padColor(track, rows[o.row]) : SYNTH_NOTE_COLOR) + '88', shadowColor: drum ? padColor(track, rows[o.row]) : SYNTH_NOTE_COLOR }]}
-              />
+              <View key={`ov${k}`} style={[styles.stackDots, { left: (o.from - scroll.x) * ppt + 3, top: o.row * rowH - scroll.y + 4 }]}>
+                {Array.from({ length: Math.min(6, o.count) }, (_, i) => (
+                  <View key={i} style={styles.stackDot} />
+                ))}
+              </View>
             ))}
             <ClipPlayhead clipStart={clip.start} clipLength={clip.length} ppt={ppt} scrollX={scroll.x} mirrorOn={!hideGhost} />
           </View>
@@ -820,7 +825,8 @@ function ClipPlayhead({ clipStart, clipLength, ppt, scrollX, mirrorOn }: { clipS
 const styles = StyleSheet.create({
   lenStem: { position: 'absolute', width: 2, height: 14, backgroundColor: '#fff' },
   lenHandle: { position: 'absolute', width: 30, height: 30, borderRadius: 15, borderWidth: 2, borderColor: '#fff', alignItems: 'center', justifyContent: 'center' },
-  overlap: { position: 'absolute', height: 3, borderRadius: 2, shadowOpacity: 0.9, shadowRadius: 4, shadowOffset: { width: 0, height: 1 } },
+  stackDots: { position: 'absolute', flexDirection: 'row', gap: 2 },
+  stackDot: { width: 4, height: 4, borderRadius: 2, backgroundColor: '#fff', shadowColor: '#000', shadowOpacity: 0.8, shadowRadius: 1.5, shadowOffset: { width: 0, height: 0 } },
   selBox: { position: 'absolute', borderWidth: 1.5, borderColor: '#ffffffcc', backgroundColor: '#ffffff1f' },
   moveHandle: { position: 'absolute', width: 30, height: 30, borderRadius: 15, borderWidth: 2, borderColor: '#fff', alignItems: 'center', justifyContent: 'center' },
   rulerRow: { flexDirection: 'row', height: RULER_H },
