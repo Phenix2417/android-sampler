@@ -106,6 +106,20 @@ function Editor({
   const laneApi = useRef<NoteLaneApi | null>(null);
   /** A note is being dragged: the bubble hides until it is let go. */
   const [moving, setMoving] = useState(false);
+  /** The bubble and move handle wait out the double-tap window, so a double-tap delete never flashes them. */
+  const [bubbleFor, setBubbleFor] = useState<string | null>(null);
+  const bubbleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    if (bubbleTimer.current) clearTimeout(bubbleTimer.current);
+    if (!selectedNote) {
+      setBubbleFor(null);
+      return;
+    }
+    bubbleTimer.current = setTimeout(() => setBubbleFor(selectedNote), 300);
+    return () => {
+      if (bubbleTimer.current) clearTimeout(bubbleTimer.current);
+    };
+  }, [selectedNote]);
   selRef.current = selectedNote;
 
   const preview = (pitch: number, vel = live.current.velocity, pan = 0, cents = 0) => {
@@ -237,7 +251,7 @@ function Editor({
           if (st.id) {
             // Double-tap a note: delete it. Single tap: select it (its lane handle lights up) and play it.
             const now = Date.now();
-            if (lastTap.current.id === st.id && now - lastTap.current.at < 350) {
+            if (lastTap.current.id === st.id && now - lastTap.current.at < 300) {
               const id = st.id;
               lastTap.current = { id: '', at: 0 };
               setClip((c) => ({ ...c, notes: c.notes.filter((x) => x.id !== id) }));
@@ -459,7 +473,7 @@ function Editor({
             // Selected note: a bubble of actions above it and a move handle right after it.
             const n = clip.notes.find((x) => x.id === selectedNote);
             const row = n ? rows.indexOf(n.pitch) : -1;
-            if (!n || row < 0 || n.tick >= clip.length) return null;
+            if (!n || row < 0 || n.tick >= clip.length || bubbleFor !== n.id) return null;
             const left = (n.tick - scroll.x) * ppt;
             const w = Math.max(4, n.length * ppt - 1);
             const top = row * rowH - scroll.y;
