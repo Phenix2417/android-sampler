@@ -112,7 +112,7 @@ function Editor({
   /** Selecting a note shows its move handle; tapping the selected note shows its bubble. */
   const [bubbleOpen, setBubbleOpen] = useState(false);
   const toggleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  /** Long press on a note: select it and open its bubble at once. */
+  /** Long press on a note: select it and open its bubble at once (without playing it). */
   const pressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const longPressed = useRef(false);
   const cancelPress = () => {
@@ -200,9 +200,7 @@ function Editor({
               longPressed.current = true;
               setSelectedNote(id);
               setBubbleFor(id);
-              setBubbleOpen(true);
-              const n = live.current.clip.notes.find((x) => x.id === id);
-              if (n) preview(n.pitch, n.vel, n.pan ?? 0, n.cents ?? 0);
+              setBubbleOpen(true); // silent: a long press doesn't play the note
             }, 450);
           }
           if (note) {
