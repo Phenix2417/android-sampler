@@ -95,7 +95,7 @@ function App() {
         <Pressable
           onPress={() => setFocus((f) => !f)}
           hitSlop={8}
-          style={({ pressed }) => [styles.focusBtn, pressed && { opacity: 0.6 }]}
+          style={({ pressed }) => [styles.focusBtn, pressed && { opacity: 0.7, transform: [{ scale: 0.94 }] }]}
           accessibilityRole="button"
           accessibilityLabel={focused ? 'Show all controls' : 'Enlarge'}
         >
@@ -111,7 +111,13 @@ function App() {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: C.bg },
   content: { flex: 1 },
-  focusBtn: { position: 'absolute', top: 0, right: 0, width: 40, height: 28, alignItems: 'center', justifyContent: 'center', backgroundColor: C.panel, borderLeftWidth: 1, borderBottomWidth: 1, borderColor: C.line, borderBottomLeftRadius: 6, zIndex: 20, elevation: 20 },
+  // Floating round button, top-right of every page.
+  focusBtn: {
+    position: 'absolute', top: 6, right: 8, width: 38, height: 38, borderRadius: 19,
+    alignItems: 'center', justifyContent: 'center', backgroundColor: '#2a2a31f2',
+    borderWidth: 1, borderColor: '#ffffff22', zIndex: 20, elevation: 8,
+    shadowColor: '#000', shadowOpacity: 0.5, shadowRadius: 8, shadowOffset: { width: 0, height: 3 },
+  },
   tabs: { flexDirection: 'row', backgroundColor: C.panel, borderBottomWidth: 1, borderBottomColor: C.line },
   tab: { flex: 1, paddingVertical: 10, alignItems: 'center' },
   tabOn: { borderBottomWidth: 2, borderBottomColor: C.accent, marginBottom: -1 },
