@@ -26,6 +26,8 @@ type Props = {
    * like a trackpad), instead of only grabbing a marker under the finger.
    */
   grabNearest?: boolean;
+  /** Sliding on the waveform does nothing (taps still work). */
+  noDrag?: boolean;
   onTap?: (frame: number) => void;
   onMarkerMove?: (index: number, frame: number) => void;
   onScroll?: (newViewStart: number) => void;
@@ -93,7 +95,7 @@ export function Waveform(props: Props) {
         onPanResponderMove: (_e, g) => {
           const { props: p, width: w, span: s } = live.current;
           if (Math.abs(g.dx) > 4) gesture.current.moved = true;
-          if (w <= 0) return;
+          if (w <= 0 || p.noDrag) return;
           const framesPerPx = s / w;
           if (gesture.current.marker >= 0) {
             if (p.grabNearest && !gesture.current.moved) return; // a tap must not nudge it

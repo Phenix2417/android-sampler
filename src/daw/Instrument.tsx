@@ -237,7 +237,7 @@ function SamplerPanel({ track }: { track: Track }) {
               if (pad.gate) setTimeout(() => Daw.noteOff(track.slot, PAD_BASE_NOTE + selected), 400);
               runPlayhead(selected);
             }}
-            grabNearest
+            noDrag
             onMarkerMove={(i, f) => {
               setFocus(i === 0 ? 'start' : 'end'); // the strip follows the marker being moved
               if (i === 0) setPad(selected, { start: Math.max(0, Math.min(f, end - 64)) }, false);
