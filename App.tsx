@@ -35,6 +35,9 @@ export default function Root() {
 
 function App() {
   const [tab, setTab] = useState<Tab>('arrange');
+  // Enlarged timeline: hides the tabs, the Arrange toolbar and most transport buttons.
+  const [focus, setFocus] = useState(false);
+  const focused = focus && tab === 'arrange';
   const { selectClip } = useStore();
 
   useEffect(() => {
@@ -46,6 +49,7 @@ function App() {
       <StatusBar style="light" />
       <EngineHost />
       <WebRecorderHost />
+      {focused ? null : (
       <View style={styles.tabs}>
         {TABS.map((t) => (
           <Pressable
@@ -60,9 +64,12 @@ function App() {
           </Pressable>
         ))}
       </View>
+      )}
       <View style={styles.content}>
         {tab === 'arrange' ? (
           <Arrange
+            focus={focused}
+            onToggleFocus={() => setFocus((f) => !f)}
             onOpenClip={(id) => {
               selectClip(id);
               setTab('piano');
@@ -76,7 +83,7 @@ function App() {
           <InstrumentPanel />
         )}
       </View>
-      <Transport />
+      <Transport compact={focused} />
     </SafeAreaView>
   );
 }

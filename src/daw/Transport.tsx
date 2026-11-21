@@ -32,7 +32,8 @@ function TButton({ label, onPress, active, color, disabled }: { label: string; o
   );
 }
 
-export function Transport() {
+/** compact: only back-to-start, play/stop and record (enlarged timeline mode). */
+export function Transport({ compact = false }: { compact?: boolean }) {
   const { project, update, undo, redo, canUndo, canRedo, selectedTrackId, beginGesture, endGesture } = useStore();
   const t = useTransport();
   const busy = useRef(false);
@@ -177,6 +178,8 @@ export function Transport() {
       <TButton label="⏮" onPress={() => Daw.setPosition(project.loopOn ? project.loopStart : 0)} />
       <TButton label={t.playing ? '■' : '▶'} onPress={togglePlay} active={t.playing && !t.recording} />
       <TButton label="●" onPress={() => (t.recording ? stopRecording() : startRecording())} active={t.recording} color={C.rec} />
+      {compact ? null : (
+        <>
       <Position />
       <View style={styles.bpm} {...bpmResponder.panHandlers}>
         <Text style={styles.bpmValue}>{project.bpm}</Text>
@@ -187,6 +190,8 @@ export function Transport() {
       <View style={{ flex: 1 }} />
       <TButton label="↶" onPress={undo} disabled={!canUndo} />
       <TButton label="↷" onPress={redo} disabled={!canRedo} />
+        </>
+      )}
     </View>
   );
 }
