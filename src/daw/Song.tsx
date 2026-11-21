@@ -159,7 +159,8 @@ const styles = StyleSheet.create({
   top: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 8, backgroundColor: C.panel, borderBottomWidth: 1, borderBottomColor: C.line, minHeight: 50 },
   title: { color: C.text, fontSize: 18, fontWeight: '800' },
   sub: { color: C.dim, fontSize: 11, paddingRight: 4, textAlign: 'right' },
-  stepSel: { borderColor: '#fff', borderWidth: 1.5 },
+  // Selected: only the outline colour changes, so the layout doesn't move.
+  stepSel: { borderTopColor: '#fff', borderRightColor: '#fff', borderBottomColor: '#fff' },
   // Same size as every tool-bar button (44 × 40); lit while song mode is on.
   modeBtn: { width: 44, height: 40, alignItems: 'center', justifyContent: 'center', borderRadius: 8, backgroundColor: C.raised },
   modeOn: { backgroundColor: C.accent },
