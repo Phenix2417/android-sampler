@@ -544,6 +544,30 @@ function Editor({
     if (size.w > 0 && scroll.x > m) setScroll((sc) => ({ ...sc, x: m }));
   }, [ppt, size.w, clip.length, scroll.x]);
 
+  // Overlapping parts of notes in the same row (each stretch once, merged).
+  const overlaps = useMemo(() => {
+    const out: { row: number; from: number; to: number }[] = [];
+    const byPitch = new Map<number, Note[]>();
+    for (const n of clip.notes) if (n.tick < clip.length) byPitch.set(n.pitch, [...(byPitch.get(n.pitch) ?? []), n]);
+    for (const [pitch, ns] of byPitch) {
+      const row = rows.indexOf(pitch);
+      if (row < 0 || ns.length < 2) continue;
+      const spans: [number, number][] = [];
+      for (let i = 0; i < ns.length; i++)
+        for (let j = i + 1; j < ns.length; j++) {
+          const from = Math.max(ns[i].tick, ns[j].tick);
+          const to = Math.min(ns[i].tick + ns[i].length, ns[j].tick + ns[j].length, clip.length);
+          if (to > from) spans.push([from, to]);
+        }
+      spans.sort((a, b) => a[0] - b[0]);
+      for (const [from, to] of spans) {
+        const last = out[out.length - 1];
+        if (last && last.row === row && from <= last.to) last.to = Math.max(last.to, to);
+        else out.push({ row, from, to });
+      }
+    }
+    return out;
+  }, [clip.notes, clip.length, rows]);
   const firstRow = Math.max(0, Math.floor(scroll.y / rowH));
   const lastRow = Math.min(rows.length - 1, Math.ceil((scroll.y + size.h) / rowH));
   const stepsVisible = size.w > 0 ? Math.ceil(size.w / (step * ppt)) + 1 : 0;
@@ -659,6 +683,13 @@ function Editor({
                 />
               );
             })}
+            {/* Notes stacked on each other (same row, overlapping in time): a shadow under the overlap. */}
+            {overlaps.map((o, k) => (
+              <View
+                key={`ov${k}`}
+                style={[styles.overlap, { left: (o.from - scroll.x) * ppt + 2, width: Math.max(3, (o.to - o.from) * ppt - 5), top: o.row * rowH - scroll.y + rowH, backgroundColor: (drum ? padColor(track, rows[o.row]) : SYNTH_NOTE_COLOR) + '88', shadowColor: drum ? padColor(track, rows[o.row]) : SYNTH_NOTE_COLOR }]}
+              />
+            ))}
             <ClipPlayhead clipStart={clip.start} clipLength={clip.length} ppt={ppt} scrollX={scroll.x} mirrorOn={!hideGhost} />
           </View>
           {box ? (
@@ -789,6 +820,7 @@ function ClipPlayhead({ clipStart, clipLength, ppt, scrollX, mirrorOn }: { clipS
 const styles = StyleSheet.create({
   lenStem: { position: 'absolute', width: 2, height: 14, backgroundColor: '#fff' },
   lenHandle: { position: 'absolute', width: 30, height: 30, borderRadius: 15, borderWidth: 2, borderColor: '#fff', alignItems: 'center', justifyContent: 'center' },
+  overlap: { position: 'absolute', height: 3, borderRadius: 2, shadowOpacity: 0.9, shadowRadius: 4, shadowOffset: { width: 0, height: 1 } },
   selBox: { position: 'absolute', borderWidth: 1.5, borderColor: '#ffffffcc', backgroundColor: '#ffffff1f' },
   moveHandle: { position: 'absolute', width: 30, height: 30, borderRadius: 15, borderWidth: 2, borderColor: '#fff', alignItems: 'center', justifyContent: 'center' },
   rulerRow: { flexDirection: 'row', height: RULER_H },
