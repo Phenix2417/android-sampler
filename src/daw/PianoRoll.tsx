@@ -4,7 +4,7 @@ import { Animated, LayoutChangeEvent, Modal, PanResponder, Platform, Pressable, 
 
 import { Daw, PAD_BASE_NOTE, PPQ } from '../../modules/daw-engine';
 import { Button, C, Knob } from '../ui';
-import { activePattern, trimPattern, BAR, padColor, isInstrument, MidiClip, Note, noteName, Project, Track, uid } from './model';
+import { activePattern, trimPattern, SYNTH_NOTE_COLOR, BAR, padColor, isInstrument, MidiClip, Note, noteName, Project, Track, uid } from './model';
 import { useStore, useTransportListener } from './store';
 import { useBottomInset, useZoomHandler } from './zoom';
 
@@ -372,7 +372,7 @@ function Editor({
                   out.push(
                     <View
                       key={`g:${n.id}`}
-                      style={[styles.note, styles.ghost, { left: (t - scroll.x) * ppt, top: row * rowH - scroll.y + 1, width: Math.max(4, Math.min(n.length, GHOST - n.tick) * ppt - 1), height: rowH - 2, backgroundColor: drum ? padColor(track, n.pitch) : track.color }]}
+                      style={[styles.note, styles.ghost, { left: (t - scroll.x) * ppt, top: row * rowH - scroll.y + 1, width: Math.max(4, Math.min(n.length, GHOST - n.tick) * ppt - 1), height: rowH - 2, backgroundColor: drum ? padColor(track, n.pitch) : SYNTH_NOTE_COLOR }]}
                     />,
                   );
                 }
@@ -387,7 +387,7 @@ function Editor({
                   key={n.id}
                   style={[
                     styles.note,
-                    { left: (n.tick - scroll.x) * ppt, top: row * rowH - scroll.y + 1, width: Math.max(4, n.length * ppt - 1), height: rowH - 2, backgroundColor: drum ? padColor(track, n.pitch) : track.color, opacity: 0.45 + n.vel * 0.55 },
+                    { left: (n.tick - scroll.x) * ppt, top: row * rowH - scroll.y + 1, width: Math.max(4, n.length * ppt - 1), height: rowH - 2, backgroundColor: drum ? padColor(track, n.pitch) : SYNTH_NOTE_COLOR, opacity: 0.45 + n.vel * 0.55 },
                     n.id === selectedNote && styles.noteSel,
                   ]}
                 />

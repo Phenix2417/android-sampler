@@ -94,6 +94,9 @@ export type Project = {
 
 export const COLORS = ['#ff5c33', '#3fb8ff', '#b07cff', '#4cd964', '#ffcc00', '#ff6fae', '#2ee6c8', '#ff9f43'];
 
+/** Synth notes are always this green (like FL Studio's piano roll). */
+export const SYNTH_NOTE_COLOR = '#7ed36b';
+
 /** Notes on a pad with no sound are drawn in this neutral grey. */
 export const EMPTY_PAD_COLOR = '#7a7a84';
 export const hasSound = (p: PadState) => p.label !== '';

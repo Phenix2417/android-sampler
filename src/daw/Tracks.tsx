@@ -27,6 +27,7 @@ import {
   Track,
   TrackType,
   trimPattern,
+  SYNTH_NOTE_COLOR,
 } from "./model";
 import { PatternPicker } from "./Patterns";
 import { useStore, useTransportListener } from "./store";
@@ -428,7 +429,7 @@ function PartClip({
       <MidiPreview
         clip={clip}
         width={width}
-        color={track.color}
+        color={SYNTH_NOTE_COLOR}
         padColors={track.pads.map((p) => p.color)}
         drum={track.type === "sampler"}
       />
