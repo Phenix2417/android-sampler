@@ -261,7 +261,12 @@ function Editor({
           const row = Math.floor((y + v.scroll.y) / v.rowH);
           const pitch = v.rows[row] ?? -1;
           // Notes past the part's end are kept but hidden, so they can't be touched either.
-          const note = v.clip.notes.find((n) => n.tick < v.clip.length && n.pitch === pitch && tick >= n.tick && tick <= n.tick + n.length);
+          // Stacked notes: the one drawn on top (the last in the list) is the one you touch.
+          let note: Note | undefined;
+          for (let i = v.clip.notes.length - 1; i >= 0 && !note; i--) {
+            const n = v.clip.notes[i];
+            if (n.tick < v.clip.length && n.pitch === pitch && tick >= n.tick && tick <= n.tick + n.length) note = n;
+          }
           g.current = { mode: 'scroll', x, y, moved: false, t0: 0, len0: 0, p0: pitch, sx: v.scroll.x, sy: v.scroll.y, tick, pitch, dx: 0, dy: 0, edge: 0 };
           longPressed.current = false;
           cancelPress();
