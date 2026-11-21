@@ -183,8 +183,9 @@ export function Tracks({
                       styles.loop,
                       {
                         width: pat.length * ppt,
-                        backgroundColor: pat.color + "55",
-                        borderColor: pat.color,
+                        // Same as the old Arrange loop bar: accent color, not the pattern's.
+                        backgroundColor: C.accent + "66",
+                        borderColor: C.accent,
                       },
                     ]}
                   />
