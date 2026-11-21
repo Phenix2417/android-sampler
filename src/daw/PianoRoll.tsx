@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { LayoutChangeEvent, PanResponder, StyleSheet, Text, View } from 'react-native';
+import { LayoutChangeEvent, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Daw, PAD_BASE_NOTE, PPQ, useEngineCacheVersion } from '../../modules/daw-engine';
 import Svg, { Path } from 'react-native-svg';
@@ -249,6 +249,49 @@ function Editor({
     [],
   );
 
+  // The move handle after the selected note: drags it in time (by grid steps) and pitch (by rows).
+  const mv = useRef({ id: '', t0: 0, r0: 0 });
+  const moveHelp = useHelp('Note move');
+  const moveResponder = useMemo(
+    () =>
+      PanResponder.create({
+        onStartShouldSetPanResponder: () => true,
+        onMoveShouldSetPanResponder: () => true,
+        onPanResponderTerminationRequest: () => false,
+        onPanResponderGrant: () => {
+          const v = live.current;
+          const n = v.clip.notes.find((x) => x.id === selRef.current);
+          if (!n) return;
+          mv.current = { id: n.id, t0: n.tick, r0: v.rows.indexOf(n.pitch) };
+          beginGesture();
+        },
+        onPanResponderMove: (_e, gs) => {
+          const v = live.current;
+          const m = mv.current;
+          if (!m.id) return;
+          const tick = Math.max(0, Math.min(v.clip.length - v.step, Math.round((m.t0 + gs.dx / v.ppt) / v.step) * v.step));
+          const pitch = v.rows[Math.max(0, Math.min(v.rows.length - 1, m.r0 + Math.round(gs.dy / v.rowH)))];
+          const cur = v.clip.notes.find((x) => x.id === m.id);
+          if (!cur || (cur.tick === tick && cur.pitch === pitch)) return;
+          if (cur.pitch !== pitch) preview(pitch, cur.vel, cur.pan ?? 0, cur.cents ?? 0);
+          setClip((c) => ({ ...c, notes: c.notes.map((x) => (x.id === m.id ? { ...x, tick, pitch } : x)) }), false);
+        },
+        onPanResponderRelease: () => {
+          if (!mv.current.id) return;
+          mv.current.id = '';
+          trimNow();
+          endGesture();
+        },
+        onPanResponderTerminate: () => {
+          if (!mv.current.id) return;
+          mv.current.id = '';
+          endGesture();
+        },
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
+
   const quantize = () => setClip((c) => ({ ...c, notes: c.notes.map((n) => ({ ...n, tick: Math.min(c.length - step, Math.round(n.tick / step) * step), length: Math.max(step, Math.round(n.length / step) * step) })) }));
   const setLength = (bars: number) => setClip((c) => ({ ...c, length: bars * BAR }));
   // Zooming out stops once the whole pattern fits on screen.
@@ -381,6 +424,53 @@ function Editor({
             })}
             <ClipPlayhead clipStart={clip.start} clipLength={clip.length} ppt={ppt} scrollX={scroll.x} mirrorOn={!hideGhost} />
           </View>
+          {(() => {
+            // Selected note: a bubble of actions above it and a move handle right after it.
+            const n = clip.notes.find((x) => x.id === selectedNote);
+            const row = n ? rows.indexOf(n.pitch) : -1;
+            if (!n || row < 0 || n.tick >= clip.length) return null;
+            const left = (n.tick - scroll.x) * ppt;
+            const w = Math.max(4, n.length * ppt - 1);
+            const top = row * rowH - scroll.y;
+            const bw = 4 * 44 + 3 * 6 + 12;
+            const bx = Math.max(4, Math.min(size.w - bw - 4, left + w / 2 - bw / 2));
+            const above = top - 52 >= 0;
+            const by = above ? top - 52 : top + rowH + 6;
+            return (
+              <>
+                <View style={[styles.noteBubble, { left: bx, top: by, width: bw }]}>
+                  <NoteBtn icon="arrow-collapse-horizontal" help="Note shorter" onPress={() => setClip((c) => ({ ...c, notes: c.notes.map((x) => (x.id === n.id ? { ...x, length: Math.max(step, x.length - step) } : x)) }))} />
+                  <NoteBtn icon="arrow-expand-horizontal" help="Note longer" onPress={() => setClip((c) => ({ ...c, notes: c.notes.map((x) => (x.id === n.id ? { ...x, length: Math.min(c.length - x.tick, x.length + step) } : x)) }))} />
+                  <NoteBtn
+                    icon="content-copy"
+                    help="Note duplicate"
+                    onPress={() => {
+                      const copy = { ...n, id: uid('n'), tick: Math.min(clip.length - step, n.tick + n.length) };
+                      setClip((c) => ({ ...c, notes: [...c.notes, copy] }));
+                      setSelectedNote(copy.id);
+                    }}
+                  />
+                  <NoteBtn
+                    icon="trash-can-outline"
+                    help="Note delete"
+                    danger
+                    onPress={() => {
+                      setClip((c) => ({ ...c, notes: c.notes.filter((x) => x.id !== n.id) }));
+                      setSelectedNote(null);
+                    }}
+                  />
+                </View>
+                <View
+                  ref={moveHelp as never}
+                  accessibilityLabel="Move note"
+                  {...moveResponder.panHandlers}
+                  style={[styles.moveHandle, { left: left + w + 4, top: top + rowH / 2 - 15, backgroundColor: drum ? padColor(track, n.pitch) : SYNTH_NOTE_COLOR }]}
+                >
+                  <MaterialCommunityIcons name="cursor-move" size={18} color="#111" />
+                </View>
+              </>
+            );
+          })()}
         </View>
       </View>
       {/* FL-style lane: velocity, release, pan, pitch, Mod X/Y, shift per note. */}
@@ -442,7 +532,20 @@ function ClipPlayhead({ clipStart, clipLength, ppt, scrollX, mirrorOn }: { clipS
   );
 }
 
+function NoteBtn({ icon, help, onPress, danger }: { icon: React.ComponentProps<typeof MaterialCommunityIcons>['name']; help: string; onPress: () => void; danger?: boolean }) {
+  const ref = useHelp(help);
+  return (
+    <Pressable ref={ref as never} onPress={onPress} hitSlop={2} accessibilityRole="button" accessibilityLabel={help} style={({ pressed }) => [styles.noteBtn, danger && styles.noteBtnDanger, pressed && { opacity: 0.6 }]}>
+      <MaterialCommunityIcons name={icon} size={22} color={C.text} />
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
+  noteBubble: { position: 'absolute', flexDirection: 'row', gap: 6, padding: 6, backgroundColor: '#2c2c34', borderRadius: 12, borderWidth: 1, borderColor: '#ffffff30' },
+  noteBtn: { width: 44, height: 36, borderRadius: 8, backgroundColor: '#3e3e48', alignItems: 'center', justifyContent: 'center' },
+  noteBtnDanger: { backgroundColor: '#6e2626' },
+  moveHandle: { position: 'absolute', width: 30, height: 30, borderRadius: 15, borderWidth: 2, borderColor: '#fff', alignItems: 'center', justifyContent: 'center' },
   rulerRow: { flexDirection: 'row', height: RULER_H },
   rulerCorner: { width: KEYS_W, backgroundColor: C.panel, borderBottomWidth: 1, borderBottomColor: C.line, borderRightWidth: 1, borderRightColor: C.line },
   moreBtn: { width: 40, height: 32, borderRadius: 8, backgroundColor: C.raised, alignItems: 'center', justifyContent: 'center' },

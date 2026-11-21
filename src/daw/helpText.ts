@@ -87,6 +87,7 @@ export const HELP: Record<string, { title: string; text: string }> = {
   'Note velocity': { title: 'Velocity', text: 'How hard the note is played (loudness).' },
   'Note tune': { title: 'Tune', text: 'Fine pitch of this note, in cents (−50…+50).' },
   'Knob Pan': { title: 'Pan', text: 'Left / right position of this note.' },
+  'Note move': { title: 'Move', text: 'Drag to move the selected note: sideways in time (by grid steps), up and down in pitch.' },
   'Note shorter': { title: 'Shorter', text: 'Makes the note one grid step shorter.' },
   'Note longer': { title: 'Longer', text: 'Makes the note one grid step longer.' },
   'Note duplicate': { title: 'Duplicate', text: 'Copies the note right after itself.' },
