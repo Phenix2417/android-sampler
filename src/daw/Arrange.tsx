@@ -499,7 +499,7 @@ const ClipView = memo(function ClipView(props: { clip: Clip; color: string; left
   );
 });
 
-function MidiPreview({ clip, width, color, drum, top = 8, h: hh }: { clip: MidiClip; width: number; color: string; drum: boolean; top?: number; h?: number }) {
+export function MidiPreview({ clip, width, color, drum, top = 8, h: hh }: { clip: MidiClip; width: number; color: string; drum: boolean; top?: number; h?: number }) {
   if (!clip.notes.length) return null;
   const lo = drum ? 36 : Math.min(...clip.notes.map((n) => n.pitch));
   const hi = drum ? 51 : Math.max(...clip.notes.map((n) => n.pitch));
