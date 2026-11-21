@@ -196,7 +196,7 @@ export const defaultFx = (): Fx => ({
   reverbMix: 0.25,
 });
 
-export const emptyPad = (): PadState => ({ label: '', gain: 1, pitch: 0, gate: false, mono: true, start: 0, end: -1, version: 0, chop: [0] });
+export const emptyPad = (): PadState => ({ label: '', gain: 1, pitch: 0, gate: false, mono: false, start: 0, end: -1, version: 0, chop: [0] });
 
 export const TYPE_CODE: Record<TrackType, number> = { drum: 0, sampler: 0, synth: 1, audio: 2 };
 

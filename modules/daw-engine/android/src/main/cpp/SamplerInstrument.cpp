@@ -110,10 +110,10 @@ void SamplerInstrument::start(int pad, float velocity, int64_t startOverride, in
     s = std::clamp<int64_t>(s, 0, frames - 1);
     if (e - s < 2) return;
 
-    if (p.params.mono) {
-        for (auto &v : voices_) {
-            if (v.active && v.pad == pad) release(v);
-        }
+    // A hit always cuts the pad's own previous hit. CHOKE: choke pads form one group per track;
+    // a hit on one also cuts the others.
+    for (auto &v : voices_) {
+        if (v.active && (v.pad == pad || (p.params.mono && v.pad >= 0 && v.pad < kNumPads && pads_[v.pad].params.mono))) release(v);
     }
     Voice *slot = nullptr;
     for (auto &v : voices_) {

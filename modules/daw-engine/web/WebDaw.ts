@@ -240,7 +240,9 @@ class WebSampler implements WebInstrument {
     }
     start = Math.max(0, Math.min(start, buf.length - 1));
     if (end - start < 2) return null;
-    if (p.mono) this.active.filter((v) => v.pad === pad).forEach((v) => this.fade(v, when));
+    // A hit always cuts the pad's own previous hit. CHOKE: pads with choke on form one group per
+    // track - a hit on one cuts the others too, like an MPC mute group (open/closed hats, slices).
+    this.active.filter((v) => v.pad === pad || (p.mono && this.params[v.pad]?.mono)).forEach((v) => this.fade(v, when));
     const src = c.createBufferSource();
     src.buffer = buf;
     const rate = Math.pow(2, (p.pitch + cents / 100) / 12);
