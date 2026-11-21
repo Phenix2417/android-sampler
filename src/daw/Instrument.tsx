@@ -129,15 +129,47 @@ function SamplerPanel({ track }: { track: Track }) {
   const [tuneX, setTuneX] = useState(132); // Tune icon's x, to put TIME LOCK under it
   const [rest, setRest] = useState<{ pad: number; frame: number } | null>(null);
   const anim = useRef<{ raf: number; t0: number } | null>(null);
+  // Live chop (MPC Sample): while a pad plays, hitting an empty pad makes a new slice there,
+  // from the playhead to the playing pad's End; the previous slice of this pass ends there.
+  const playing = useRef<{ pad: number; frame: number } | null>(null);
+  const lastSlice = useRef(-1);
+  const liveChop = (dst: number) => {
+    const now = playing.current;
+    if (track.type !== 'sampler' || !now || track.pads[dst]?.label) return false;
+    const src = track.pads[now.pad];
+    if (!src?.label) return false;
+    const frame = Math.round(now.frame);
+    const prev = lastSlice.current;
+    Daw.copyPad(track.slot, now.pad, dst);
+    const base = src.label.replace(/ \d+$/, '');
+    updateTrack(track.id, (t) => {
+      const n = t.pads.filter((q) => q.label === base || q.label.startsWith(base + ' ')).length + 1;
+      return {
+        ...t,
+        pads: t.pads.map((q, k) =>
+          k === dst
+            ? { ...src, label: `${base} ${n}`, start: frame, end: src.end, chop: [0], color: undefined, version: q.version + 1 }
+            : k === prev && prev !== now.pad && q.start < frame
+              ? { ...q, end: frame }
+              : q,
+        ),
+      };
+    });
+    lastSlice.current = dst;
+    return true;
+  };
   const stopPlayhead = () => {
     if (anim.current?.raf) cancelAnimationFrame(anim.current.raf);
     anim.current = null;
+    playing.current = null;
     setPlayhead(undefined);
     setRest(null); // rests on Start (hidden there)
   };
   const runPlayhead = (p: number) => {
     const ps = track.pads[p];
     if (!ps.label || anim.current?.raf) cancelAnimationFrame(anim.current?.raf ?? 0);
+    playing.current = null;
+    lastSlice.current = -1; // a new pass starts a new chain of slices
     if (!ps.label) return;
     const inf = Daw.getSampleInfo(track.slot, p);
     if (!inf.frames) return;
@@ -148,12 +180,14 @@ function SamplerPanel({ track }: { track: Track }) {
     const tick = () => {
       const f = s0 + ((Date.now() - t0) / 1000) * rate;
       if (f >= e0) {
+        playing.current = null;
         setPlayhead(undefined);
         setRest({ pad: p, frame: e0 });
         anim.current = null;
         return;
       }
       setPlayhead(f);
+      playing.current = { pad: p, frame: f };
       anim.current = { raf: requestAnimationFrame(tick), t0 };
     };
     tick();
@@ -173,8 +207,10 @@ function SamplerPanel({ track }: { track: Track }) {
       labels={track.pads.map((p) => p.label)}
       selectedPad={selected}
       onPadDown={(e) => {
-        setSelected(e.nativeEvent.pad);
-        runPlayhead(e.nativeEvent.pad);
+        const p = e.nativeEvent.pad;
+        if (liveChop(p)) return;
+        setSelected(p);
+        runPlayhead(p);
       }}
       onPadUp={(e) => {
         // NOTE ON: the sound stops on release, so the playhead goes back to Start.
