@@ -146,6 +146,7 @@ export const HELP: Record<string, { title: string; text: string }> = {
   'Audio open browser': { title: 'Open browser', text: 'Opens the built-in browser; press ● there to record what the page plays.' },
   'Octave down': { title: 'Octave down', text: 'Moves the keyboard one octave lower.' },
   'Octave up': { title: 'Octave up', text: 'Moves the keyboard one octave higher.' },
-  Grid: { title: 'Grid', text: 'Note grid size: each tap steps 1/4 → 1/8 → 1/16 → 1/32. New notes and dragging snap to it.' },
+  Grid: { title: 'Grid', text: 'Note grid size: tap for the list (1/4, 1/8, 1/16, 1/32). New notes and dragging snap to it.' },
   Quantize: { title: 'Quantize', text: 'Moves every note of this part onto the grid.' },
+  'Part length (bars)': { title: 'Part length', text: 'How many bars the selected track’s part is in this pattern: tap for the list. Notes past the end are kept, just not played.' },
 };

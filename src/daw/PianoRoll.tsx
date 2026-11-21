@@ -10,7 +10,7 @@ import { useStore, useTransportListener } from './store';
 import { useHelp } from './help';
 import { PatternRuler, RULER_H } from './PatternRuler';
 import { useBottomInset, useZoomHandler } from './zoom';
-import { BarErase, BarLength, BarPattern, BarSpacer, BarToggle, BottomBar } from './BottomBar';
+import { BarErase, BarLength, BarPattern, BarSpacer, BarMenu, BottomBar } from './BottomBar';
 import { IconButton } from '../ui';
 
 const KEYS_W = 64;
@@ -413,8 +413,8 @@ function Editor({
         <BottomBar>
           <BarPattern />
           <BarErase label="Clear this track's notes" what={`${track.name}'s notes`} onConfirm={() => setClip((c) => ({ ...c, notes: [] }))} />
-          {/* Grid: each tap steps 1/4 → 1/8 → 1/16 → 1/32. */}
-          <BarToggle label="Grid" value={GRIDS[grid].label} onPress={() => setGrid((g) => (g + 1) % GRIDS.length)} />
+          {/* Grid: a tap opens the choices (1/4 … 1/32) above the button. */}
+          <BarMenu label="Grid" value={GRIDS[grid].label} options={GRIDS.map((g) => g.label)} onPick={setGrid} />
           <IconButton icon="format-align-justify" label="Quantize" onPress={quantize} />
           <BarSpacer />
           <BarLength bars={Math.round(clip.length / BAR)} onChange={(n) => setLength(Math.max(1, Math.min(64, n)))} max={64} />

@@ -1,5 +1,5 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { C } from '../ui';
@@ -40,11 +40,25 @@ export function PatternPicker({ style, small = false, short = false }: { style?:
   };
 
   const helpRef = useHelp('Patterns');
+  // In the tool bar (short), the list opens as a bubble right above the button.
+  type Measurable = { measureInWindow: (cb: (x: number, y: number, w: number, h: number) => void) => void };
+  const btn = useRef<Measurable | null>(null);
+  const scrimRef = useRef<Measurable | null>(null);
+  const [btnAt, setBtnAt] = useState<{ x: number; y: number } | null>(null);
+  const [box, setBox] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
+  const at = short && btnAt && box ? { left: Math.max(8, Math.min(box.w - 328, btnAt.x - box.x)), bottom: box.h - (btnAt.y - box.y) + 8 } : null;
   return (
     <>
       <Pressable
-        ref={helpRef as never}
-        onPress={() => setOpen(true)}
+        ref={((n: Measurable | null) => {
+          btn.current = n;
+          helpRef(n);
+        }) as never}
+        onPress={() => {
+          setBox(null);
+          if (short) btn.current?.measureInWindow((x, y) => setBtnAt({ x, y }));
+          setOpen(true);
+        }}
         hitSlop={4}
         accessibilityRole="button"
         accessibilityLabel="Patterns"
@@ -52,7 +66,11 @@ export function PatternPicker({ style, small = false, short = false }: { style?:
       >
         {short ? (
           // Tool-bar size: P1, P2… in the pattern's color.
-          <Text style={[styles.short, { color: cur?.color ?? C.accent }]}>P{Math.max(1, project.patterns.findIndex((x) => x.id === cur?.id) + 1)}</Text>
+          <>
+            <Text style={[styles.short, { color: cur?.color ?? C.accent }]}>P{Math.max(1, project.patterns.findIndex((x) => x.id === cur?.id) + 1)}</Text>
+            {/* ▾: a tap opens the pattern list */}
+            <MaterialCommunityIcons name="menu-down" size={14} color={cur?.color ?? C.accent} style={{ position: 'absolute', right: 0, bottom: -1 }} />
+          </>
         ) : (
           <>
             <View style={[styles.dot, { backgroundColor: cur?.color ?? C.accent }]} />
@@ -65,13 +83,18 @@ export function PatternPicker({ style, small = false, short = false }: { style?:
       </Pressable>
       <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
         <Pressable
-          style={styles.scrim}
+          ref={scrimRef as never}
+          style={short ? styles.scrimBubble : styles.scrim}
           onPress={() => {
             if (renaming) commitRename();
             setOpen(false);
           }}
+          onLayout={(e) => {
+            const { width: w, height: h } = e.nativeEvent.layout;
+            scrimRef.current?.measureInWindow((x, y) => setBox({ x, y, w, h }));
+          }}
         >
-          <View style={styles.menu}>
+          <View style={[styles.menu, short && (at ? { position: 'absolute', width: 320, left: at.left, bottom: at.bottom } : { opacity: 0 })]}>
             <Text style={styles.title}>Patterns</Text>
             <ScrollView style={{ maxHeight: 340 }}>
               {project.patterns.map((pat) => {
@@ -147,6 +170,7 @@ const styles = StyleSheet.create({
   btnSmall: { height: '100%', gap: 4, paddingLeft: 8, paddingRight: 0, borderRadius: 0 },
   dot: { width: 8, height: 8, borderRadius: 4 },
   text: { color: C.text, fontSize: 13, fontWeight: '700', flexShrink: 1 },
+  scrimBubble: { flex: 1, backgroundColor: '#0006' },
   scrim: { flex: 1, backgroundColor: '#000a', justifyContent: 'center', padding: 24 },
   menu: { backgroundColor: C.panel, borderRadius: 14, padding: 8, borderWidth: 1, borderColor: C.line },
   title: { color: C.dim, fontSize: 12, fontWeight: '700', padding: 10 },

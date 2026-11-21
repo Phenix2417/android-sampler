@@ -4,7 +4,7 @@ import React, { useRef, useState } from 'react';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { C, IconButton } from '../ui';
+import { C } from '../ui';
 import { PatternPicker } from './Patterns';
 import { useBottomInset } from './zoom';
 import { useHelp } from './help';
@@ -23,17 +23,10 @@ export function BarPattern() {
   return <PatternPicker short style={styles.pattern} />;
 }
 
-/** − N bars + (the selected track's part length). */
+/** The selected track's part length: a ▾ button with the list of lengths (1 … max bars). */
 export function BarLength({ bars, onChange, max = 16 }: { bars: number; onChange: (n: number) => void; max?: number }) {
-  return (
-    <>
-      <IconButton icon="minus" label="Shorter part" onPress={() => onChange(bars - 1)} disabled={bars <= 1} />
-      <Text style={styles.len}>
-        {bars} bar{bars === 1 ? '' : 's'}
-      </Text>
-      <IconButton icon="plus" label="Longer part" onPress={() => onChange(bars + 1)} disabled={bars >= max} />
-    </>
-  );
+  const opts = Array.from({ length: Math.min(max, 16) }, (_, i) => i + 1);
+  return <BarMenu label="Part length (bars)" value={`${bars} bar${bars === 1 ? '' : 's'}`} options={opts.map(String)} current={String(bars)} onPick={(i) => onChange(opts[i])} />;
 }
 
 /**
@@ -105,13 +98,75 @@ export function BarErase({ label, what, onConfirm, disabled }: { label: string; 
   );
 }
 
-/** A button that steps through a few choices on each tap (shows the current one). */
-export function BarToggle({ label, value, onPress }: { label: string; value: string; onPress: () => void }) {
-  const ref = useHelp(label);
+/** Small ▾ in a button's bottom-right corner: tapping it opens a list of choices. */
+export const MenuArrow = ({ color = C.dim }: { color?: string }) => (
+  <MaterialCommunityIcons name="menu-down" size={14} color={color} style={styles.arrow} pointerEvents="none" />
+);
+
+/**
+ * A button with several choices: shows the current one (and ▾); a tap opens the list in a
+ * bubble right above it.
+ */
+export function BarMenu({ label, value, options, onPick, current = value }: { label: string; value: string; options: string[]; onPick: (i: number) => void; current?: string }) {
+  type Measurable = { measureInWindow: (cb: (x: number, y: number, w: number, h: number) => void) => void };
+  const help = useHelp(label);
+  const btn = useRef<Measurable | null>(null);
+  const scrim = useRef<Measurable | null>(null);
+  const [btnAt, setBtnAt] = useState<{ x: number; y: number } | null>(null);
+  const [box, setBox] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
+  const [open, setOpen] = useState(false);
+  const bw = Math.min(26 + 4 * 62, 26 + options.length * 62);
+  const at = btnAt && box ? { left: Math.max(8, Math.min(box.w - bw - 8, btnAt.x - box.x)), bottom: box.h - (btnAt.y - box.y) + 8 } : null;
   return (
-    <Pressable ref={ref as never} onPress={onPress} hitSlop={4} accessibilityRole="button" accessibilityLabel={`${label}: ${value}`} style={({ pressed }) => [styles.erase, pressed && { opacity: 0.6 }]}>
-      <Text style={styles.toggleText}>{value}</Text>
-    </Pressable>
+    <>
+      <Pressable
+        ref={((n: Measurable | null) => {
+          btn.current = n;
+          help(n);
+        }) as never}
+        hitSlop={4}
+        accessibilityRole="button"
+        accessibilityLabel={`${label}: ${value}`}
+        onPress={() => {
+          setBox(null);
+          btn.current?.measureInWindow((x, y) => setBtnAt({ x, y }));
+          setOpen(true);
+        }}
+        style={({ pressed }) => [styles.erase, pressed && { opacity: 0.6 }]}
+      >
+        <Text style={styles.toggleText}>{value}</Text>
+        <MenuArrow />
+      </Pressable>
+      <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
+        <Pressable
+          ref={scrim as never}
+          style={styles.scrim}
+          onPress={() => setOpen(false)}
+          onLayout={(e) => {
+            const { width: w, height: h } = e.nativeEvent.layout;
+            scrim.current?.measureInWindow((x, y) => setBox({ x, y, w, h }));
+          }}
+        >
+          <View style={[styles.bubble, { width: bw }, at ? { left: at.left, bottom: at.bottom } : { opacity: 0 }]}>
+            <Text style={styles.menuTitle}>{label}</Text>
+            <View style={[styles.bubbleRow, { flexWrap: 'wrap', justifyContent: 'flex-start' }]}>
+              {options.map((o, i) => (
+                <Pressable
+                  key={o}
+                  onPress={() => {
+                    setOpen(false);
+                    onPick(i);
+                  }}
+                  style={({ pressed }) => [styles.bBtn, styles.bOpt, o === current && styles.bBtnOn, pressed && { opacity: 0.6 }]}
+                >
+                  <Text style={styles.bBtnText}>{o}</Text>
+                </Pressable>
+              ))}
+            </View>
+          </View>
+        </Pressable>
+      </Modal>
+    </>
   );
 }
 
@@ -122,7 +177,11 @@ const styles = StyleSheet.create({
   // Always first on the bar; as wide as the name (+ arrow), so the same on every page.
   pattern: { width: 44, height: 40, paddingLeft: 0, paddingRight: 0, justifyContent: 'center' },
   erase: { height: 40, width: 44, borderRadius: 8, backgroundColor: C.raised, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
-  toggleText: { color: C.text, fontSize: 12, fontWeight: '800' },
+  arrow: { position: 'absolute', right: 0, bottom: -1 },
+  menuTitle: { color: C.dim, fontSize: 12, fontWeight: '700' },
+  bOpt: { width: 54, paddingHorizontal: 0, justifyContent: 'center' },
+  bBtnOn: { backgroundColor: C.accentDim },
+  toggleText: { color: C.text, fontSize: 11, fontWeight: '800' },
   scrim: { flex: 1, backgroundColor: '#0006' },
   bubble: { position: 'absolute', width: 240, backgroundColor: C.panel, borderRadius: 12, borderWidth: 1, borderColor: C.line, padding: 12, gap: 10 },
   tail: { position: 'absolute', width: 16, height: 16, backgroundColor: C.panel, borderRightWidth: 1, borderBottomWidth: 1, borderColor: C.line, transform: [{ rotate: '45deg' }] },
