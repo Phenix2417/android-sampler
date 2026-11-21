@@ -338,7 +338,7 @@ function Editor({
                   out.push(
                     <View
                       key={`g${k}:${n.id}`}
-                      style={[styles.note, styles.ghost, { left: (t - scroll.x) * ppt, top: row * rowH - scroll.y + 1, width: Math.max(4, n.length * ppt - 1), height: rowH - 2 }]}
+                      style={[styles.note, styles.ghost, { left: (t - scroll.x) * ppt, top: row * rowH - scroll.y + 1, width: Math.max(4, n.length * ppt - 1), height: rowH - 2, backgroundColor: drum ? padColor(n.pitch) : track.color }]}
                     />,
                   );
                 }
@@ -507,7 +507,7 @@ const styles = StyleSheet.create({
   vline: { position: 'absolute', top: 0, bottom: 0, width: 1, backgroundColor: '#ffffff0a' },
   vbeat: { backgroundColor: '#ffffff1a' },
   vbar: { backgroundColor: '#ffffff40' },
-  ghost: { backgroundColor: '#6b6b74', borderWidth: 0, opacity: 0.55 },
+  ghost: { borderWidth: 0, opacity: 0.3 },
   outside: { position: 'absolute', top: 0, bottom: 0, right: -10000, backgroundColor: '#00000088' },
   note: { position: 'absolute', borderRadius: 3, borderWidth: 1, borderColor: '#ffffff55' },
   noteSel: { borderColor: '#fff', borderWidth: 2, opacity: 1 },
