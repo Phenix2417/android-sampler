@@ -367,6 +367,49 @@ function Editor({
     [],
   );
 
+  // The length handle under the selected note's end: drags its length by grid steps.
+  const ln = useRef({ id: '', len0: 0 });
+  const lenHelp = useHelp('Note length');
+  const lenResponder = useMemo(
+    () =>
+      PanResponder.create({
+        onStartShouldSetPanResponder: () => true,
+        onMoveShouldSetPanResponder: () => true,
+        onPanResponderTerminationRequest: () => false,
+        onPanResponderGrant: () => {
+          const n = live.current.clip.notes.find((x) => x.id === selRef.current);
+          if (!n) return;
+          ln.current = { id: n.id, len0: n.length };
+          setMoving(true);
+          beginGesture();
+        },
+        onPanResponderMove: (_e, gs) => {
+          const v = live.current;
+          const l = ln.current;
+          if (!l.id) return;
+          const cur = v.clip.notes.find((x) => x.id === l.id);
+          if (!cur) return;
+          const len = Math.max(v.step, Math.min(v.clip.length - cur.tick, Math.round((l.len0 + gs.dx / v.ppt) / v.step) * v.step));
+          if (len === cur.length) return;
+          setClip((c) => ({ ...c, notes: c.notes.map((x) => (x.id === l.id ? { ...x, length: len } : x)) }), false);
+        },
+        onPanResponderRelease: () => {
+          if (!ln.current.id) return;
+          ln.current.id = '';
+          setMoving(false);
+          endGesture();
+        },
+        onPanResponderTerminate: () => {
+          if (!ln.current.id) return;
+          ln.current.id = '';
+          setMoving(false);
+          endGesture();
+        },
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
+
   const quantize = () => setClip((c) => ({ ...c, notes: c.notes.map((n) => ({ ...n, tick: Math.min(c.length - step, Math.round(n.tick / step) * step), length: Math.max(step, Math.round(n.length / step) * step) })) }));
   const setLength = (bars: number) => setClip((c) => ({ ...c, length: bars * BAR }));
   // Zooming out stops once the whole pattern fits on screen.
@@ -546,6 +589,16 @@ function Editor({
                 >
                   <MaterialCommunityIcons name="cursor-move" size={18} color="#111" />
                 </View>
+                {/* Length handle: hangs under the note's end. */}
+                <View pointerEvents="none" style={[styles.lenStem, { left: left + w - 1, top: top + rowH - 1 }]} />
+                <View
+                  ref={lenHelp as never}
+                  accessibilityLabel="Note length"
+                  {...lenResponder.panHandlers}
+                  style={[styles.lenHandle, { left: left + w - 15, top: top + rowH + 12, backgroundColor: drum ? padColor(track, n.pitch) : SYNTH_NOTE_COLOR }]}
+                >
+                  <MaterialCommunityIcons name="arrow-left-right" size={18} color="#111" />
+                </View>
               </>
             );
           })()}
@@ -625,6 +678,8 @@ const styles = StyleSheet.create({
   noteBubble: { position: 'absolute', flexDirection: 'row', gap: 6, padding: 0 },
   noteBtn: { width: 44, height: 36, borderRadius: 8, backgroundColor: '#3e3e48', borderWidth: 1, borderColor: '#ffffff26', alignItems: 'center', justifyContent: 'center' },
   noteBtnDanger: { backgroundColor: '#6e2626' },
+  lenStem: { position: 'absolute', width: 2, height: 14, backgroundColor: '#fff' },
+  lenHandle: { position: 'absolute', width: 30, height: 30, borderRadius: 15, borderWidth: 2, borderColor: '#fff', alignItems: 'center', justifyContent: 'center' },
   moveHandle: { position: 'absolute', width: 30, height: 30, borderRadius: 15, borderWidth: 2, borderColor: '#fff', alignItems: 'center', justifyContent: 'center' },
   rulerRow: { flexDirection: 'row', height: RULER_H },
   rulerCorner: { width: KEYS_W, backgroundColor: C.panel, borderBottomWidth: 1, borderBottomColor: C.line, borderRightWidth: 1, borderRightColor: C.line },
