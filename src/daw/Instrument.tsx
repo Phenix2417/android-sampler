@@ -258,8 +258,9 @@ function SamplerPanel({ track }: { track: Track }) {
     <View style={[styles.mpc, landscape && styles.mpcLandscape]}>
       <View style={landscape ? styles.mpcLeft : styles.mpcColumn}>
       {/* ---- strip tools (above the screen): what the strip edits, and zoom ---- */}
-      {frames ? (
-        <View style={styles.tools}>
+      {/* Always shown (greyed out on an empty pad) so the screen looks the same. */}
+      {(
+        <View style={[styles.tools, !frames && styles.unavailable]} pointerEvents={frames ? 'auto' : 'none'}>
           {(
             [
               ['start', 'ray-start-arrow', '#4cd964'],
@@ -289,7 +290,7 @@ function SamplerPanel({ track }: { track: Track }) {
             onPress={() => setView({ s: start, e: end })}
           />
         </View>
-      ) : null}
+      )}
 
       {/* ---- screen ---- */}
       <View style={styles.screen}>
@@ -359,14 +360,15 @@ function SamplerPanel({ track }: { track: Track }) {
             }}
           />
         ) : (
-          <Pressable onPress={load} style={styles.screenEmpty}>
+          <Pressable onPress={load} style={[styles.screenEmpty, { height: landscape ? 52 : 84 }]}>
             <Text style={styles.screenEmptyText}>{loading ? 'LOADING…' : 'NO SAMPLE · TAP TO LOAD'}</Text>
           </Pressable>
         )}
       </View>
 
       {/* ---- touch strip: one piece, as wide as the waveform; its ends zoom ---- */}
-      {frames ? (
+      {(
+        <View style={!frames && styles.unavailable} pointerEvents={frames ? 'auto' : 'none'}>
         <TouchStrip
           label={focus === 'zoom' ? 'ZOOM  ← out · in →' : `${focus.toUpperCase()}  ${focus === 'level' ? `${Math.round(pad.gain * 100)}%` : focus === 'tune' ? `${pad.pitch > 0 ? '+' : ''}${pad.pitch} st` : fmt(focus === 'start' ? start : end)}`}
           onEnd={endGesture}
@@ -394,7 +396,8 @@ function SamplerPanel({ track }: { track: Track }) {
           onZoomOut={() => zoomBy(1 / 1.6)}
           onZoomIn={() => zoomBy(1.6)}
         />
-      ) : null}
+        </View>
+      )}
 
       {/* ---- buttons for the selected tool only (Start/End/Level have none; Tune: TIME LOCK) ---- */}
       {focus === 'tune' && frames ? (
@@ -414,8 +417,8 @@ function SamplerPanel({ track }: { track: Track }) {
         ) : (
           <MpcButton compact={landscape} label={landscape ? 'EDIT' : 'SAMPLE EDIT'} onPress={() => setEditing(true)} disabled={!hasSample} />
         )}
-        <MpcButton compact={landscape} label="NOTE ON" led={pad.gate} onPress={() => setPad(selected, { gate: !pad.gate })} />
-        <MpcButton compact={landscape} label="CHOKE" led={pad.mono} onPress={() => setPad(selected, { mono: !pad.mono })} />
+        <MpcButton compact={landscape} label="NOTE ON" led={pad.gate} onPress={() => setPad(selected, { gate: !pad.gate })} disabled={!hasSample} />
+        <MpcButton compact={landscape} label="CHOKE" led={pad.mono} onPress={() => setPad(selected, { mono: !pad.mono })} disabled={!hasSample} />
         <MpcButton
           label="CLEAR"
           onPress={() => {
@@ -1171,6 +1174,7 @@ const styles = StyleSheet.create({
   screenName: { color: C.text, fontSize: 14, fontWeight: '700', flex: 1 },
   screenMeta: { color: C.dim, fontSize: 11, fontVariant: ['tabular-nums'] },
   focusValue: { fontSize: 12, fontWeight: '800', letterSpacing: 1 },
+  unavailable: { opacity: 0.35 },
   screenEmpty: { height: 84, borderRadius: 8, borderWidth: 1, borderStyle: 'dashed', borderColor: '#ffffff22', alignItems: 'center', justifyContent: 'center' },
   screenEmptyText: { color: C.dim, fontSize: 12, fontWeight: '700', letterSpacing: 1 },
   qlinks: { flexDirection: 'row', justifyContent: 'space-around', backgroundColor: C.panel, borderRadius: 10, paddingVertical: 4 },
