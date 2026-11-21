@@ -20,10 +20,10 @@ type Tab = "song" | "tracks" | "piano" | "mixer" | "instrument";
 type IconName = ComponentProps<typeof MaterialCommunityIcons>["name"];
 const TABS: { key: Tab; label: string; icon: IconName }[] = [
   { key: "tracks", label: "Tracks", icon: "view-agenda-outline" },
-  { key: "song", label: "Song", icon: "playlist-music" },
   { key: "piano", label: "Piano roll", icon: "piano" },
   { key: "instrument", label: "Instrument", icon: "knob" },
   { key: "mixer", label: "Mixer", icon: "tune-vertical" },
+  { key: "song", label: "Song", icon: "playlist-music" },
 ];
 
 export default function Root() {
