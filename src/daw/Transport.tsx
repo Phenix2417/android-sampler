@@ -51,19 +51,26 @@ function Position() {
 function TButton({
   label,
   onPress,
+  onLongPress,
   active,
   color,
   disabled,
+  accessibilityLabel,
 }: {
   label: string;
   onPress: () => void;
+  onLongPress?: () => void;
   active?: boolean;
   color?: string;
   disabled?: boolean;
+  accessibilityLabel?: string;
 }) {
   return (
     <Pressable
       onPress={onPress}
+      onLongPress={onLongPress}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
       disabled={disabled}
       hitSlop={4}
       style={({ pressed }) => [
@@ -133,10 +140,26 @@ export function Transport({ vertical = false }: { vertical?: boolean }) {
     [],
   );
 
-  const togglePlay = () => {
-    if (t.recording) return void stopRecording();
+  // MPC Sample transport: STOP stops (double-press: also silences all sounds);
+  // PLAY starts from the beginning (also while playing); long-press PLAY = continue from
+  // the playhead (MPC's SHIFT+PLAY).
+  const lastStop = useRef(0);
+  const stop = () => {
+    const now = Date.now();
+    if (t.recording) void stopRecording();
+    else if (t.playing) Daw.stop();
+    if (now - lastStop.current < 350) Daw.allNotesOff();
+    lastStop.current = now;
+  };
+  const playFromStart = () => {
+    if (t.recording) return;
     if (t.playing) Daw.stop();
-    else Daw.play();
+    Daw.setPosition(0);
+    Daw.play();
+  };
+  const continuePlay = () => {
+    if (t.recording || t.playing) return;
+    Daw.play();
   };
 
   const startRecording = async () => {
@@ -286,11 +309,13 @@ export function Transport({ vertical = false }: { vertical?: boolean }) {
 
   const items = (
     <>
-      <TButton label="⏮" onPress={() => Daw.setPosition(0)} />
+      <TButton label="■" onPress={stop} accessibilityLabel="Stop" />
       <TButton
-        label={t.playing ? "■" : "▶"}
-        onPress={togglePlay}
+        label="▶"
+        onPress={playFromStart}
+        onLongPress={continuePlay}
         active={t.playing && !t.recording}
+        accessibilityLabel="Play"
       />
       <TButton
         label="●"
