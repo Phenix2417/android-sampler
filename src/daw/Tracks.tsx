@@ -31,6 +31,7 @@ import {
   patternLoop,
 } from "./model";
 import { PatternPicker } from "./Patterns";
+import { PatternRuler } from "./PatternRuler";
 import { useStore, useTransportListener } from "./store";
 import { SYNTH_DEFAULT } from "./synth";
 import { useBottomInset, useZoomHandler } from "./zoom";
@@ -177,7 +178,7 @@ export function Tracks({
               setW(e.nativeEvent.layout.width)
             }
           >
-            <Ruler pattern={pat} ppt={ppt} barW={barW} bars={bars} contentW={contentW} scrollX={scrollX} />
+            <PatternRuler pattern={pat} ppt={ppt} scrollPx={scrollX} />
             <ScrollView
               horizontal
               showsHorizontalScrollIndicator={false}
@@ -430,83 +431,6 @@ function Toolbar({ children }: { children: React.ReactNode }) {
   return (
     <View style={styles.toolbar} onLayout={onLayout}>
       {children}
-    </View>
-  );
-}
-
-/**
- * Ruler with the pattern's selection (dimmed yellow). Drag its ends to resize it, drag its
- * middle to move it, tap elsewhere to move the playhead. In PAT mode the selection loops.
- * It sits outside the horizontal scroll view so dragging it never scrolls the lanes.
- */
-function Ruler({ pattern, ppt, barW, bars, contentW, scrollX }: { pattern: Pattern; ppt: number; barW: number; bars: number; contentW: number; scrollX: number }) {
-  const { update, beginGesture, endGesture } = useStore();
-  const live = useRef({ pattern, ppt, barW, scrollX });
-  live.current = { pattern, ppt, barW, scrollX };
-  const rg = useRef<{ mode: "pos" | "start" | "end" | "move"; x: number; s: number; e: number }>({ mode: "pos", x: 0, s: 0, e: 0 });
-  const unit = () => (live.current.barW / 4 >= 22 ? PPQ : BAR);
-  const snap = (t: number) => Math.round(t / unit()) * unit();
-  const setLoop = (s: number, e: number) =>
-    // A selection reaching an edge follows the pattern when its length changes.
-    update((p) => mapPattern(p, live.current.pattern.id, (x) => ({ ...x, loopStart: s > 0 ? s : undefined, loopEnd: e < x.length ? e : undefined })), false);
-  const responder = useMemo(
-    () =>
-      PanResponder.create({
-        onStartShouldSetPanResponder: () => true,
-        onMoveShouldSetPanResponder: () => true,
-        onPanResponderTerminationRequest: () => false,
-        onPanResponderGrant: (e) => {
-          const v = live.current;
-          const x = e.nativeEvent.locationX + v.scrollX;
-          const { start, end } = patternLoop(v.pattern);
-          const xs = start * v.ppt;
-          const xe = end * v.ppt;
-          let mode: "pos" | "start" | "end" | "move" = "pos";
-          if (Math.abs(x - xe) < 20) mode = "end";
-          else if (Math.abs(x - xs) < 20) mode = "start";
-          else if (x > xs && x < xe) mode = "move";
-          rg.current = { mode, x, s: start, e: end };
-          if (mode === "pos") Daw.setPosition(Math.max(0, Math.min(v.pattern.length, snap(x / v.ppt))));
-          else beginGesture();
-        },
-        onPanResponderMove: (_e, g) => {
-          const v = live.current;
-          const r = rg.current;
-          const len = v.pattern.length;
-          if (r.mode === "pos") {
-            Daw.setPosition(Math.max(0, Math.min(len, snap((r.x + g.dx) / v.ppt))));
-            return;
-          }
-          const d = snap(g.dx / v.ppt);
-          const u = unit();
-          if (r.mode === "start") setLoop(Math.max(0, Math.min(r.e - u, r.s + d)), r.e);
-          else if (r.mode === "end") setLoop(r.s, Math.min(len, Math.max(r.s + u, r.e + d)));
-          else {
-            const shift = Math.max(-r.s, Math.min(len - r.e, d));
-            setLoop(r.s + shift, r.e + shift);
-          }
-        },
-        onPanResponderRelease: () => {
-          if (rg.current.mode !== "pos") endGesture();
-        },
-        onPanResponderTerminate: () => {
-          if (rg.current.mode !== "pos") endGesture();
-        },
-      }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [],
-  );
-  const { start, end } = patternLoop(pattern);
-  return (
-    <View style={[styles.ruler, { overflow: "hidden" }]} {...responder.panHandlers}>
-      <View pointerEvents="none" style={{ position: "absolute", top: 0, bottom: 0, left: -scrollX, width: contentW }}>
-        <View style={[styles.loop, { left: start * ppt, width: (end - start) * ppt }]} />
-        {Array.from({ length: bars + 1 }, (_, b) => (
-          <Text key={b} selectable={false} style={[styles.barNum, { left: b * barW + 4 }]}>
-            {b + 1}
-          </Text>
-        ))}
-      </View>
     </View>
   );
 }

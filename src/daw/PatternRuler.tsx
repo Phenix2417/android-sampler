@@ -1,0 +1,104 @@
+import React, { useMemo, useRef, useState } from 'react';
+import { LayoutChangeEvent, PanResponder, StyleSheet, Text, View } from 'react-native';
+
+import { Daw, PPQ } from '../../modules/daw-engine';
+import { C } from '../ui';
+import { BAR, mapPattern, Pattern, patternLoop } from './model';
+import { useStore } from './store';
+
+export const RULER_H = 28;
+
+/**
+ * Ruler with the pattern's selection (dimmed yellow), used by Tracks and the piano roll.
+ * Drag its ends to resize it, drag its middle to move it, tap elsewhere to move the playhead.
+ * In PAT mode the selection is what loops. scrollPx: how far the view is scrolled, in pixels.
+ */
+export function PatternRuler({ pattern, ppt, scrollPx }: { pattern: Pattern; ppt: number; scrollPx: number }) {
+  const { update, beginGesture, endGesture } = useStore();
+  const [w, setW] = useState(0);
+  const live = useRef({ pattern, ppt, scrollPx });
+  live.current = { pattern, ppt, scrollPx };
+  const rg = useRef<{ mode: 'pos' | 'start' | 'end' | 'move'; x: number; s: number; e: number }>({ mode: 'pos', x: 0, s: 0, e: 0 });
+  const unit = () => ((BAR * live.current.ppt) / 4 >= 22 ? PPQ : BAR);
+  const snap = (t: number) => Math.round(t / unit()) * unit();
+  // A selection reaching an edge follows the pattern when its length changes.
+  const setLoop = (s: number, e: number) =>
+    update((p) => mapPattern(p, live.current.pattern.id, (x) => ({ ...x, loopStart: s > 0 ? s : undefined, loopEnd: e < x.length ? e : undefined })), false);
+
+  const responder = useMemo(
+    () =>
+      PanResponder.create({
+        onStartShouldSetPanResponder: () => true,
+        onMoveShouldSetPanResponder: () => true,
+        onPanResponderTerminationRequest: () => false,
+        onPanResponderGrant: (e) => {
+          const v = live.current;
+          const x = e.nativeEvent.locationX + v.scrollPx;
+          const { start, end } = patternLoop(v.pattern);
+          const xs = start * v.ppt;
+          const xe = end * v.ppt;
+          let mode: 'pos' | 'start' | 'end' | 'move' = 'pos';
+          if (Math.abs(x - xe) < 20) mode = 'end';
+          else if (Math.abs(x - xs) < 20) mode = 'start';
+          else if (x > xs && x < xe) mode = 'move';
+          rg.current = { mode, x, s: start, e: end };
+          if (mode === 'pos') Daw.setPosition(Math.max(0, Math.min(v.pattern.length, snap(x / v.ppt))));
+          else beginGesture();
+        },
+        onPanResponderMove: (_e, g) => {
+          const v = live.current;
+          const r = rg.current;
+          const len = v.pattern.length;
+          if (r.mode === 'pos') {
+            Daw.setPosition(Math.max(0, Math.min(len, snap((r.x + g.dx) / v.ppt))));
+            return;
+          }
+          const d = snap(g.dx / v.ppt);
+          const u = unit();
+          if (r.mode === 'start') setLoop(Math.max(0, Math.min(r.e - u, r.s + d)), r.e);
+          else if (r.mode === 'end') setLoop(r.s, Math.min(len, Math.max(r.s + u, r.e + d)));
+          else {
+            const shift = Math.max(-r.s, Math.min(len - r.e, d));
+            setLoop(r.s + shift, r.e + shift);
+          }
+        },
+        onPanResponderRelease: () => {
+          if (rg.current.mode !== 'pos') endGesture();
+        },
+        onPanResponderTerminate: () => {
+          if (rg.current.mode !== 'pos') endGesture();
+        },
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
+
+  const { start, end } = patternLoop(pattern);
+  const barPx = BAR * ppt;
+  const step = barPx < 40 ? 4 : barPx < 70 ? 2 : 1;
+  const first = Math.max(0, Math.floor(scrollPx / barPx));
+  const count = w > 0 ? Math.ceil(w / barPx) + 2 : 0;
+  return (
+    <View style={styles.ruler} onLayout={(e: LayoutChangeEvent) => setW(e.nativeEvent.layout.width)} {...responder.panHandlers}>
+      <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+        <View style={[styles.loop, { left: start * ppt - scrollPx, width: (end - start) * ppt }]} />
+        {Array.from({ length: count }, (_, k) => {
+          const b = first + k;
+          if (b % step) return null;
+          return (
+            <Text key={b} selectable={false} style={[styles.barNum, { left: b * barPx - scrollPx + 4 }]}>
+              {b + 1}
+            </Text>
+          );
+        })}
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  ruler: { height: RULER_H, backgroundColor: C.panel, borderBottomWidth: 1, borderBottomColor: C.line, overflow: 'hidden' },
+  // Dimmed yellow, the usual DAW selection / loop color.
+  loop: { position: 'absolute', top: RULER_H / 2, height: RULER_H / 2 - 2, borderLeftWidth: 3, borderRightWidth: 3, backgroundColor: '#ffcc0040', borderColor: '#d9ad00' },
+  barNum: { position: 'absolute', top: 3, color: C.dim, fontSize: 11 },
+});

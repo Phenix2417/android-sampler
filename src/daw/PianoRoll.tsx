@@ -6,6 +6,7 @@ import { Daw, PAD_BASE_NOTE, PPQ } from '../../modules/daw-engine';
 import { Button, C, Knob } from '../ui';
 import { activePattern, trimPattern, SYNTH_NOTE_COLOR, BAR, padColor, isInstrument, MidiClip, Note, noteName, Project, Track, uid } from './model';
 import { useStore, useTransportListener } from './store';
+import { PatternRuler, RULER_H } from './PatternRuler';
 import { useBottomInset, useZoomHandler } from './zoom';
 
 const KEYS_W = 64;
@@ -44,6 +45,7 @@ function Editor({
   focus,
   track,
   clip,
+  project,
   update,
   beginGesture,
   endGesture,
@@ -57,6 +59,7 @@ function Editor({
   endGesture: () => void;
 }) {
   const drum = track.type === 'sampler';
+  const pattern = activePattern(project);
   const rows = useMemo(() => (drum ? Array.from({ length: 16 }, (_, i) => PAD_BASE_NOTE + 15 - i) : Array.from({ length: 73 }, (_, i) => 96 - i)), [drum]);
   const rowH = drum ? 30 : 20;
   const [grid, setGrid] = useState(2);
@@ -325,6 +328,15 @@ function Editor({
         </>
       )}
 
+      {/* Same selection bar as on Tracks, lined up with the grid. */}
+      {pattern ? (
+        <View style={styles.rulerRow}>
+          <View style={styles.rulerCorner} />
+          <View style={{ flex: 1 }}>
+            <PatternRuler pattern={pattern} ppt={ppt} scrollPx={scroll.x * ppt} />
+          </View>
+        </View>
+      ) : null}
       <View style={styles.body}>
         <View style={styles.keys}>
           {rows.slice(firstRow, lastRow + 1).map((pitch, k) => {
@@ -530,6 +542,8 @@ function ClipPlayhead({ clipStart, clipLength, ppt, scrollX, mirrorOn }: { clipS
 }
 
 const styles = StyleSheet.create({
+  rulerRow: { flexDirection: 'row', height: RULER_H },
+  rulerCorner: { width: KEYS_W, backgroundColor: C.panel, borderBottomWidth: 1, borderBottomColor: C.line, borderRightWidth: 1, borderRightColor: C.line },
   moreBtn: { width: 40, height: 32, borderRadius: 8, backgroundColor: C.raised, alignItems: 'center', justifyContent: 'center' },
   moreScrim: { flex: 1, backgroundColor: '#0006', alignItems: 'flex-end', paddingTop: 110, paddingRight: 8 },
   moreMenu: { width: 230, backgroundColor: C.panel, borderRadius: 12, padding: 8, borderWidth: 1, borderColor: C.line, gap: 4 },
