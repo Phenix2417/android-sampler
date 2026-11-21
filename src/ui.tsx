@@ -247,6 +247,8 @@ export function Knob(props: {
   defaultValue?: number;
   step?: number;
   bipolar?: boolean;
+  /** Logarithmic travel (for frequencies, times). */
+  log?: boolean;
   size?: number;
   format: (v: number) => string;
   onChange: (v: number) => void;
@@ -254,7 +256,7 @@ export function Knob(props: {
   onEnd?: () => void;
   color?: string;
 }) {
-  const { label, value, min, max, bipolar, size = 58, format, color = C.accent } = props;
+  const { label, value, min, max, bipolar, log, size = 58, format, color = C.accent } = props;
   const live = useRef(props);
   live.current = props;
   const start = useRef(0);
@@ -282,7 +284,7 @@ export function Knob(props: {
         onPanResponderTerminationRequest: () => false,
         onPanResponderGrant: () => {
           const p = live.current;
-          start.current = (p.value - p.min) / (p.max - p.min);
+          start.current = toNorm(p.value, p.min, p.max, p.log);
           p.onStart?.();
           ctl.current.show();
           const now = Date.now();
@@ -296,7 +298,7 @@ export function Knob(props: {
           // Ignore finger jitter so a tap never nudges the value.
           if (resetting.current || Math.abs(g.dy) + Math.abs(g.dx) < 4) return;
           const n = Math.max(0, Math.min(1, start.current - (g.dy - g.dx * 0.25) / 160));
-          let v = p.min + n * (p.max - p.min);
+          let v = fromNorm(n, p.min, p.max, p.log);
           if (p.step) v = Math.round(v / p.step) * p.step;
           p.onChange(v);
         },
@@ -313,7 +315,7 @@ export function Knob(props: {
   );
 
   // 270° sweep from -135° (min) to +135° (max), 0° = straight up.
-  const n = Math.max(0, Math.min(1, (value - min) / (max - min)));
+  const n = Math.max(0, Math.min(1, toNorm(value, min, max, log)));
   const r = size / 2 - 5;
   const c = size / 2;
   const pt = (deg: number) => {

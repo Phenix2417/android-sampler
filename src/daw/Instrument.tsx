@@ -128,12 +128,16 @@ function SamplerPanel({ track }: { track: Track }) {
   };
 
   // Landscape: controls on the left, pads on the right (like an MPC on its side).
+  // Everything fits on one screen: the pads take whatever space is left, as a square.
   const { width: winW, height: winH } = useWindowDimensions();
   const landscape = winW > winH;
+  const [padArea, setPadArea] = useState({ w: 0, h: 0 });
+  // Leave room at the bottom for the floating full-screen button.
+  const padSize = Math.max(0, Math.min(padArea.w, padArea.h - (landscape ? 0 : 50)));
   const pads = (
     <PadGrid
       slot={track.slot}
-      style={landscape ? [styles.grid, { width: Math.min(winH - 190, winW * 0.45), maxWidth: undefined, alignSelf: 'flex-start' }] : styles.grid}
+      style={{ width: padSize, height: padSize, alignSelf: 'center' }}
       labels={track.pads.map((p) => p.label)}
       selectedPad={selected}
       onPadDown={(e) => {
@@ -144,7 +148,7 @@ function SamplerPanel({ track }: { track: Track }) {
   );
 
   return (
-    <ScrollView contentContainerStyle={[styles.mpc, landscape && styles.mpcLandscape]}>
+    <View style={[styles.mpc, landscape && styles.mpcLandscape]}>
       <View style={landscape ? styles.mpcLeft : styles.mpcColumn}>
       {/* ---- screen ---- */}
       <View style={styles.screen}>
@@ -163,7 +167,7 @@ function SamplerPanel({ track }: { track: Track }) {
             frames={frames}
             viewStart={0}
             viewEnd={frames}
-            height={118}
+            height={landscape ? 52 : 84}
             keep={[start, end]}
             cursor={playhead}
             markers={[
@@ -190,18 +194,18 @@ function SamplerPanel({ track }: { track: Track }) {
 
       {/* ---- Q-Link knobs (always edit the last pad you hit) ---- */}
       <View style={styles.qlinks}>
-        <Knob label="Level" value={pad.gain} min={0} max={2} defaultValue={1} format={(v) => `${Math.round(v * 100)}%`} onChange={(v) => setPad(selected, { gain: v }, false)} onStart={beginGesture} onEnd={endGesture} color={track.color} size={54} />
-        <Knob label="Tune" value={pad.pitch} min={-24} max={24} step={1} bipolar defaultValue={0} format={(v) => `${v > 0 ? '+' : ''}${Math.round(v)} st`} onChange={(v) => setPad(selected, { pitch: Math.round(v) }, false)} onStart={beginGesture} onEnd={endGesture} color={track.color} size={54} />
-        <Knob label="Start" value={start} min={0} max={Math.max(1, frames)} defaultValue={0} format={fmt} onChange={(v) => setPad(selected, { start: Math.round(Math.min(v, end - 64)) }, false)} onStart={beginGesture} onEnd={endGesture} color="#4cd964" size={54} />
-        <Knob label="End" value={end} min={0} max={Math.max(1, frames)} defaultValue={frames} format={fmt} onChange={(v) => { const e = Math.round(Math.max(v, start + 64)); setPad(selected, { end: e >= frames ? -1 : e }, false); }} onStart={beginGesture} onEnd={endGesture} color={C.accent} size={54} />
+        <Knob label="Level" value={pad.gain} min={0} max={2} defaultValue={1} format={(v) => `${Math.round(v * 100)}%`} onChange={(v) => setPad(selected, { gain: v }, false)} onStart={beginGesture} onEnd={endGesture} color={track.color} size={landscape ? 32 : 40} />
+        <Knob label="Tune" value={pad.pitch} min={-24} max={24} step={1} bipolar defaultValue={0} format={(v) => `${v > 0 ? '+' : ''}${Math.round(v)} st`} onChange={(v) => setPad(selected, { pitch: Math.round(v) }, false)} onStart={beginGesture} onEnd={endGesture} color={track.color} size={landscape ? 32 : 40} />
+        <Knob label="Start" value={start} min={0} max={Math.max(1, frames)} defaultValue={0} format={fmt} onChange={(v) => setPad(selected, { start: Math.round(Math.min(v, end - 64)) }, false)} onStart={beginGesture} onEnd={endGesture} color="#4cd964" size={landscape ? 32 : 40} />
+        <Knob label="End" value={end} min={0} max={Math.max(1, frames)} defaultValue={frames} format={fmt} onChange={(v) => { const e = Math.round(Math.max(v, start + 64)); setPad(selected, { end: e >= frames ? -1 : e }, false); }} onStart={beginGesture} onEnd={endGesture} color={C.accent} size={landscape ? 32 : 40} />
       </View>
 
       {/* ---- function buttons ---- */}
-      <View style={styles.funcs}>
-        <MpcButton label={loading ? 'LOADING' : 'LOAD'} onPress={load} disabled={loading} />
-        <MpcButton label="SAMPLE EDIT" onPress={() => setEditing(true)} disabled={!hasSample} />
-        <MpcButton label={pad.gate ? 'NOTE ON' : 'ONE SHOT'} led={pad.gate} onPress={() => setPad(selected, { gate: !pad.gate })} />
-        <MpcButton label="MONO" led={pad.mono} onPress={() => setPad(selected, { mono: !pad.mono })} />
+      <View style={[styles.funcs, landscape && styles.funcsOneRow]}>
+        <MpcButton compact={landscape} label={loading ? 'LOADING' : 'LOAD'} onPress={load} disabled={loading} />
+        <MpcButton compact={landscape} label={landscape ? 'EDIT' : 'SAMPLE EDIT'} onPress={() => setEditing(true)} disabled={!hasSample} />
+        <MpcButton compact={landscape} label={pad.gate ? 'NOTE ON' : landscape ? '1 SHOT' : 'ONE SHOT'} led={pad.gate} onPress={() => setPad(selected, { gate: !pad.gate })} />
+        <MpcButton compact={landscape} label="MONO" led={pad.mono} onPress={() => setPad(selected, { mono: !pad.mono })} />
         <MpcButton
           label="CLEAR"
           onPress={() => {
@@ -210,13 +214,15 @@ function SamplerPanel({ track }: { track: Track }) {
           }}
           disabled={!hasSample}
         />
-        <MpcButton label="KIT" onPress={loadKit} />
+        <MpcButton compact={landscape} label="KIT" onPress={loadKit} />
       </View>
 
       </View>
 
       {/* ---- pads ---- */}
-      {pads}
+      <View style={styles.padArea} onLayout={(e) => setPadArea({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
+        {padSize > 0 ? pads : null}
+      </View>
 
       <SampleEditor
         visible={editing}
@@ -230,17 +236,17 @@ function SamplerPanel({ track }: { track: Track }) {
         onAssign={assignSlices}
         onClose={() => setEditing(false)}
       />
-    </ScrollView>
+    </View>
   );
 }
 
 const padName = (p: number) => `A${String(p + 1).padStart(2, '0')}`;
 
-function MpcButton({ label, onPress, disabled, led }: { label: string; onPress: () => void; disabled?: boolean; led?: boolean }) {
+function MpcButton({ label, onPress, disabled, led, compact }: { label: string; onPress: () => void; disabled?: boolean; led?: boolean; compact?: boolean }) {
   return (
-    <Pressable onPress={onPress} disabled={disabled} hitSlop={4} style={({ pressed }) => [styles.mpcBtn, pressed && styles.mpcBtnDown, disabled && { opacity: 0.35 }]}>
+    <Pressable onPress={onPress} disabled={disabled} hitSlop={4} style={({ pressed }) => [styles.mpcBtn, compact && styles.mpcBtnCompact, pressed && styles.mpcBtnDown, disabled && { opacity: 0.35 }]}>
       {led !== undefined ? <View style={[styles.led, led && styles.ledOn]} /> : null}
-      <Text style={styles.mpcBtnText} numberOfLines={1}>
+      <Text style={[styles.mpcBtnText, compact && styles.mpcBtnTextCompact]} numberOfLines={1}>
         {label}
       </Text>
     </Pressable>
@@ -251,51 +257,95 @@ function MpcButton({ label, onPress, disabled, led }: { label: string; onPress: 
 // Synth
 // ------------------------------------------------------------------------------------------------
 
+// Knob order (4 per row in portrait, 8 in landscape) and short labels where names repeat.
+const SYNTH_KNOBS: { i: number; label?: string }[] = [
+  { i: 2, label: 'Osc 2' }, { i: 3 }, { i: 4, label: 'Mix' }, { i: 16 },
+  { i: 5 }, { i: 6, label: 'Reso' }, { i: 7, label: 'Env amt' }, { i: 17 },
+  { i: 8, label: 'F Attack' }, { i: 9, label: 'F Decay' }, { i: 10, label: 'F Sustain' }, { i: 11, label: 'F Release' },
+  { i: 12, label: 'Attack' }, { i: 13, label: 'Decay' }, { i: 14, label: 'Sustain' }, { i: 15, label: 'Release' },
+];
+const WAVE_SHORT = ['Saw', 'Sqr', 'Tri', 'Sin'];
+
 function SynthPanel({ track }: { track: Track }) {
   const { updateTrack, beginGesture, endGesture } = useStore();
   const [octave, setOctave] = useState(3); // lowest C shown = C3 (MIDI 48)
+  const { width: winW, height: winH } = useWindowDimensions();
+  const landscape = winW > winH;
+  const perRow = landscape ? 8 : 4;
   const v = track.synth;
   const setParam = (i: number, value: number, record = true) => updateTrack(track.id, (t) => ({ ...t, synth: t.synth.map((x, k) => (k === i ? value : x)) }), record);
-  const slider = (i: number) => {
+  const knob = ({ i, label }: { i: number; label?: string }) => {
     const d = SYNTH_PARAMS[i];
     return (
-      <Slider key={d.key} label={d.label} defaultValue={SYNTH_DEFAULT[i]} value={v[i]} min={d.min} max={d.max} log={d.curve === 'log'} step={d.key === 'osc2Semitones' ? 1 : undefined} format={d.format} onChange={(x) => setParam(i, x, false)} onStart={beginGesture} onEnd={endGesture} color={track.color} />
+      <View key={d.key} style={styles.synthKnob}>
+        <Knob
+          label={label ?? d.label}
+          value={v[i]}
+          min={d.min}
+          max={d.max}
+          log={d.curve === 'log'}
+          step={d.key === 'osc2Semitones' ? 1 : undefined}
+          bipolar={d.min < 0}
+          defaultValue={SYNTH_DEFAULT[i]}
+          format={d.format}
+          onChange={(x) => setParam(i, x, false)}
+          onStart={beginGesture}
+          onEnd={endGesture}
+          color={track.color}
+          size={landscape ? 30 : 36}
+        />
+      </View>
     );
   };
   const waves = (i: number) => (
-    <View style={ui.row}>
-      <Text style={styles.label}>{SYNTH_PARAMS[i].label}</Text>
-      {WAVE_NAMES.map((w, k) => (
+    <View style={styles.waveRow}>
+      <Text style={styles.waveLabel}>{SYNTH_PARAMS[i].label}</Text>
+      {WAVE_SHORT.map((w, k) => (
         <Button key={w} small label={w} active={(v[i] | 0) === k} onPress={() => setParam(i, k)} />
       ))}
     </View>
   );
+  const rows: (typeof SYNTH_KNOBS)[] = [];
+  for (let k = 0; k < SYNTH_KNOBS.length; k += perRow) rows.push(SYNTH_KNOBS.slice(k, k + perRow));
 
+  // Everything fits on one screen: the keyboard takes the space that is left.
   return (
-    <View style={{ flex: 1 }}>
-      <View style={styles.keysBar}>
-        <Button small label="◀ Oct" onPress={() => setOctave((o) => Math.max(0, o - 1))} />
-        <Text style={styles.label}>C{octave}–C{octave + 2}</Text>
-        <Button small label="Oct ▶" onPress={() => setOctave((o) => Math.min(7, o + 1))} />
+    <View style={styles.synth}>
+      <View style={[styles.synthTop, landscape && { flexWrap: 'nowrap' }]}>
+        {SYNTH_PRESETS.map((p) => (
+          <Button key={p.name} small label={p.name} onPress={() => updateTrack(track.id, (t) => ({ ...t, synth: [...p.values] }))} />
+        ))}
+        {landscape ? (
+          <>
+            <View style={{ flex: 1 }} />
+            {waves(0)}
+            {waves(1)}
+          </>
+        ) : null}
       </View>
-      <Keyboard slot={track.slot} baseNote={(octave + 1) * 12} octaves={2} style={styles.keyboard} />
-      <ScrollView contentContainerStyle={styles.body}>
-        <View style={ui.row}>
-          {SYNTH_PRESETS.map((p) => (
-            <Button key={p.name} small label={p.name} onPress={() => updateTrack(track.id, (t) => ({ ...t, synth: [...p.values] }))} />
-          ))}
+      {landscape ? null : (
+        <View style={styles.synthTop}>
+          {waves(0)}
+          {waves(1)}
         </View>
-        <Text style={ui.section}>Oscillators</Text>
-        {waves(0)}
-        {waves(1)}
-        <View style={ui.row}>{[2, 3, 4].map(slider)}</View>
-        <Text style={ui.section}>Filter</Text>
-        <View style={ui.row}>{[5, 6, 7].map(slider)}</View>
-        <Text style={ui.section}>Filter envelope</Text>
-        <View style={ui.row}>{[8, 9, 10, 11].map(slider)}</View>
-        <Text style={ui.section}>Amp envelope</Text>
-        <View style={ui.row}>{[12, 13, 14, 15, 16].map(slider)}</View>
-      </ScrollView>
+      )}
+      {rows.map((r, k) => (
+        <View key={k} style={styles.knobRow}>
+          {r.map(knob)}
+        </View>
+      ))}
+      {/* Octave arrows beside the keyboard, so the keyboard gets all the height that is left. */}
+      <View style={styles.keysRow}>
+        <Pressable onPress={() => setOctave((o) => Math.max(0, o - 1))} style={({ pressed }) => [styles.octBtn, pressed && { opacity: 0.6 }]} accessibilityLabel="Octave down">
+          <Text style={styles.octArrow}>◀</Text>
+          <Text style={styles.octText}>C{octave}</Text>
+        </Pressable>
+        <Keyboard slot={track.slot} baseNote={(octave + 1) * 12} octaves={2} style={{ flex: 1 }} />
+        <Pressable onPress={() => setOctave((o) => Math.min(7, o + 1))} style={({ pressed }) => [styles.octBtn, pressed && { opacity: 0.6 }]} accessibilityLabel="Octave up">
+          <Text style={styles.octArrow}>▶</Text>
+          <Text style={styles.octText}>C{octave + 2}</Text>
+        </Pressable>
+      </View>
     </View>
   );
 }
@@ -336,7 +386,7 @@ function AudioPanel({ track }: { track: Track }) {
     }
   };
   return (
-    <ScrollView contentContainerStyle={styles.body}>
+    <View style={styles.body}>
       <View style={ui.row}>
         <Button label={track.armed ? '● Armed for recording' : 'Arm for recording'} active={track.armed} color={track.armed ? C.rec : undefined} onPress={() => updateTrack(track.id, (t) => ({ ...t, armed: !t.armed }))} />
         <Button label={busy ? 'Importing…' : 'Import audio file'} onPress={importFile} disabled={busy} />
@@ -374,39 +424,53 @@ function AudioPanel({ track }: { track: Track }) {
         </Text>
       )}
       <AudioCount track={track} />
-    </ScrollView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  mpc: { padding: 10, gap: 10, paddingBottom: 64 },
-  mpcLandscape: { flexDirection: 'row', alignItems: 'flex-start' },
-  mpcColumn: { gap: 10 },
-  mpcLeft: { flex: 1, gap: 10 },
-  screen: { backgroundColor: '#0b0c0e', borderRadius: 10, borderWidth: 2, borderColor: '#2a2b30', padding: 8, gap: 6 },
+  mpc: { flex: 1, padding: 8, gap: 6 },
+  mpcLandscape: { flexDirection: 'row', paddingRight: 60 },
+  mpcColumn: { gap: 6 },
+  mpcLeft: { flex: 1, gap: 6 },
+  padArea: { flex: 1, justifyContent: 'flex-start' },
+  screen: { backgroundColor: '#0b0c0e', borderRadius: 10, borderWidth: 2, borderColor: '#2a2b30', padding: 6, gap: 4 },
   screenHead: { flexDirection: 'row', alignItems: 'baseline', gap: 8 },
   screenPad: { color: C.accent, fontSize: 13, fontWeight: '800', fontVariant: ['tabular-nums'] },
   screenName: { color: C.text, fontSize: 14, fontWeight: '700', flex: 1 },
   screenMeta: { color: C.dim, fontSize: 11, fontVariant: ['tabular-nums'] },
-  screenEmpty: { height: 118, borderRadius: 8, borderWidth: 1, borderStyle: 'dashed', borderColor: '#ffffff22', alignItems: 'center', justifyContent: 'center' },
+  screenEmpty: { height: 84, borderRadius: 8, borderWidth: 1, borderStyle: 'dashed', borderColor: '#ffffff22', alignItems: 'center', justifyContent: 'center' },
   screenEmptyText: { color: C.dim, fontSize: 12, fontWeight: '700', letterSpacing: 1 },
-  qlinks: { flexDirection: 'row', justifyContent: 'space-around', backgroundColor: C.panel, borderRadius: 10, paddingVertical: 8 },
+  qlinks: { flexDirection: 'row', justifyContent: 'space-around', backgroundColor: C.panel, borderRadius: 10, paddingVertical: 4 },
   funcs: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  mpcBtn: { flexGrow: 1, flexBasis: '30%', minHeight: 38, borderRadius: 6, backgroundColor: '#26272c', borderBottomWidth: 3, borderBottomColor: '#141518', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: 6 },
+  funcsOneRow: { flexWrap: 'nowrap' },
+  mpcBtn: { flexGrow: 1, flexBasis: '30%', flexShrink: 1, minHeight: 32, borderRadius: 6, backgroundColor: '#26272c', borderBottomWidth: 3, borderBottomColor: '#141518', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: 6 },
+  mpcBtnCompact: { paddingHorizontal: 2, gap: 3 },
+  mpcBtnTextCompact: { fontSize: 10, letterSpacing: 0 },
   mpcBtnDown: { borderBottomWidth: 1, marginTop: 2, backgroundColor: '#1f2024' },
   mpcBtnText: { color: '#d8d8de', fontSize: 11, fontWeight: '800', letterSpacing: 0.8 },
   led: { width: 7, height: 7, borderRadius: 4, backgroundColor: '#3a2a26' },
   ledOn: { backgroundColor: '#ff5c33', shadowColor: '#ff5c33', shadowOpacity: 0.9, shadowRadius: 4 },
   empty: { color: C.dim, padding: 24, textAlign: 'center' },
-  title: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 8 },
+  title: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 5 },
   dot: { width: 12, height: 12, borderRadius: 6 },
   titleText: { color: C.text, fontSize: 16, fontWeight: '700' },
-  body: { padding: 12, gap: 10, paddingBottom: 64 },
+  body: { flex: 1, padding: 12, gap: 10 },
   grid: { width: '100%', aspectRatio: 1, maxWidth: 480, alignSelf: 'center' },
   padName: { color: C.text, fontSize: 15, fontWeight: '600' },
   label: { color: C.dim, fontSize: 12, minWidth: 44 },
-  keysBar: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingBottom: 6 },
+  keysBar: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   keyboard: { height: 150, marginHorizontal: 8 },
+  synth: { flex: 1, paddingHorizontal: 8, paddingBottom: 8, gap: 4 },
+  synthTop: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'center' },
+  waveRow: { flexDirection: 'row', gap: 4, alignItems: 'center' },
+  waveLabel: { color: C.dim, fontSize: 11, width: 36 },
+  knobRow: { flexDirection: 'row', justifyContent: 'space-around' },
+  synthKnob: { flex: 1, alignItems: 'center' },
+  keysRow: { flex: 1, minHeight: 50, flexDirection: 'row', gap: 4, marginRight: 52 },
+  octBtn: { width: 34, borderRadius: 6, backgroundColor: C.raised, alignItems: 'center', justifyContent: 'center', gap: 2 },
+  octArrow: { color: C.text, fontSize: 14 },
+  octText: { color: C.dim, fontSize: 10 },
   help: { color: C.dim, fontSize: 13, lineHeight: 19 },
 });
 
