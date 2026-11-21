@@ -99,17 +99,6 @@ export function Song({ onEditPattern }: { onEditPattern: () => void }) {
       <BottomBar>
         <BarPattern />
         <BarErase label="Clear song" what="the whole song" disabled={project.song.length === 0} onConfirm={() => setSong(() => [])} />
-        <HelpPressable
-            help="Song mode"
-            onPress={() => {
-              Daw.setPosition(0);
-              update((p) => ({ ...p, songMode: !p.songMode }));
-            }}
-            style={({ pressed }) => [styles.modeBtn, project.songMode && styles.modeOn, pressed && { opacity: 0.6 }]}
-            accessibilityLabel={project.songMode ? 'Song mode on' : 'Turn on song mode'}
-          >
-            <MaterialCommunityIcons name="playlist-play" size={22} color={project.songMode ? '#000' : C.text} />
-          </HelpPressable>
         {/* The selected step: repeats, move up / down, remove (same order as the other pages' tools). */}
         <BarMenu
           label="Repeats"
