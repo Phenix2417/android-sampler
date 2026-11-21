@@ -431,7 +431,7 @@ function ChopPanel({ track, landscape }: { track: Track; landscape: boolean }) {
   const chops = stored.filter((c) => track.pads[c.src]?.label && c.version === track.pads[c.src].version);
   const groupOf = (p: number) => chops.find((c) => p >= c.src && p < c.src + c.markers.length);
   const [cur0, setCur] = useState(0);
-  const cur = track.pads[cur0]?.label || !track.pads[0].label ? cur0 : 0;
+  const cur = cur0;
   const src = cur;
   const pad0 = track.pads[src];
   const cacheVersion = useEngineCacheVersion();
@@ -473,11 +473,10 @@ function ChopPanel({ track, landscape }: { track: Track; landscape: boolean }) {
   const [loading, setLoading] = useState(false);
   const setPadAt = (i: number, patch: Partial<PadState>, record = true) =>
     updateTrack(track.id, (t) => ({ ...t, pads: t.pads.map((q, k) => (k === i ? { ...q, ...patch } : q)) }), record);
-  // LOAD: the sample goes on the first empty pad; slices and other pads stay. On an empty track
-  // that's pad 1, which becomes the sample to chop (Slice 1).
+  // LOAD: the sample goes on the selected pad (replacing what's there) and becomes its Slice 1.
+  // A chop that ran over that pad now ends just before it; other pads stay as they are.
   const load = async () => {
-    const k = track.pads.findIndex((q) => !q.label);
-    if (k < 0) return notify('Load', 'All 16 pads are in use.');
+    const k = src + Math.min(sel, Math.max(0, N - 1));
     const r = await DocumentPicker.getDocumentAsync({ type: 'audio/*', copyToCacheDirectory: true });
     if (r.canceled) return;
     const asset = r.assets[0];
@@ -488,7 +487,10 @@ function ChopPanel({ track, landscape }: { track: Track; landscape: boolean }) {
       updateTrack(track.id, (t) => {
         const v = t.pads[k].version + 1;
         const c: ChopState = { src: k, name, markers: [0], end: res.frames, type: 'manual', threshold: 50, version: v };
-        return { ...t, chop: undefined, chops: saveChop(t, c), pads: t.pads.map((q, i) => (i === k ? { ...q, label: name, start: 0, end: -1, mono: true, chop: [0], version: v } : q)) };
+        const others = (t.chops ?? (t.chop ? [{ ...t.chop, src: 0 }] : []))
+          .filter((g) => g.src !== k)
+          .map((g) => (k > g.src && k < g.src + g.markers.length ? { ...g, markers: g.markers.slice(0, k - g.src), end: g.markers[k - g.src] } : g));
+        return { ...t, chop: undefined, chops: [...others, c], pads: t.pads.map((q, i) => (i === k ? { ...q, label: name, start: 0, end: -1, mono: true, chop: [0], version: v } : q)) };
       });
       setCur(k);
       setSel(0);
@@ -644,6 +646,13 @@ function ChopPanel({ track, landscape }: { track: Track; landscape: boolean }) {
       return;
     }
     const p = pad - src;
+    // An empty pad (not the flashing NEXT): select it, so LOAD puts a sample there.
+    if (!track.pads[pad]?.label && !(pass.current && p === N)) {
+      stop();
+      setCur(pad);
+      setSel(0);
+      return;
+    }
     if (!hasSample || p < 0) return;
     if (erase) {
       // ERASE + pad: the slice merges into the previous one.
