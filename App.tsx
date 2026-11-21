@@ -87,8 +87,10 @@ function App() {
           <InstrumentPanel />
         )}
         <FloatingBar focused={focused} onToggle={() => setFocus((f) => !f)} />
+        {/* Full screen: the three transport buttons float over the page, no bar behind them. */}
+        {focused ? <Transport compact /> : null}
       </View>
-      <Transport compact={focused} />
+      {focused ? null : <Transport />}
     </SafeAreaView>
   );
 }

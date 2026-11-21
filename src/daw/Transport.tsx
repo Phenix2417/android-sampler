@@ -6,6 +6,7 @@ import { C } from '../ui';
 import { addAudioClip, AudioClip, BAR, framesToTicks, mapPattern, Note, patternAt, uid } from './model';
 import { getTransportNow, useStore, useTransport, useTransportListener } from './store';
 import { openWebRecorder } from './WebRecorder';
+import { useFloatingBottom } from './zoom';
 
 export function notify(title: string, msg: string) {
   if (Platform.OS === 'web') window.alert(`${title}\n${msg}`);
@@ -24,9 +25,9 @@ function Position() {
   return <Text style={styles.position}>{text}</Text>;
 }
 
-function TButton({ label, onPress, active, color, disabled }: { label: string; onPress: () => void; active?: boolean; color?: string; disabled?: boolean }) {
+function TButton({ label, onPress, active, color, disabled, float }: { label: string; onPress: () => void; active?: boolean; color?: string; disabled?: boolean; float?: boolean }) {
   return (
-    <Pressable onPress={onPress} disabled={disabled} hitSlop={4} style={({ pressed }) => [styles.tbtn, active && { backgroundColor: color ?? C.accentDim }, (pressed || disabled) && { opacity: 0.4 }]}>
+    <Pressable onPress={onPress} disabled={disabled} hitSlop={4} style={({ pressed }) => [styles.tbtn, float && styles.tbtnFloat, active && { backgroundColor: color ?? C.accentDim }, (pressed || disabled) && { opacity: 0.4 }]}>
       <Text style={[styles.tbtnText, active && color === C.rec && { color: '#fff' }]}>{label}</Text>
     </Pressable>
   );
@@ -37,6 +38,7 @@ export function Transport({ compact = false }: { compact?: boolean }) {
   const { project, update, undo, redo, canUndo, canRedo, selectedTrackId, beginGesture, endGesture } = useStore();
   const t = useTransport();
   const busy = useRef(false);
+  const floatBottom = useFloatingBottom(); // stay above bottom panels in full screen
   // Drag the BPM up/down to change tempo (1 BPM per 6 px).
   const bpmStart = useRef(0);
   const bpmLive = useRef({ update, beginGesture, endGesture, bpm: project.bpm });
@@ -181,10 +183,10 @@ export function Transport({ compact = false }: { compact?: boolean }) {
   };
 
   return (
-    <View style={styles.bar}>
-      <TButton label="⏮" onPress={() => Daw.setPosition(0)} />
-      <TButton label={t.playing ? '■' : '▶'} onPress={togglePlay} active={t.playing && !t.recording} />
-      <TButton label="●" onPress={() => (t.recording ? stopRecording() : startRecording())} active={t.recording} color={C.rec} />
+    <View style={compact ? [styles.floating, { bottom: floatBottom + 8 }] : styles.bar} pointerEvents={compact ? 'box-none' : 'auto'}>
+      <TButton float={compact} label="⏮" onPress={() => Daw.setPosition(0)} />
+      <TButton float={compact} label={t.playing ? '■' : '▶'} onPress={togglePlay} active={t.playing && !t.recording} />
+      <TButton float={compact} label="●" onPress={() => (t.recording ? stopRecording() : startRecording())} active={t.recording} color={C.rec} />
       {compact ? null : (
         <>
       <Pressable
@@ -220,6 +222,12 @@ export function Transport({ compact = false }: { compact?: boolean }) {
 const styles = StyleSheet.create({
   bar: { flexDirection: 'row', alignItems: 'center', gap: 3, paddingHorizontal: 5, paddingVertical: 6, backgroundColor: C.panel, borderTopWidth: 1, borderTopColor: C.line },
   tbtn: { minWidth: 33, height: 36, borderRadius: 8, backgroundColor: C.raised, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
+  // Full screen: buttons float over the page (bottom-left), see-through like the zoom bar.
+  floating: { position: 'absolute', left: 8, bottom: 8, flexDirection: 'row', gap: 8, zIndex: 20 },
+  tbtnFloat: {
+    width: 48, height: 48, borderRadius: 24, backgroundColor: '#2a2a3199', borderWidth: 1, borderColor: '#ffffff26',
+    elevation: 8, shadowColor: '#000', shadowOpacity: 0.35, shadowRadius: 8, shadowOffset: { width: 0, height: 3 },
+  },
   tbtnText: { color: C.text, fontSize: 16, fontWeight: '700' },
   position: { color: C.text, fontSize: 15, fontWeight: '700', fontVariant: ['tabular-nums'], minWidth: 46, textAlign: 'center' },
   bpm: { alignItems: 'center', minWidth: 46, paddingVertical: 2, borderRadius: 8, backgroundColor: '#ffffff0a' },
