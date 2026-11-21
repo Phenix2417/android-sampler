@@ -457,27 +457,28 @@ function ChopPanel({ track, landscape }: { track: Track; landscape: boolean }) {
   const [loading, setLoading] = useState(false);
   const setPadAt = (i: number, patch: Partial<PadState>, record = true) =>
     updateTrack(track.id, (t) => ({ ...t, pads: t.pads.map((q, k) => (k === i ? { ...q, ...patch } : q)) }), record);
-  // LOAD: the sample goes on pad 1 as Slice 1; the old slices are cleared.
+  // LOAD: the sample goes on the first empty pad; slices and other pads stay. On an empty track
+  // that's pad 1, which becomes the sample to chop (Slice 1).
   const load = async () => {
+    const k = track.pads.findIndex((q) => !q.label);
+    if (k < 0) return notify('Load', 'All 16 pads are in use.');
     const r = await DocumentPicker.getDocumentAsync({ type: 'audio/*', copyToCacheDirectory: true });
     if (r.canceled) return;
     const asset = r.assets[0];
     setLoading(true);
     try {
-      const res = await Daw.loadSample(track.slot, 0, asset.uri);
-      for (let i = 1; i < N; i++) Daw.clearPad(track.slot, i);
+      const res = await Daw.loadSample(track.slot, k, asset.uri);
       const name = asset.name.replace(/\.[^.]+$/, '');
       updateTrack(track.id, (t) => {
-        const v = t.pads[0].version + 1;
+        const v = t.pads[k].version + 1;
+        if (k > 0) return { ...t, pads: t.pads.map((q, i) => (i === k ? { ...q, label: name, start: 0, end: -1, chop: [0], version: v } : q)) };
         return {
           ...t,
           chop: { name, markers: [0], end: res.frames, type: 'manual', threshold: 50, version: v },
-          pads: t.pads.map((q, i) =>
-            i === 0 ? { ...q, label: 'Slice 1', start: 0, end: -1, mono: true, chop: [0], version: v } : i < N ? { ...q, label: '', start: 0, end: -1, chop: [0], version: q.version + 1 } : q,
-          ),
+          pads: t.pads.map((q, i) => (i === 0 ? { ...q, label: 'Slice 1', start: 0, end: -1, mono: true, chop: [0], version: v } : q)),
         };
       });
-      setSel(0);
+      if (k === 0) setSel(0);
     } catch (e) {
       notify('Could not load sample', String(e));
     } finally {
@@ -515,15 +516,21 @@ function ChopPanel({ track, landscape }: { track: Track; landscape: boolean }) {
     );
   };
 
+  // Most slices possible: up to the first pad holding another sample.
+  const cap = () => {
+    let k = N;
+    while (k < MAX_SLICES && !track.pads[k]?.label) k++;
+    return Math.max(1, k);
+  };
   const autoMarkers = (type: ChopType, threshold: number) => {
     const a = chop.markers[0];
     const b = chop.end;
     let m: number[];
     if (type === 'threshold') {
       m = detectTransients((x, y, k) => Daw.getPeaks(track.slot, 0, x, y, k), frames, sr, threshold).filter((f) => f > a + MIN_SLICE && f < b - MIN_SLICE);
-      m = [a, ...m].slice(0, MAX_SLICES);
+      m = [a, ...m].slice(0, cap());
     } else {
-      const n = type === 'r4' ? 4 : type === 'r8' ? 8 : 16;
+      const n = Math.min(cap(), type === 'r4' ? 4 : type === 'r8' ? 8 : 16);
       m = Array.from({ length: n }, (_, i) => Math.round(a + ((b - a) * i) / n));
     }
     return m;
@@ -594,6 +601,11 @@ function ChopPanel({ track, landscape }: { track: Track; landscape: boolean }) {
   };
 
   const onPadDown = (p: number) => {
+    // Pads with their own sample (not slices) just play.
+    if (p >= N && track.pads[p]?.label) {
+      if (!erase) Daw.noteOn(track.slot, PAD_BASE_NOTE + p, 1);
+      return;
+    }
     if (!hasSample) return;
     if (erase) {
       // ERASE + pad: the slice merges into the previous one.
@@ -604,7 +616,7 @@ function ChopPanel({ track, landscape }: { track: Track; landscape: boolean }) {
       if (pass.current) {
         // The next pad adds a slice at the playhead; a slice pad plays that slice.
         const f = Math.round(head.current);
-        if (p === N && N < MAX_SLICES && f > chop.markers[N - 1] + MIN_SLICE && f < chop.end - MIN_SLICE) {
+        if (p === N && nextFree && f > chop.markers[N - 1] + MIN_SLICE && f < chop.end - MIN_SLICE) {
           commit({ markers: [...chop.markers, f] });
           setSel(p);
         } else if (p < N) {
@@ -629,27 +641,30 @@ function ChopPanel({ track, landscape }: { track: Track; landscape: boolean }) {
     }
   };
   const onPadUp = (p: number) => {
+    if (p >= N && track.pads[p]?.label) return void Daw.noteOff(track.slot, PAD_BASE_NOTE + p);
     if (pass.current || p >= N || erase) return;
     Daw.noteOff(track.slot, PAD_BASE_NOTE + p);
     if (track.pads[p]?.gate) stop();
   };
 
+  // A new slice needs the next pad free (another sample may sit there).
+  const nextFree = N < MAX_SLICES && !track.pads[N]?.label;
   // ---- pad lights: slices lit in their colors (playing one bright), next pad blinks ----
   const [blink, setBlink] = useState(true);
-  const waiting = hasSample && chop.type === 'manual' && !erase && (passOn ? N < MAX_SLICES : N === 1);
+  const waiting = hasSample && chop.type === 'manual' && !erase && (passOn ? nextFree : N === 1);
   useEffect(() => {
     if (!waiting) return;
     const id = setInterval(() => setBlink((b) => !b), 350);
     return () => clearInterval(id);
   }, [waiting]);
   const playingSlice = playhead === undefined ? -1 : chop.markers.findIndex((m, i) => playhead >= m && playhead < sliceEnd(i));
-  const lightColors = track.pads.map((q, i) => (i < N && hasSample ? (q.color ?? RAINBOW[i % RAINBOW.length]) : ''));
+  const lightColors = track.pads.map((q, i) => (i < N && hasSample ? (q.color ?? RAINBOW[i % RAINBOW.length]) : q.label ? (q.color ?? '') : ''));
   const lightModes = track.pads.map((_, i) => {
     // The next pad flashes only while the last slice is playing (that's when it can add one).
-    if (passOn && i === N && N < MAX_SLICES) return playhead !== undefined && playhead >= chop.markers[N - 1] + MIN_SLICE && blink ? LIGHT_NEXT : LIGHT_OFF;
+    if (passOn && i === N && nextFree) return playhead !== undefined && playhead >= chop.markers[N - 1] + MIN_SLICE && blink ? LIGHT_NEXT : LIGHT_OFF;
     if (!passOn && waiting && i === 0) return blink ? LIGHT_BRIGHT : LIGHT_DIM;
     if (i < N && hasSample) return i === playingSlice ? LIGHT_BRIGHT : LIGHT_DIM;
-    return LIGHT_OFF;
+    return track.pads[i].label ? LIGHT_DIM : LIGHT_OFF;
   });
 
   // ---- view / zoom ----
@@ -805,7 +820,7 @@ function ChopPanel({ track, landscape }: { track: Track; landscape: boolean }) {
           </Pressable>
           <View style={styles.toolSep} />
           <ToolButton icon="call-split" label="Split" onPress={() => {
-            if (N >= MAX_SLICES || sel1 - sel0 < MIN_SLICE * 2) return;
+            if (!nextFree || sel1 - sel0 < MIN_SLICE * 2) return;
             const mid = Math.round((sel0 + sel1) / 2);
             commit({ type: 'manual', markers: [...chop.markers.slice(0, s + 1), mid, ...chop.markers.slice(s + 1)] });
           }} />
