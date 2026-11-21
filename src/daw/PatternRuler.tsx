@@ -3,7 +3,7 @@ import { LayoutChangeEvent, PanResponder, StyleSheet, Text, View } from 'react-n
 
 import { Daw, PPQ } from '../../modules/daw-engine';
 import { C } from '../ui';
-import { BAR, mapPattern, Pattern, patternLoop } from './model';
+import { activePattern, BAR, mapPattern, Pattern, patternLoop } from './model';
 import { useStore } from './store';
 
 export const RULER_H = 28;
@@ -102,3 +102,15 @@ const styles = StyleSheet.create({
   loop: { position: 'absolute', top: RULER_H / 2, height: RULER_H / 2 - 2, borderLeftWidth: 3, borderRightWidth: 3, backgroundColor: '#ffcc0040', borderColor: '#d9ad00' },
   barNum: { position: 'absolute', top: 3, color: C.dim, fontSize: 11 },
 });
+
+/** The current pattern's ruler stretched to the page width (for pages without a timeline). */
+export function FitPatternRuler() {
+  const { project } = useStore();
+  const pat = activePattern(project);
+  const [w, setW] = useState(0);
+  return (
+    <View onLayout={(e: LayoutChangeEvent) => setW(e.nativeEvent.layout.width)}>
+      {pat && w > 0 ? <PatternRuler pattern={pat} ppt={w / pat.length} scrollPx={0} /> : <View style={styles.ruler} />}
+    </View>
+  );
+}

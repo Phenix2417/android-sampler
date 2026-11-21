@@ -10,6 +10,7 @@ import { Mixer } from "./src/daw/Mixer";
 import { PianoRoll } from "./src/daw/PianoRoll";
 import { Song } from "./src/daw/Song";
 import { Tracks } from "./src/daw/Tracks";
+import { FitPatternRuler } from "./src/daw/PatternRuler";
 import { useFloatingBottom, useHasZoom, zoomBy } from "./src/daw/zoom";
 import { StoreProvider, useStore } from "./src/daw/store";
 import { WebRecorderHost } from "./src/daw/WebRecorder";
@@ -97,6 +98,8 @@ function App() {
       >
         {sideBar ? <Transport vertical /> : null}
         <View style={styles.content}>
+          {/* Every page shows the pattern ruler; Tracks and the piano roll have their own. */}
+          {tab !== "tracks" && tab !== "piano" ? <FitPatternRuler /> : null}
           {tab === "song" ? (
             <Song onEditPattern={() => setTab("tracks")} />
           ) : tab === "tracks" ? (
