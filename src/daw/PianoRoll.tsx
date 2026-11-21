@@ -14,7 +14,7 @@ const GRIDS = [
   { label: '1/32', ticks: PPQ / 8 },
 ];
 
-export function PianoRoll() {
+export function PianoRoll({ focus = false }: { focus?: boolean }) {
   const { project, update, selectedClipId, beginGesture, endGesture } = useStore();
   const found = project.tracks.flatMap((t) => t.clips.map((c) => ({ t, c }))).find((x) => x.c.id === selectedClipId && x.c.kind === 'midi');
   if (!found) {
@@ -24,16 +24,18 @@ export function PianoRoll() {
       </View>
     );
   }
-  return <Editor track={found.t} clip={found.c as MidiClip} project={project} update={update} beginGesture={beginGesture} endGesture={endGesture} />;
+  return <Editor focus={focus} track={found.t} clip={found.c as MidiClip} project={project} update={update} beginGesture={beginGesture} endGesture={endGesture} />;
 }
 
 function Editor({
+  focus,
   track,
   clip,
   update,
   beginGesture,
   endGesture,
 }: {
+  focus: boolean;
   track: Track;
   clip: MidiClip;
   project: Project;
@@ -168,6 +170,8 @@ function Editor({
 
   return (
     <View style={styles.root}>
+      {focus ? null : (
+        <>
       <View style={styles.toolbar}>
         {GRIDS.map((gr, i) => (
           <Button key={gr.label} small label={gr.label} active={i === grid} onPress={() => setGrid(i)} />
@@ -188,6 +192,9 @@ function Editor({
         <Text style={styles.value}>{Math.round(velocity * 100)}</Text>
         <Button small label="+" onPress={() => setVelocity((v) => Math.min(1, Math.round((v + 0.1) * 10) / 10))} />
       </View>
+
+        </>
+      )}
 
       <View style={styles.body}>
         <View style={styles.keys}>

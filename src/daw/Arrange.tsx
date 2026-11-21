@@ -3,8 +3,6 @@ import { LayoutChangeEvent, PanResponder, Pressable, StyleSheet, Text, View } fr
 import Svg, { Path } from 'react-native-svg';
 
 import { Daw, MAX_TRACKS, PPQ, useEngineCacheVersion } from '../../modules/daw-engine';
-import { MaterialCommunityIcons } from '@expo/vector-icons';
-
 import { C, IconButton } from '../ui';
 import { AudioClip, BAR, Clip, MidiClip, newTrack, Project, ticksToFrames, Track, TrackType, uid } from './model';
 import { useStore, useTransportListener } from './store';
@@ -16,7 +14,7 @@ const RULER_H = 28;
 
 const compatible = (clip: Clip, t: Track) => (clip.kind === 'audio' ? t.type === 'audio' : t.type !== 'audio');
 
-export function Arrange({ onOpenClip, focus = false, onToggleFocus }: { onOpenClip: (clipId: string) => void; focus?: boolean; onToggleFocus?: () => void }) {
+export function Arrange({ onOpenClip, focus = false }: { onOpenClip: (clipId: string) => void; focus?: boolean }) {
   const store = useStore();
   const { project, update, updateTrack, selectedTrackId, selectTrack, selectedClipId, selectClip, beginGesture, endGesture } = store;
   const [ppt, setPpt] = useState(110 / BAR); // pixels per tick
@@ -281,17 +279,6 @@ export function Arrange({ onOpenClip, focus = false, onToggleFocus }: { onOpenCl
               <Playhead ppt={ppt} scrollTick={scrollTick} width={size.w} onFollow={setScrollTick} />
             </View>
           </View>
-          {onToggleFocus ? (
-            <Pressable
-              onPress={onToggleFocus}
-              hitSlop={8}
-              style={({ pressed }) => [styles.focusBtn, pressed && { opacity: 0.6 }]}
-              accessibilityRole="button"
-              accessibilityLabel={focus ? 'Show all controls' : 'Enlarge timeline'}
-            >
-              <MaterialCommunityIcons name={focus ? 'fullscreen-exit' : 'fullscreen'} size={22} color={C.text} />
-            </Pressable>
-          ) : null}
         </View>
       </View>
 
@@ -528,7 +515,6 @@ const styles = StyleSheet.create({
   hbText: { color: C.text, fontSize: 10, fontWeight: '800' },
   toolbar: { flexDirection: 'row', alignItems: 'center', gap: 6, padding: 6, backgroundColor: C.panel, borderTopWidth: 1, borderTopColor: C.line, minHeight: 52 },
   zoom: { flexDirection: 'row', gap: 6, flexShrink: 0 },
-  focusBtn: { position: 'absolute', top: 0, right: 0, width: 40, height: RULER_H, alignItems: 'center', justifyContent: 'center', backgroundColor: C.panel, borderLeftWidth: 1, borderLeftColor: C.line },
   hint: { color: C.dim, fontSize: 11, flexShrink: 1 },
   addRow: { position: 'absolute', left: 8, right: 8, height: LANE_H - 16, marginTop: 8, borderRadius: 10, borderWidth: 1.5, borderStyle: 'dashed', borderColor: '#ffffff33', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4 },
   addPlus: { color: C.text, fontSize: 24, fontWeight: '300', lineHeight: 26 },

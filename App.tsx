@@ -37,7 +37,7 @@ function App() {
   const [tab, setTab] = useState<Tab>('arrange');
   // Enlarged timeline: hides the tabs, the Arrange toolbar and most transport buttons.
   const [focus, setFocus] = useState(false);
-  const focused = focus && tab === 'arrange';
+  const focused = focus;
   const { selectClip } = useStore();
 
   useEffect(() => {
@@ -69,21 +69,20 @@ function App() {
         {tab === 'arrange' ? (
           <Arrange
             focus={focused}
-            onToggleFocus={() => setFocus((f) => !f)}
             onOpenClip={(id) => {
               selectClip(id);
               setTab('piano');
             }}
           />
         ) : tab === 'piano' ? (
-          <PianoRoll />
+          <PianoRoll focus={focused} />
         ) : tab === 'mixer' ? (
           <Mixer />
         ) : (
           <InstrumentPanel />
         )}
       </View>
-      <Transport compact={focused} />
+      <Transport compact={focused} onToggleCompact={() => setFocus((f) => !f)} />
     </SafeAreaView>
   );
 }
