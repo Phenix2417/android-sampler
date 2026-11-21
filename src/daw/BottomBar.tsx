@@ -1,5 +1,5 @@
-// The tool bar every page shows at the bottom, in one layout: tools on the left, the pattern
-// drop-down, then the part length (− bars +) on the right.
+// The tool bar every page shows at the bottom, in one layout: the pattern
+// drop-down first, then the page's tools, then the part length (− bars +) on the right.
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
@@ -38,6 +38,7 @@ export const BarSpacer = () => <View style={{ flex: 1 }} />;
 
 const styles = StyleSheet.create({
   bar: { flexDirection: 'row', alignItems: 'center', gap: 4, padding: 6, backgroundColor: C.panel, borderTopWidth: 1, borderTopColor: C.line, minHeight: 52 },
-  pattern: { flexShrink: 1, maxWidth: 140 },
+  // Always first on the bar and the same size on every page.
+  pattern: { width: 132, flexShrink: 0 },
   len: { color: C.text, fontSize: 12, fontWeight: '700', minWidth: 42, textAlign: 'center' },
 });

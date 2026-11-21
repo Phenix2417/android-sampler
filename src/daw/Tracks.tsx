@@ -248,6 +248,7 @@ export function Tracks({
 
       {focus ? null : (
         <BottomBar>
+          <BarPattern />
           {selAudio ? (
             <IconButton
               icon="trash-can-outline"
@@ -271,7 +272,6 @@ export function Tracks({
               />
             </>
           ) : null}
-          <BarPattern />
           <BarSpacer />
           <BarLength bars={partBars} onChange={setLength} />
         </BottomBar>

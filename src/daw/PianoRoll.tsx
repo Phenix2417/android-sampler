@@ -454,10 +454,10 @@ function Editor({
       })()}
       {focus ? null : (
         <BottomBar>
+          <BarPattern />
           <View ref={moreHelp as never} collapsable={false}>
             <IconButton icon="dots-horizontal" label="More" onPress={() => setMore(true)} />
           </View>
-          <BarPattern />
           <BarSpacer />
           <BarLength bars={Math.round(clip.length / BAR)} onChange={(n) => setLength(Math.max(1, Math.min(64, n)))} max={64} />
         </BottomBar>

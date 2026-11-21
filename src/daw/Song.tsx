@@ -94,8 +94,9 @@ export function Song({ onEditPattern }: { onEditPattern: () => void }) {
         {project.song.length === 0 ? <Text style={styles.hint}>The song is empty. Add patterns in the order they should play.</Text> : null}
       </ScrollView>
 
-      {/* Bottom bar, same layout as on every page: tools · pattern drop-down · length. */}
+      {/* Bottom bar, same layout as on every page: pattern drop-down · tools · length. */}
       <BottomBar>
+        <BarPattern />
         <HelpPressable
             help="Song mode"
             onPress={() => {
@@ -108,7 +109,6 @@ export function Song({ onEditPattern }: { onEditPattern: () => void }) {
             <MaterialCommunityIcons name="playlist-play" size={18} color={project.songMode ? '#000' : C.text} />
             <Text style={[styles.modeText, project.songMode && { color: '#000' }]}>{project.songMode ? 'Song mode' : 'Song mode off'}</Text>
           </HelpPressable>
-        <BarPattern />
         <BarSpacer />
         <Text style={styles.sub}>
           {Math.round(total / BAR)} bars · {fmtTime(total, project.bpm)}
