@@ -8,7 +8,7 @@ import { useStore } from './store';
 import { useHelp } from './help';
 
 /** Current-pattern drop-down (FL's pattern selector) with new / clone / delete. */
-export function PatternPicker({ style, small = false }: { style?: object; small?: boolean }) {
+export function PatternPicker({ style, small = false, short = false }: { style?: object; small?: boolean; short?: boolean }) {
   const { project, update, selectClip } = useStore();
   const [open, setOpen] = useState(false);
   const [renaming, setRenaming] = useState<string | null>(null);
@@ -50,11 +50,18 @@ export function PatternPicker({ style, small = false }: { style?: object; small?
         accessibilityLabel="Patterns"
         style={({ pressed }) => [styles.btn, small && styles.btnSmall, style, pressed && { opacity: 0.6 }]}
       >
-        <View style={[styles.dot, { backgroundColor: cur?.color ?? C.accent }]} />
-        <Text style={[styles.text, small && { fontSize: 12 }]} numberOfLines={1}>
-          {cur?.name ?? 'Pattern'}
-        </Text>
-        <MaterialCommunityIcons name="menu-down" size={18} color={cur?.color ?? C.accent} />
+        {short ? (
+          // Tool-bar size: P1, P2… in the pattern's color.
+          <Text style={[styles.short, { color: cur?.color ?? C.accent }]}>P{Math.max(1, project.patterns.findIndex((x) => x.id === cur?.id) + 1)}</Text>
+        ) : (
+          <>
+            <View style={[styles.dot, { backgroundColor: cur?.color ?? C.accent }]} />
+            <Text style={[styles.text, small && { fontSize: 12 }]} numberOfLines={1}>
+              {cur?.name ?? 'Pattern'}
+            </Text>
+            <MaterialCommunityIcons name="menu-down" size={18} color={cur?.color ?? C.accent} />
+          </>
+        )}
       </Pressable>
       <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
         <Pressable
@@ -136,6 +143,7 @@ export function PatternPicker({ style, small = false }: { style?: object; small?
 
 const styles = StyleSheet.create({
   btn: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 40, paddingLeft: 10, paddingRight: 4, borderRadius: 8, backgroundColor: C.raised },
+  short: { fontSize: 15, fontWeight: '800' },
   btnSmall: { height: '100%', gap: 4, paddingLeft: 8, paddingRight: 0, borderRadius: 0 },
   dot: { width: 8, height: 8, borderRadius: 4 },
   text: { color: C.text, fontSize: 13, fontWeight: '700', flexShrink: 1 },

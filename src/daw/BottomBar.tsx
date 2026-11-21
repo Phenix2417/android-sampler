@@ -20,7 +20,7 @@ export function BottomBar({ children }: { children: React.ReactNode }) {
 
 /** Pattern drop-down for the bottom bar. */
 export function BarPattern() {
-  return <PatternPicker style={styles.pattern} />;
+  return <PatternPicker short style={styles.pattern} />;
 }
 
 /** − N bars + (the selected track's part length). */
@@ -105,13 +105,24 @@ export function BarErase({ label, what, onConfirm, disabled }: { label: string; 
   );
 }
 
+/** A button that steps through a few choices on each tap (shows the current one). */
+export function BarToggle({ label, value, onPress }: { label: string; value: string; onPress: () => void }) {
+  const ref = useHelp(label);
+  return (
+    <Pressable ref={ref as never} onPress={onPress} hitSlop={4} accessibilityRole="button" accessibilityLabel={`${label}: ${value}`} style={({ pressed }) => [styles.erase, pressed && { opacity: 0.6 }]}>
+      <Text style={styles.toggleText}>{value}</Text>
+    </Pressable>
+  );
+}
+
 export const BarSpacer = () => <View style={{ flex: 1 }} />;
 
 const styles = StyleSheet.create({
   bar: { flexDirection: 'row', alignItems: 'center', gap: 4, padding: 6, backgroundColor: C.panel, borderTopWidth: 1, borderTopColor: C.line, minHeight: 52 },
   // Always first on the bar; as wide as the name (+ arrow), so the same on every page.
-  pattern: { flexShrink: 0, paddingRight: 8 },
-  erase: { height: 40, minWidth: 44, paddingHorizontal: 10, borderRadius: 8, backgroundColor: C.raised, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
+  pattern: { width: 44, height: 40, paddingLeft: 0, paddingRight: 0, justifyContent: 'center' },
+  erase: { height: 40, width: 44, borderRadius: 8, backgroundColor: C.raised, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
+  toggleText: { color: C.text, fontSize: 12, fontWeight: '800' },
   scrim: { flex: 1, backgroundColor: '#0006' },
   bubble: { position: 'absolute', width: 240, backgroundColor: C.panel, borderRadius: 12, borderWidth: 1, borderColor: C.line, padding: 12, gap: 10 },
   tail: { position: 'absolute', width: 16, height: 16, backgroundColor: C.panel, borderRightWidth: 1, borderBottomWidth: 1, borderColor: C.line, transform: [{ rotate: '45deg' }] },

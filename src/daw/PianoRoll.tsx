@@ -10,7 +10,7 @@ import { useStore, useTransportListener } from './store';
 import { useHelp } from './help';
 import { PatternRuler, RULER_H } from './PatternRuler';
 import { useBottomInset, useZoomHandler } from './zoom';
-import { BarErase, BarLength, BarPattern, BarSpacer, BottomBar } from './BottomBar';
+import { BarErase, BarLength, BarPattern, BarSpacer, BarToggle, BottomBar } from './BottomBar';
 import { IconButton } from '../ui';
 
 const KEYS_W = 64;
@@ -71,25 +71,6 @@ function Editor({
   const [scroll, setScroll] = useState({ x: 0, y: drum ? 0 : (96 - 72) * 20 });
   const [size, setSize] = useState({ w: 0, h: 0 });
   const velocity = 0.8; // new notes; each note's velocity is set in its bubble
-  const [more, setMore] = useState(false);
-  // The ⋯ menu opens right above the ⋯ button (positions in window coordinates).
-  type Measurable = { measureInWindow: (cb: (x: number, y: number, w: number, h: number) => void) => void };
-  const moreBtn = useRef<Measurable | null>(null);
-  const scrimRef = useRef<Measurable | null>(null);
-  const [btnAt, setBtnAt] = useState<{ x: number; y: number } | null>(null);
-  const [menuAt, setMenuAt] = useState<{ left: number; bottom: number } | null>(null);
-  const scrimBox = useRef<{ x: number; y: number; w: number; h: number } | null>(null);
-  useEffect(() => {
-    const b = scrimBox.current;
-    if (!more || !btnAt || !b) return;
-    setMenuAt({ left: Math.max(8, Math.min(b.w - 238, btnAt.x - b.x)), bottom: b.h - (btnAt.y - b.y) + 8 });
-  }, [more, btnAt]);
-  const openMore = () => {
-    scrimBox.current = null;
-    setMenuAt(null);
-    if (moreBtn.current) moreBtn.current.measureInWindow((x, y) => setBtnAt({ x, y }));
-    setMore(true);
-  };
 
   const step = GRIDS[grid].ticks;
   const live = useRef({ clip, ppt, scroll, size, step, rows, rowH, velocity, track });
@@ -285,57 +266,13 @@ function Editor({
   const firstStep = Math.floor(scroll.x / step);
   const label = (pitch: number) => (drum ? track.pads[pitch - PAD_BASE_NOTE]?.label || `Pad ${pitch - PAD_BASE_NOTE + 1}` : noteName(pitch));
 
-  const moreHelp = useHelp('More');
   const gridHelp = useHelp('Note grid');
   const keysHelp = useHelp('Note rows');
   return (
     <View style={styles.root}>
       {focus ? null : (
         <>
-      <Modal visible={more} transparent animationType="fade" onRequestClose={() => setMore(false)}>
-        <Pressable
-          ref={scrimRef as never}
-          style={styles.moreScrim}
-          onPress={() => setMore(false)}
-          onLayout={(e) => {
-            const h = e.nativeEvent.layout.height;
-            const w = e.nativeEvent.layout.width;
-            scrimRef.current?.measureInWindow((sx, sy) => {
-              scrimBox.current = { x: sx, y: sy, w, h };
-              if (btnAt) setMenuAt({ left: Math.max(8, Math.min(w - 238, btnAt.x - sx)), bottom: h - (btnAt.y - sy) + 8 });
-            });
-          }}
-        >
-          <View style={[styles.moreMenu, menuAt ? { position: 'absolute', left: menuAt.left, bottom: menuAt.bottom } : { opacity: 0 }]}>
-            <Text style={styles.moreTitle}>Grid</Text>
-            <View style={styles.moreGrid}>
-              {GRIDS.map((gr, i) => (
-                <Button
-                  key={gr.label}
-                  small
-                  label={gr.label}
-                  active={i === grid}
-                  onPress={() => {
-                    setGrid(i);
-                    setMore(false);
-                  }}
-                />
-              ))}
-            </View>
-            <View style={styles.moreSep} />
-            <Pressable
-              onPress={() => {
-                quantize();
-                setMore(false);
-              }}
-              style={({ pressed }) => [styles.moreRow, pressed && { backgroundColor: '#ffffff14' }]}
-            >
-              <MaterialCommunityIcons name="format-align-justify" size={18} color={C.text} />
-              <Text style={styles.moreText}>Quantize to {GRIDS[grid].label}</Text>
-            </Pressable>
-          </View>
-        </Pressable>
-      </Modal>
+
 
         </>
       )}
@@ -476,15 +413,9 @@ function Editor({
         <BottomBar>
           <BarPattern />
           <BarErase label="Clear this track's notes" what={`${track.name}'s notes`} onConfirm={() => setClip((c) => ({ ...c, notes: [] }))} />
-          <View
-            ref={((n: Measurable | null) => {
-              moreBtn.current = n;
-              moreHelp(n);
-            }) as never}
-            collapsable={false}
-          >
-            <IconButton icon="dots-horizontal" label="More" onPress={openMore} />
-          </View>
+          {/* Grid: each tap steps 1/4 → 1/8 → 1/16 → 1/32. */}
+          <BarToggle label="Grid" value={GRIDS[grid].label} onPress={() => setGrid((g) => (g + 1) % GRIDS.length)} />
+          <IconButton icon="format-align-justify" label="Quantize" onPress={quantize} />
           <BarSpacer />
           <BarLength bars={Math.round(clip.length / BAR)} onChange={(n) => setLength(Math.max(1, Math.min(64, n)))} max={64} />
         </BottomBar>

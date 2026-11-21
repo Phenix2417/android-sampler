@@ -107,8 +107,7 @@ export function Song({ onEditPattern }: { onEditPattern: () => void }) {
             style={({ pressed }) => [styles.modeBtn, project.songMode && styles.modeOn, pressed && { opacity: 0.6 }]}
             accessibilityLabel={project.songMode ? 'Song mode on' : 'Turn on song mode'}
           >
-            <MaterialCommunityIcons name="playlist-play" size={18} color={project.songMode ? '#000' : C.text} />
-            <Text style={[styles.modeText, project.songMode && { color: '#000' }]}>{project.songMode ? 'Song mode' : 'Song mode off'}</Text>
+            <MaterialCommunityIcons name="playlist-play" size={22} color={project.songMode ? '#000' : C.text} />
           </HelpPressable>
         <BarSpacer />
         <Text style={styles.sub}>
@@ -203,7 +202,8 @@ const styles = StyleSheet.create({
   top: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 8, backgroundColor: C.panel, borderBottomWidth: 1, borderBottomColor: C.line, minHeight: 50 },
   title: { color: C.text, fontSize: 18, fontWeight: '800' },
   sub: { color: C.dim, fontSize: 12, paddingRight: 6 },
-  modeBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, height: 32, paddingHorizontal: 10, borderRadius: 16, backgroundColor: C.raised },
+  // Same size as every tool-bar button (44 × 40); lit while song mode is on.
+  modeBtn: { width: 44, height: 40, alignItems: 'center', justifyContent: 'center', borderRadius: 8, backgroundColor: C.raised },
   modeOn: { backgroundColor: C.accent },
   modeText: { color: C.text, fontSize: 12, fontWeight: '700' },
   strip: { height: 34, marginHorizontal: 8, marginTop: 8, borderRadius: 6, backgroundColor: '#ffffff0a', overflow: 'hidden' },
