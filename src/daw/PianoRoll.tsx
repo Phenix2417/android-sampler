@@ -12,7 +12,7 @@ import { PatternRuler, RULER_H } from './PatternRuler';
 import { useZoomHandler } from './zoom';
 import { BarErase, BarLength, BarPattern, BarSpacer, BarMenu, BottomBar } from './BottomBar';
 import { IconButton } from '../ui';
-import { NoteLane } from './NoteLane';
+import { NoteLane, NoteLaneApi } from './NoteLane';
 
 const KEYS_W = 64;
 /** How far past the end the view goes: 2 beats of ghost notes. */
@@ -103,6 +103,7 @@ function Editor({
   const [selectedNote, setSelectedNote] = useState<string | null>(null);
   const selRef = useRef<string | null>(null);
   const lastTap = useRef({ id: '', at: 0 });
+  const laneApi = useRef<NoteLaneApi | null>(null);
   selRef.current = selectedNote;
 
   const preview = (pitch: number, vel = live.current.velocity, pan = 0, cents = 0) => {
@@ -110,7 +111,7 @@ function Editor({
     setTimeout(() => Daw.noteOff(live.current.track.slot, pitch), 220);
   };
 
-  type G = { mode: 'scroll' | 'move' | 'resize' | 'none'; id?: string; x: number; y: number; moved: boolean; t0: number; len0: number; p0: number; sx: number; sy: number; tick: number; pitch: number; dx: number; dy: number; edge: number };
+  type G = { mode: 'scroll' | 'move' | 'resize' | 'attr' | 'none'; id?: string; x: number; y: number; moved: boolean; t0: number; len0: number; p0: number; sx: number; sy: number; tick: number; pitch: number; dx: number; dy: number; edge: number };
   const g = useRef<G>({ mode: 'none', x: 0, y: 0, moved: false, t0: 0, len0: 0, p0: 0, sx: 0, sy: 0, tick: 0, pitch: 0, dx: 0, dy: 0, edge: 0 });
   const edgeTimer = useRef<ReturnType<typeof setInterval> | null>(null);
   /** The view stops 2 beats past the end of the pattern (where the ghost notes are). */
@@ -160,6 +161,9 @@ function Editor({
           // Notes past the part's end are kept but hidden, so they can't be touched either.
           const note = v.clip.notes.find((n) => n.tick < v.clip.length && n.pitch === pitch && tick >= n.tick && tick <= n.tick + n.length);
           g.current = { mode: 'scroll', x, y, moved: false, t0: 0, len0: 0, p0: pitch, sx: v.scroll.x, sy: v.scroll.y, tick, pitch, dx: 0, dy: 0, edge: 0 };
+          // A note is selected and the finger is not on a note: sliding changes the selected
+          // note's lane property (velocity, pan ...) instead of scrolling.
+          if (!note && selRef.current && laneApi.current?.grab(selRef.current, e.nativeEvent.pageY)) g.current.mode = 'attr';
           if (note) {
             const edge = (note.tick + note.length - tick) * v.ppt < 12;
             g.current = { ...g.current, mode: edge ? 'resize' : 'move', id: note.id, t0: note.tick, len0: note.length, p0: note.pitch };
@@ -169,6 +173,11 @@ function Editor({
         onPanResponderMove: (_e, s) => {
           const v = live.current;
           const st = g.current;
+          if (st.mode === 'attr') {
+            if (!st.moved && (Math.abs(s.dx) > 4 || Math.abs(s.dy) > 4)) st.moved = true;
+            if (st.moved) laneApi.current?.move(s.moveX, s.moveY);
+            return;
+          }
           if (!st.moved && (Math.abs(s.dx) > 4 || Math.abs(s.dy) > 4)) {
             st.moved = true;
             if (selRef.current && selRef.current !== st.id) setSelectedNote(null);
@@ -204,6 +213,10 @@ function Editor({
           stopEdge();
           const v = live.current;
           const st = g.current;
+          if (st.mode === 'attr') {
+            laneApi.current?.release();
+            if (st.moved) return;
+          }
           if (st.mode === 'move' || st.mode === 'resize') {
             if (st.moved) trimNow(); // part of the same undo step
             endGesture();
@@ -242,6 +255,7 @@ function Editor({
         },
         onPanResponderTerminate: () => {
           stopEdge();
+          if (g.current.mode === 'attr') laneApi.current?.release();
           if (g.current.mode === 'move' || g.current.mode === 'resize') endGesture();
         },
       }),
@@ -488,6 +502,7 @@ function Editor({
         onEdit={(patches) => setClip((c) => ({ ...c, notes: c.notes.map((x) => (patches[x.id] ? { ...x, ...patches[x.id] } : x)) }), false)}
         onBegin={beginGesture}
         onEnd={endGesture}
+        apiRef={laneApi}
       />
       {focus ? null : (
         <BottomBar>

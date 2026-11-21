@@ -61,6 +61,9 @@ let laneOpen = true;
 /** Full screen starts with the lane closed (just its thin bar). */
 let laneOpenFull = false;
 
+/** Lets the piano roll drive the lane: slide anywhere to change the selected note's property. */
+export type NoteLaneApi = { grab: (id: string, pageY: number) => boolean; move: (pageX: number, pageY: number) => void; release: () => void };
+
 const PAD = 10; // space above / below the stems
 const HIT = 18; // px either side of a stem that a finger catches it
 
@@ -78,6 +81,7 @@ export function NoteLane(props: {
   onEdit: (patches: Record<string, Partial<Note>>) => void;
   onBegin: () => void;
   onEnd: () => void;
+  apiRef?: React.MutableRefObject<NoteLaneApi | null>;
 }) {
   const { notes, ppt, scrollX, step, length } = props;
   const [attrIdx, setAttrIdx] = useState(0);
@@ -169,6 +173,20 @@ export function NoteLane(props: {
     live.current.onEnd();
   };
 
+  /** Grab a note's handle at the steady fine speed (whole range = screen height). */
+  const grabAt = (id: string, pageY: number) => {
+    const p = live.current;
+    const n = p.notes.find((q) => q.id === id);
+    if (!n || n.tick >= p.length) return false;
+    drag.current = { id, v: liveAttr.current.get(n, p.step), lastY: pageY, fine: true };
+    draft.current = {};
+    p.onBegin();
+    setGrabbed(id);
+    setReadout(`${liveAttr.current.name}: ${liveAttr.current.show(n, p.step)}`);
+    return true;
+  };
+  if (props.apiRef) props.apiRef.current = { grab: grabAt, move: (x, y) => drag.current.id && moveTo(x, y), release: () => end() };
+
   const responder = useMemo(
     () =>
       PanResponder.create({
@@ -191,11 +209,16 @@ export function NoteLane(props: {
             const dy = Math.abs(PAD + (1 - v) * inner - y);
             if (!best || dx < best.dx - 2 || (Math.abs(dx - best.dx) <= 2 && dy < best.dy)) best = { id: n.id, dx, dy, v };
           }
-          drag.current = { id: best?.id ?? null, v: best?.v ?? 0, lastY: e.nativeEvent.pageY, fine: false };
           box.current = null;
           area.current?.measureInWindow((bx, by, bw, bh) => (box.current = { x: bx, y: by, w: bw, h: bh }));
+          // Away from any handle with a note selected: slide to change the selected note.
+          if (!best) {
+            drag.current = { id: null, v: 0, lastY: 0, fine: false };
+            if (p.selectedId) grabAt(p.selectedId, e.nativeEvent.pageY);
+            return;
+          }
+          drag.current = { id: best.id, v: best.v, lastY: e.nativeEvent.pageY, fine: false };
           draft.current = {};
-          if (!best) return;
           p.onBegin();
           setGrabbed(best.id);
           paint();
@@ -214,9 +237,11 @@ export function NoteLane(props: {
   const beats: number[] = [];
   if (ppt > 0) for (let t = Math.floor(scrollX / PPQ) * PPQ; (t - scrollX) * ppt < 2000; t += PPQ) beats.push(t);
   // Selected note last, so its stem is on top.
+  // Grabbed, then selected note drawn last, so its stem is on top.
+  const top = (n: Note) => (n.id === grabbed ? 2 : n.id === props.selectedId ? 1 : 0);
   const shown = notes
     .map((n) => (draft.current[n.id] ? { ...n, ...draft.current[n.id] } : n))
-    .filter((n) => n.tick < length).sort((a, b) => (a.id === grabbed ? 1 : b.id === grabbed ? -1 : a.vel - b.vel));
+    .filter((n) => n.tick < length).sort((a, b) => (top(a) - top(b) || a.vel - b.vel));
 
   if (!open) {
     return (
@@ -226,7 +251,7 @@ export function NoteLane(props: {
             <MaterialCommunityIcons name="chevron-up" size={24} color={C.text} />
           </View>
         </View>
-        <Text style={styles.closedText}>{attr.name}</Text>
+        <Text style={styles.closedText}>{readout ?? attr.name}</Text>
       </Pressable>
     );
   }
