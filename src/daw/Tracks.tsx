@@ -249,6 +249,7 @@ export function Tracks({
       {focus ? null : (
         <BottomBar>
           <BarPattern />
+          <BarErase label="Clear this track's notes" what={sel ? `${sel.name}'s part in this pattern` : ''} disabled={!sel} onConfirm={() => sel && clearTrack(sel.id)} />
           {selAudio ? (
             <IconButton
               icon="trash-can-outline"
@@ -257,7 +258,6 @@ export function Tracks({
               onPress={() => deleteAudio(selAudio.tid, selAudio.c.id)}
             />
           ) : null}
-          <BarErase label="Clear this track's notes" disabled={!sel} onConfirm={() => sel && clearTrack(sel.id)} />
           <BarSpacer />
           <BarLength bars={partBars} onChange={setLength} />
         </BottomBar>

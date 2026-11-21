@@ -475,6 +475,7 @@ function Editor({
       {focus ? null : (
         <BottomBar>
           <BarPattern />
+          <BarErase label="Clear this track's notes" what={`${track.name}'s notes`} onConfirm={() => setClip((c) => ({ ...c, notes: [] }))} />
           <View
             ref={((n: Measurable | null) => {
               moreBtn.current = n;
@@ -484,7 +485,6 @@ function Editor({
           >
             <IconButton icon="dots-horizontal" label="More" onPress={openMore} />
           </View>
-          <BarErase label="Clear this track's notes" onConfirm={() => setClip((c) => ({ ...c, notes: [] }))} />
           <BarSpacer />
           <BarLength bars={Math.round(clip.length / BAR)} onChange={(n) => setLength(Math.max(1, Math.min(64, n)))} max={64} />
         </BottomBar>
