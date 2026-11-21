@@ -194,6 +194,12 @@ function Editor({
     setClip((c) => ({ ...c, notes: c.notes.map((x) => (orig[x.id] ? { ...x, tick: orig[x.id].tick + t, pitch: v.rows[orig[x.id].row + r] } : x)) }), false);
     return r;
   };
+  /** Moved notes go to the end of the list, so they are drawn (and tapped) on top. */
+  const raise = (ids: string[]) =>
+    setClip((c) => {
+      const up = c.notes.filter((x) => ids.includes(x.id));
+      return up.length ? { ...c, notes: [...c.notes.filter((x) => !ids.includes(x.id)), ...up] } : c;
+    }, false);
   const origOf = (ids: string[]) => {
     const v = live.current;
     const o: Record<string, { tick: number; row: number }> = {};
@@ -319,6 +325,7 @@ function Editor({
             // Scrolling keeps the selection; dragging another note drops it.
             if (selRef.current.length && st.id && !selRef.current.includes(st.id)) setSelectedNote(null);
             if (st.mode === 'move' || st.mode === 'resize') setMoving(st.mode === 'resize' ? 'len' : 'move');
+            if (st.mode === 'move' && st.id) raise(st.group ? Object.keys(st.group) : [st.id]);
           }
           if (!st.moved) return;
           if (st.mode === 'scroll') {
@@ -453,6 +460,7 @@ function Editor({
           mv.current = { id: 'group', orig, dt: 0, dr: 0 };
           setMoving('move');
           beginGesture();
+          raise(Object.keys(orig));
         },
         onPanResponderMove: (_e, gs) => {
           const v = live.current;
