@@ -93,7 +93,7 @@ export const HELP: Record<string, { title: string; text: string }> = {
   'Note longer': { title: 'Longer', text: 'Makes the note one grid step longer.' },
   Copy: { title: 'Copy', text: 'Copies the selected notes. Paste puts them at the playhead.' },
   'Delete notes': { title: 'Delete', text: 'Deletes the selected notes.' },
-  Paste: { title: 'Paste', text: 'Pastes the copied notes at the playhead (on the grid), into this track. Works across tracks and patterns.' },
+  Paste: { title: 'Paste', text: 'Pastes the copied notes at the playhead (on the grid), into this track. If notes are already there, choose Replace (they go) or Add (both stay). Works across tracks and patterns.' },
   'Note delete': { title: 'Delete', text: 'Removes the note.' },
 
   // ---- mixer ----

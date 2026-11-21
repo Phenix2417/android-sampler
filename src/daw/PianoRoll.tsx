@@ -10,7 +10,7 @@ import { getTransportNow, useStore, useTransportListener } from './store';
 import { useHelp } from './help';
 import { PatternRuler, RULER_H } from './PatternRuler';
 import { useZoomHandler } from './zoom';
-import { BarErase, BarLength, BarPattern, BarSpacer, BarMenu, BottomBar } from './BottomBar';
+import { BarErase, BarLength, BarPaste, BarPattern, BarSpacer, BarMenu, BottomBar } from './BottomBar';
 import { IconButton } from '../ui';
 import { NoteLane, NoteLaneApi } from './NoteLane';
 
@@ -126,15 +126,23 @@ function Editor({
     setSel([]);
   };
   /** Paste: the copied notes at the playhead (on the grid), selected afterwards. */
-  const paste = () => {
-    if (!clipboard?.length) return;
+  const pasteAt = () => {
     const v = live.current;
     const rel = getTransportNow().tick - v.clip.start;
     const at = rel >= 0 && rel < v.clip.length ? Math.floor(rel / v.step) * v.step : 0;
-    const copies = clipboard.map((n) => ({ ...n, id: uid('n'), tick: at + n.tick })).filter((n) => n.tick < 64 * BAR);
+    return (clipboard ?? []).map((n) => ({ ...n, id: uid('n'), tick: at + n.tick })).filter((n) => n.tick < 64 * BAR);
+  };
+  /** Existing notes the paste would land on (same row, overlapping in time). */
+  const hitBy = (copies: Note[], notes: Note[]) => notes.filter((x) => copies.some((n) => n.pitch === x.pitch && n.tick < x.tick + x.length && x.tick < n.tick + n.length));
+  const pasteConflicts = () => hitBy(pasteAt(), live.current.clip.notes).length > 0;
+  const paste = (mode: 'replace' | 'add' = 'add') => {
+    const copies = pasteAt();
     if (!copies.length) return;
     const end = Math.max(...copies.map((n) => n.tick + 1));
-    setClip((c) => ({ ...c, length: end > c.length ? Math.min(64 * BAR, Math.ceil(end / BAR) * BAR) : c.length, notes: [...c.notes, ...copies] }));
+    setClip((c) => {
+      const gone = mode === 'replace' ? new Set(hitBy(copies, c.notes).map((x) => x.id)) : new Set<string>();
+      return { ...c, length: end > c.length ? Math.min(64 * BAR, Math.ceil(end / BAR) * BAR) : c.length, notes: [...c.notes.filter((x) => !gone.has(x.id)), ...copies] };
+    });
     setSel(copies.map((n) => n.id));
   };
   const laneApi = useRef<NoteLaneApi | null>(null);
@@ -740,7 +748,7 @@ function Editor({
           <IconButton icon="format-align-justify" label="Quantize" onPress={quantize} />
           {/* Selection: copy / paste (at the playhead) / delete. */}
           <IconButton icon="content-copy" label="Copy" onPress={copySel} disabled={!sel.length} />
-          <IconButton icon="content-paste" label="Paste" onPress={paste} disabled={!hasClip} />
+          <BarPaste disabled={!hasClip} conflicts={pasteConflicts} onPaste={paste} />
           <IconButton icon="trash-can-outline" label="Delete notes" onPress={deleteSel} disabled={!sel.length} />
           <BarSpacer />
           <BarLength bars={Math.round(clip.length / BAR)} onChange={(n) => setLength(Math.max(1, Math.min(64, n)))} max={64} />

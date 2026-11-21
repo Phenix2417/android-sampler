@@ -98,6 +98,75 @@ export function BarErase({ label, what, onConfirm, disabled }: { label: string; 
   );
 }
 
+/**
+ * Paste: when the copied notes would land on notes already there, a bubble above the button asks
+ * whether to replace those notes or add on top of them.
+ */
+export function BarPaste({ disabled, conflicts, onPaste }: { disabled?: boolean; conflicts: () => boolean; onPaste: (mode: 'replace' | 'add') => void }) {
+  type Measurable = { measureInWindow: (cb: (x: number, y: number, w: number, h: number) => void) => void };
+  const help = useHelp('Paste');
+  const btn = useRef<Measurable | null>(null);
+  const scrim = useRef<Measurable | null>(null);
+  const [btnAt, setBtnAt] = useState<{ x: number; y: number; w: number } | null>(null);
+  const [box, setBox] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
+  const [open, setOpen] = useState(false);
+  const at = btnAt && box ? { left: Math.max(8, Math.min(box.w - 248, btnAt.x - box.x - 100)), bottom: box.h - (btnAt.y - box.y) + 8, tail: btnAt.x - box.x + btnAt.w / 2 } : null;
+  const pick = (mode: 'replace' | 'add') => {
+    setOpen(false);
+    onPaste(mode);
+  };
+  return (
+    <>
+      <Pressable
+        ref={((n: Measurable | null) => {
+          btn.current = n;
+          help(n);
+        }) as never}
+        disabled={disabled}
+        hitSlop={4}
+        accessibilityRole="button"
+        accessibilityLabel="Paste"
+        onPress={() => {
+          if (!conflicts()) {
+            onPaste('add');
+            return;
+          }
+          setBox(null);
+          btn.current?.measureInWindow((x, y, w) => setBtnAt({ x, y, w }));
+          setOpen(true);
+        }}
+        style={({ pressed }) => [styles.erase, (pressed || disabled) && { opacity: 0.4 }]}
+      >
+        <MaterialCommunityIcons name="content-paste" size={20} color={C.text} />
+      </Pressable>
+      <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
+        <Pressable
+          ref={scrim as never}
+          style={styles.scrim}
+          onPress={() => setOpen(false)}
+          onLayout={(e) => {
+            const { width: w, height: h } = e.nativeEvent.layout;
+            scrim.current?.measureInWindow((x, y) => setBox({ x, y, w, h }));
+          }}
+        >
+          <View style={[styles.bubble, at ? { left: at.left, bottom: at.bottom } : { opacity: 0 }]}>
+            <Text style={styles.bubbleText}>Notes are already there.</Text>
+            <View style={styles.bubbleRow}>
+              <Pressable onPress={() => pick('replace')} accessibilityLabel="Paste replace" style={({ pressed }) => [styles.bBtn, styles.bBtnErase, pressed && { opacity: 0.6 }]}>
+                <Text style={[styles.bBtnText, { color: '#fff' }]}>Replace</Text>
+              </Pressable>
+              <Pressable onPress={() => pick('add')} accessibilityLabel="Paste add" style={({ pressed }) => [styles.bBtn, pressed && { opacity: 0.6 }]}>
+                <Text style={styles.bBtnText}>Add</Text>
+              </Pressable>
+            </View>
+          </View>
+          {at ? <View style={[styles.tail, { left: at.tail - 8, bottom: at.bottom - 8 }]} /> : null}
+        </Pressable>
+      </Modal>
+    </>
+  );
+}
+
 /** Small ▾ in a button's bottom-right corner: tapping it opens a list of choices. */
 export const MenuArrow = ({ color = C.dim }: { color?: string }) => (
   <MaterialCommunityIcons name="menu-down" size={14} color={color} style={styles.arrow} pointerEvents="none" />
