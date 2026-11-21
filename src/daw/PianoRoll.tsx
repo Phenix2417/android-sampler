@@ -107,6 +107,7 @@ function Editor({
   type G = { mode: 'scroll' | 'move' | 'resize' | 'none'; id?: string; x: number; y: number; moved: boolean; t0: number; len0: number; p0: number; sx: number; sy: number; tick: number; pitch: number; dx: number; dy: number; edge: number };
   const g = useRef<G>({ mode: 'none', x: 0, y: 0, moved: false, t0: 0, len0: 0, p0: 0, sx: 0, sy: 0, tick: 0, pitch: 0, dx: 0, dy: 0, edge: 0 });
   const edgeTimer = useRef<ReturnType<typeof setInterval> | null>(null);
+  const armed = useRef(false); // false until the first tap after opening
   /** The view stops 2 beats past the end of the pattern (where the ghost notes are). */
   const maxScrollX = (len = live.current.clip.length, ppt0 = live.current.ppt, w = live.current.size.w) => Math.max(0, len + GHOST - w / ppt0);
   const stopEdge = () => {
@@ -206,6 +207,11 @@ function Editor({
               const n = v.clip.notes.find((x) => x.id === st.id);
               if (n && n.pitch !== st.p0) preview(n.pitch);
             }
+            return;
+          }
+          // The first tap after the piano roll opens does nothing (drags still scroll).
+          if (!armed.current) {
+            armed.current = true;
             return;
           }
           if (st.id) {
