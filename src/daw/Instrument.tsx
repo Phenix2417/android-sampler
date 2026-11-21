@@ -101,16 +101,17 @@ function SamplerPanel({ track }: { track: Track }) {
 
   // Touch strip (MPC style): it sets whichever knob you touched last; with ZOOM on, it zooms
   // the waveform instead. The waveform view is kept per pad and reset when the sample changes.
-  const [focus, setFocus] = useState<'level' | 'tune' | 'start' | 'end'>('start');
-  const base = useRef({ level: 1, tune: 0, start: 0, end: 0 }); // values when a strip slide began
+  const [focus, setFocus] = useState<'level' | 'tune' | 'start' | 'end' | 'zoom'>('start');
+  const base = useRef({ level: 1, tune: 0, start: 0, end: 0, vs: 0, ve: 0 }); // values when a strip slide began
   const [view, setView] = useState<{ s: number; e: number }>({ s: 0, e: 0 });
   useEffect(() => setView({ s: 0, e: frames }), [selected, pad.version, frames]);
   const vs = Math.max(0, Math.min(view.s, frames));
   const ve = view.e > vs ? Math.min(view.e, frames) : frames;
-  const zoomBy = (f: number) => {
+  const zoomBy = (f: number, from = { s: vs, e: ve }) => {
     if (!frames) return;
     // Zoom around the marker being edited (End when End is focused, else Start).
     const anchor = focus === 'end' ? end : start;
+    const [vs, ve] = [from.s, from.e];
     const span = Math.max(256, Math.min(frames, (ve - vs) / f));
     let s0 = anchor - ((anchor - vs) / (ve - vs)) * span;
     s0 = Math.max(0, Math.min(frames - span, s0));
@@ -193,8 +194,7 @@ function SamplerPanel({ track }: { track: Track }) {
             />
           ))}
           <View style={styles.toolSep} />
-          <ToolButton icon="magnify-minus-outline" label="Zoom out" onPress={() => zoomBy(1 / 1.6)} />
-          <ToolButton icon="magnify-plus-outline" label="Zoom in" onPress={() => zoomBy(1.6)} />
+          <ToolButton icon="magnify" icon2="arrow-left-right" label="Strip: zoom" active={focus === 'zoom'} color="#ffffff" onPress={() => setFocus('zoom')} />
           <ToolButton icon="arrow-expand-horizontal" label="Fit whole sample" onPress={() => setView({ s: 0, e: frames })} />
           <ToolButton
             icon="crop"
@@ -257,15 +257,17 @@ function SamplerPanel({ track }: { track: Track }) {
       {/* ---- touch strip: one piece, as wide as the waveform; its ends zoom ---- */}
       {frames ? (
         <TouchStrip
-          label={`${focus.toUpperCase()}  ${focus === 'level' ? `${Math.round(pad.gain * 100)}%` : focus === 'tune' ? `${pad.pitch > 0 ? '+' : ''}${pad.pitch} st` : fmt(focus === 'start' ? start : end)}`}
+          label={focus === 'zoom' ? 'ZOOM  ← out · in →' : `${focus.toUpperCase()}  ${focus === 'level' ? `${Math.round(pad.gain * 100)}%` : focus === 'tune' ? `${pad.pitch > 0 ? '+' : ''}${pad.pitch} st` : fmt(focus === 'start' ? start : end)}`}
           onEnd={endGesture}
           onStart={() => {
-            base.current = { level: pad.gain, tune: pad.pitch, start, end };
+            base.current = { level: pad.gain, tune: pad.pitch, start, end, vs, ve };
             beginGesture();
           }}
           onDrag={(d) => {
             const b0 = base.current;
-            if (focus === 'level') setPad(selected, { gain: Math.max(0, Math.min(2, b0.level + d * 2)) }, false);
+            // Zoom: slide right = in, left = out (from the view when the slide began).
+            if (focus === 'zoom') zoomBy(Math.exp(d * 3), { s: b0.vs, e: b0.ve });
+            else if (focus === 'level') setPad(selected, { gain: Math.max(0, Math.min(2, b0.level + d * 2)) }, false);
             // Tune: semitone steps over -24…+24 (as on MPC Sample); one gap between the strip's
             // lines = one semitone (24 gaps across the strip).
             else if (focus === 'tune') setPad(selected, { pitch: Math.max(-24, Math.min(24, b0.tune + Math.round(d * 24))) }, false);
