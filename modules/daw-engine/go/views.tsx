@@ -5,7 +5,7 @@ import { GestureResponderEvent, LayoutChangeEvent, StyleSheet, Text, View } from
 
 import type { KeyboardProps, PadGridProps } from '../types';
 import { LIGHT_NEXT, LIGHT_OFF, padFill, parseBadge } from '../padLights';
-import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { FontAwesome5, MaterialCommunityIcons } from '@expo/vector-icons';
 import { PAD_BASE_NOTE } from '../types';
 import { GoDaw } from './GoDaw';
 
@@ -83,7 +83,7 @@ export function GoPadGrid({ slot, labels, selectedPad = -1, onPadDown, onPadUp, 
                   const bd = label ? parseBadge(badges?.[pad]) : null;
                   return bd ? (
                     <View style={styles.badge}>
-                      <MaterialCommunityIcons name={bd.icon} size={11} color="#fff" />
+                      {bd.icon === 'drum' ? <FontAwesome5 name="drum" size={9} color="#fff" /> : <MaterialCommunityIcons name={bd.icon} size={11} color="#fff" />}
                       {bd.num ? <Text style={styles.badgeNum}>{bd.num}</Text> : null}
                     </View>
                   ) : null;

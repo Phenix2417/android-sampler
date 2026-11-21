@@ -23,10 +23,10 @@ export function padFill(pressed: boolean, label: string, color: string | undefin
  * Pad status badge (top right): '' none, 'sample' a whole sample, 'kit' a built-in drum sound,
  * 'slice:N' slice N of a chopped sample.
  */
-export function parseBadge(b: string | undefined): { icon: 'content-cut' | 'waveform' | 'album'; num?: number } | null {
+export function parseBadge(b: string | undefined): { icon: 'content-cut' | 'waveform' | 'drum'; num?: number } | null {
   if (!b) return null;
   if (b.startsWith('slice:')) return { icon: 'content-cut', num: Number(b.slice(6)) };
-  if (b === 'kit') return { icon: 'album' }; // (no drum glyph in the icon font: a drum head)
+  if (b === 'kit') return { icon: 'drum' }; // FontAwesome5 drum
   if (b === 'sample') return { icon: 'waveform' };
   return null;
 }

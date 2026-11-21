@@ -118,10 +118,10 @@ class PadGridView(context: Context, appContext: AppContext) : ExpoView(context, 
       canvas.drawText("A%02d".format(pad + 1), r.left + 8 * density, r.top + 16 * density, numberPaint)
       val badge = if (label.isNotEmpty()) badges.getOrNull(pad).orEmpty() else ""
       if (badge.isNotEmpty()) {
-        // Symbol: ✂ + number for a slice, ∿ for a whole sample, ◉ for a kit sound.
+        // Symbol: ✂ + number for a slice, ∿ for a whole sample, a drum for a kit sound.
         val text = when {
           badge.startsWith("slice:") -> "\u2702" + badge.removePrefix("slice:")
-          badge == "kit" -> "\u25C9"
+          badge == "kit" -> "\uD83E\uDD41" // drum
           else -> "\u223F"
         }
         val tw = badgePaint.measureText(text)

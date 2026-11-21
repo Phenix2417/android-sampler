@@ -7,7 +7,7 @@ import type { KeyboardProps, PadGridProps } from '../types';
 import { PAD_BASE_NOTE } from '../types';
 import { Daw } from './WebDaw';
 import { LIGHT_NEXT, LIGHT_OFF, padFill, parseBadge } from '../padLights';
-import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { FontAwesome5, MaterialCommunityIcons } from '@expo/vector-icons';
 
 const NUM_PADS = 16;
 // MPC order: row 1 (bottom) = pads 1-4, row 4 (top) = pads 13-16.
@@ -71,7 +71,7 @@ export function PadGrid({ slot, labels, selectedPad = -1, onPadDown, onPadUp, li
                 const bd = label ? parseBadge(badges?.[pad]) : null;
                 return bd ? (
                   <span style={{ position: 'absolute', top: 4, right: 4, display: 'flex', alignItems: 'center', gap: 2, padding: '1px 4px', borderRadius: 5, background: 'rgba(0,0,0,0.42)', fontSize: 10, fontWeight: 800, pointerEvents: 'none' }}>
-                    <MaterialCommunityIcons name={bd.icon} size={12} color="#fff" />
+                    {bd.icon === 'drum' ? <FontAwesome5 name="drum" size={10} color="#fff" /> : <MaterialCommunityIcons name={bd.icon} size={12} color="#fff" />}
                     {bd.num ? bd.num : null}
                   </span>
                 ) : null;

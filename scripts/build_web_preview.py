@@ -17,7 +17,7 @@ js = open(glob.glob(f"{dist}/_expo/static/js/web/*.js")[0]).read()
 
 # Inline the icon fonts the app actually uses (others are never loaded) as data URIs, so the
 # single-file page needs no asset server.
-USED_FONTS = ("MaterialCommunityIcons",)
+USED_FONTS = ("MaterialCommunityIcons", "FontAwesome5_Solid")
 for m in set(re.findall(r'"(/assets/[^"]+\.ttf)"', js)):
     if os.path.basename(m).split(".")[0] in USED_FONTS:
         data = base64.b64encode(open(dist + m, "rb").read()).decode()
