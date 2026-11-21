@@ -5,9 +5,7 @@ export const BAR = PPQ * 4; // 4/4 only
 /** pan -1..1 and cents (fine tune) are per-note; missing = 0. */
 export type Note = { id: string; tick: number; length: number; pitch: number; vel: number; pan?: number; cents?: number };
 
-/** MIDI clips that share a patternId are linked: editing one edits them all (see syncPatterns). */
-export type MidiClip = { id: string; kind: 'midi'; start: number; length: number; notes: Note[]; patternId?: string };
-export type Pattern = { id: string; name: string };
+export type MidiClip = { id: string; kind: 'midi'; start: number; length: number; notes: Note[] };
 export type AudioClip = {
   id: string;
   kind: 'audio';
@@ -64,13 +62,16 @@ export type Track = {
   inputSource?: 'mic' | 'phone' | 'browser';
   fx: Fx;
   clips: Clip[];
-  /** Instrument tracks: the patterns their MIDI clips play. */
-  patterns?: Pattern[];
   synth: number[];
   pads: PadState[];
 };
 
+/** A composition: every track's clips plus the loop. The active one lives in tracks[].clips. */
+export type Pattern = { id: string; name: string; clips: Record<string, Clip[]>; loopStart: number; loopEnd: number };
+
 export type Project = {
+  patterns: Pattern[];
+  activePattern: string;
   bpm: number;
   loopOn: boolean;
   loopStart: number;
@@ -132,7 +133,6 @@ export function newTrack(project: Project, type: TrackType, synthDefaults: numbe
     armed: false,
     fx: defaultFx(),
     clips: [],
-    patterns: [],
     synth: [...synthDefaults],
     pads: Array.from({ length: 16 }, emptyPad),
   };
@@ -151,56 +151,55 @@ export function formatPosition(tick: number) {
 export const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 export const noteName = (p: number) => `${NOTE_NAMES[p % 12]}${Math.floor(p / 12) - 1}`;
 
-/** Next free "Pattern N" name on a track. */
-export function nextPatternName(t: Track) {
-  const used = new Set((t.patterns ?? []).map((x) => x.name));
-  let n = (t.patterns ?? []).length + 1;
+/** Next free "Pattern N" name. */
+export function nextPatternName(p: Project) {
+  const used = new Set(p.patterns.map((x) => x.name));
+  let n = p.patterns.length + 1;
   while (used.has(`Pattern ${n}`)) n++;
   return `Pattern ${n}`;
 }
 
-/**
- * Keeps patterns consistent after every edit:
- *  - a MIDI clip without a pattern gets a new one of its own;
- *  - when a clip's notes change, every other clip of the same pattern gets the same notes;
- *  - a newly placed clip of an existing pattern takes that pattern's notes.
- */
-export function syncPatterns(prev: Project | null, next: Project): Project {
-  const prevClips = new Map<string, Clip>();
-  prev?.tracks.forEach((t) => t.clips.forEach((c) => prevClips.set(c.id, c)));
-  let changed = false;
-  const tracks = next.tracks.map((t) => {
-    if (t.type === 'audio') return t;
-    let patterns = t.patterns ?? [];
-    let tChanged = !t.patterns;
-    let clips = t.clips.map((c) => {
-      if (c.kind !== 'midi' || c.patternId) return c;
-      const pat = { id: uid('p'), name: nextPatternName({ ...t, patterns }) };
-      patterns = [...patterns, pat];
-      tChanged = true;
-      return { ...c, patternId: pat.id };
-    });
-    // Source notes per pattern: an edited clip wins, else any clip that already existed.
-    const source = new Map<string, Note[]>();
-    for (const c of clips) {
-      if (c.kind !== 'midi') continue;
-      const old = prevClips.get(c.id);
-      if (old && old.kind === 'midi' && old.notes !== c.notes && old.patternId === c.patternId) source.set(c.patternId!, c.notes);
-    }
-    for (const c of clips) {
-      if (c.kind !== 'midi' || source.has(c.patternId!)) continue;
-      if (prevClips.has(c.id) && (prevClips.get(c.id) as MidiClip).patternId === c.patternId) source.set(c.patternId!, c.notes);
-    }
-    clips = clips.map((c) => {
-      if (c.kind !== 'midi') return c;
-      const notes = source.get(c.patternId!);
-      if (!notes || notes === c.notes) return c;
-      tChanged = true;
-      return { ...c, notes };
-    });
-    if (!tChanged) return t;
-    changed = true;
-    return { ...t, clips, patterns };
-  });
-  return changed ? { ...next, tracks } : next;
+/** Saves the live clips into the active pattern's slot. */
+export function stashPattern(p: Project): Pattern[] {
+  const clips: Record<string, Clip[]> = {};
+  p.tracks.forEach((t) => (clips[t.id] = t.clips));
+  return p.patterns.map((x) => (x.id === p.activePattern ? { ...x, clips, loopStart: p.loopStart, loopEnd: p.loopEnd } : x));
 }
+
+/** Makes another pattern the live one. */
+export function switchPattern(p: Project, id: string): Project {
+  if (id === p.activePattern) return p;
+  const patterns = stashPattern(p);
+  const target = patterns.find((x) => x.id === id);
+  if (!target) return p;
+  return {
+    ...p,
+    patterns,
+    activePattern: id,
+    loopStart: target.loopStart,
+    loopEnd: target.loopEnd,
+    tracks: p.tracks.map((t) => ({ ...t, clips: target.clips[t.id] ?? [] })),
+  };
+}
+
+/** Adds a pattern (empty, or a copy of the live one with fresh ids) and switches to it. */
+export function addPattern(p: Project, copy: boolean): Project {
+  const clips: Record<string, Clip[]> = {};
+  if (copy)
+    p.tracks.forEach(
+      (t) => (clips[t.id] = t.clips.map((c) => (c.kind === 'midi' ? { ...c, id: uid('c'), notes: c.notes.map((n) => ({ ...n, id: uid('n') })) } : { ...c, id: uid('c') }))),
+    );
+  const pat: Pattern = { id: uid('p'), name: nextPatternName(p), clips, loopStart: p.loopStart, loopEnd: p.loopEnd };
+  return switchPattern({ ...p, patterns: [...p.patterns, pat] }, pat.id);
+}
+
+export function deletePattern(p: Project, id: string): Project {
+  if (p.patterns.length < 2) return p;
+  const idx = p.patterns.findIndex((x) => x.id === id);
+  const next = id === p.activePattern ? switchPattern(p, p.patterns[idx === 0 ? 1 : idx - 1].id) : p;
+  return { ...next, patterns: next.patterns.filter((x) => x.id !== id) };
+}
+
+/** Clip count of a pattern (live clips for the active one). */
+export const patternClipCount = (p: Project, pat: Pattern) =>
+  pat.id === p.activePattern ? p.tracks.reduce((n, t) => n + t.clips.length, 0) : Object.values(pat.clips).reduce((n, c) => n + c.length, 0);

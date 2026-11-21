@@ -1,7 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 
 import { Daw, TransportState } from '../../modules/daw-engine';
-import { BAR, markSlotUsed, newTrack, Project, syncPatterns, Track, TYPE_CODE } from './model';
+import { BAR, markSlotUsed, newTrack, Project, Track, TYPE_CODE } from './model';
 import { serialize } from './serialize';
 import { SYNTH_DEFAULT, SYNTH_PRESETS } from './synth';
 
@@ -85,7 +85,7 @@ export const useStore = () => {
 };
 
 function initialProject(): Project {
-  const p: Project = { bpm: 110, loopOn: true, loopStart: 0, loopEnd: BAR * 4, masterVolume: 0.9, metronome: false, quantizeRecording: true, tracks: [] };
+  const p: Project = { patterns: [{ id: 'p1', name: 'Pattern 1', clips: {}, loopStart: 0, loopEnd: BAR * 4 }], activePattern: 'p1', bpm: 110, loopOn: true, loopStart: 0, loopEnd: BAR * 4, masterVolume: 0.9, metronome: false, quantizeRecording: true, tracks: [] };
   const drums = newTrack(p, 'sampler', SYNTH_DEFAULT)!;
   markSlotUsed(drums.slot);
   KIT_NAMES.forEach((label, i) => (drums.pads[i] = { ...drums.pads[i], label, version: 1 }));
@@ -116,7 +116,7 @@ function initialProject(): Project {
     length: BAR * 2,
     notes: bassLine.map((pitch, i) => ({ id: `b${i}`, tick: i * BAR * 0.25, length: BAR * 0.2, pitch, vel: 0.85 })),
   });
-  return syncPatterns(null, p);
+  return p;
 }
 
 export function StoreProvider({ children }: { children: React.ReactNode }) {
@@ -137,9 +137,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const update = useCallback(
     (fn: (p: Project) => Project, record = true) => {
       const prev = projectRef.current;
-      const raw = fn(prev);
-      if (raw === prev) return;
-      const next = syncPatterns(prev, raw);
+      const next = fn(prev);
+      if (next === prev) return;
       if (record && !gestureStart.current) {
         past.current.push(prev);
         if (past.current.length > 100) past.current.shift();

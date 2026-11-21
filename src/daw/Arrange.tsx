@@ -6,7 +6,7 @@ import { Daw, MAX_TRACKS, PPQ, useEngineCacheVersion } from '../../modules/daw-e
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 
 import { C, IconButton } from '../ui';
-import { AudioClip, BAR, Clip, MidiClip, newTrack, nextPatternName, Project, ticksToFrames, Track, TrackType, uid } from './model';
+import { addPattern, AudioClip, BAR, Clip, deletePattern, MidiClip, newTrack, patternClipCount, Project, switchPattern, ticksToFrames, Track, TrackType, uid } from './model';
 import { useStore, useTransportListener } from './store';
 import { SYNTH_DEFAULT } from './synth';
 
@@ -25,11 +25,9 @@ export function Arrange({ onOpenClip, focus = false }: { onOpenClip: (clipId: st
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [addOpen, setAddOpen] = useState(false);
   const [patOpen, setPatOpen] = useState(false);
-  /** Per track: the pattern a double-tap on an empty spot places. */
-  const [brush, setBrush] = useState<Record<string, string>>({});
 
-  const view = useRef({ ppt, scrollTick, scrollY, size, project, selectedClipId, brush });
-  view.current = { ppt, scrollTick, scrollY, size, project, selectedClipId, brush };
+  const view = useRef({ ppt, scrollTick, scrollY, size, project, selectedClipId });
+  view.current = { ppt, scrollTick, scrollY, size, project, selectedClipId };
 
   const snapUnit = () => (view.current.ppt * PPQ >= 22 ? PPQ : BAR);
   const snap = (t: number) => Math.round(t / snapUnit()) * snapUnit();
@@ -124,9 +122,7 @@ export function Arrange({ onOpenClip, focus = false }: { onOpenClip: (clipId: st
           const dbl = now - lastTap.current.time < 400 && lastTap.current.lane === st.lane && lastTap.current.bar === bar;
           lastTap.current = { time: now, lane: st.lane, bar };
           if (dbl && track.type !== 'audio') {
-            const patternId = currentPattern(track, v.brush[track.id]);
-            const same = track.clips.find((c): c is MidiClip => c.kind === 'midi' && !!patternId && c.patternId === patternId);
-            const clip: MidiClip = { id: uid('c'), kind: 'midi', start: bar * BAR, length: same?.length ?? BAR, notes: same?.notes ?? [], patternId };
+            const clip: MidiClip = { id: uid('c'), kind: 'midi', start: bar * BAR, length: BAR, notes: [] };
             updateTrack(track.id, (t) => ({ ...t, clips: [...t.clips, clip] }));
             selectClip(clip.id);
           }
@@ -205,32 +201,11 @@ export function Arrange({ onOpenClip, focus = false }: { onOpenClip: (clipId: st
   };
 
   const selected = project.tracks.flatMap((t) => t.clips.map((c) => ({ t, c }))).find((x) => x.c.id === selectedClipId);
-
-  // ---------------- patterns ----------------
-  // The drop-down works on the selected clip's track (or the selected track): with a MIDI clip
-  // selected it switches that clip's pattern; otherwise it picks what a double-tap places.
-  const patTrack = selected?.t ?? project.tracks.find((t) => t.id === selectedTrackId);
-  const selMidi = selected?.c.kind === 'midi' ? selected.c : null;
-  const curPat = patTrack ? (selMidi?.patternId ?? currentPattern(patTrack, brush[patTrack.id])) : undefined;
-  const patName = patTrack?.patterns?.find((x) => x.id === curPat)?.name ?? 'Pattern';
-
-  const usePattern = (patternId: string, notesFrom?: MidiClip) => {
-    if (!patTrack) return;
-    setBrush((b) => ({ ...b, [patTrack.id]: patternId }));
-    if (!selMidi) return;
-    update((p) =>
-      mapTracks(p, (t) => {
-        if (t.id !== patTrack.id) return t;
-        const src = notesFrom ?? t.clips.find((c): c is MidiClip => c.kind === 'midi' && c.patternId === patternId && c.id !== selMidi.id);
-        return { ...t, clips: t.clips.map((c) => (c.id === selMidi.id && c.kind === 'midi' ? { ...c, patternId, notes: src ? src.notes.map((n) => ({ ...n })) : [] } : c)) };
-      }),
-    );
-  };
-  const newPattern = (clone: boolean) => {
-    if (!patTrack) return;
-    const pat = { id: uid('p'), name: nextPatternName(patTrack) };
-    update((p) => mapTracks(p, (t) => (t.id === patTrack.id ? { ...t, patterns: [...(t.patterns ?? []), pat] } : t)));
-    usePattern(pat.id, clone && selMidi ? selMidi : undefined);
+  const patName = project.patterns.find((x) => x.id === project.activePattern)?.name ?? 'Pattern';
+  const patAction = (fn: (p: Project) => Project) => {
+    selectClip(null);
+    update(fn);
+    setPatOpen(false);
   };
 
   const visibleBars = size.w > 0 ? Math.ceil(size.w / (ppt * BAR)) + 1 : 0;
@@ -318,21 +293,18 @@ export function Arrange({ onOpenClip, focus = false }: { onOpenClip: (clipId: st
 
       {focus ? null : (
       <View style={styles.toolbar}>
-        {patTrack && patTrack.type !== 'audio' ? (
-          <Pressable
-            onPress={() => setPatOpen(true)}
-            hitSlop={4}
-            accessibilityRole="button"
-            accessibilityLabel="Patterns"
-            style={({ pressed }) => [styles.patBtn, selected && styles.patBtnCompact, pressed && { opacity: 0.6 }]}
-          >
-            {selected ? null : <View style={[styles.patDot, { backgroundColor: patTrack.color }]} />}
-            <Text style={styles.patText} numberOfLines={1}>
-              {selected ? shortName(patName) : patName}
-            </Text>
-            <MaterialCommunityIcons name="menu-down" size={18} color={selected ? patTrack.color : C.dim} />
-          </Pressable>
-        ) : null}
+        <Pressable
+          onPress={() => setPatOpen(true)}
+          hitSlop={4}
+          accessibilityRole="button"
+          accessibilityLabel="Patterns"
+          style={({ pressed }) => [styles.patBtn, selected && styles.patBtnCompact, pressed && { opacity: 0.6 }]}
+        >
+          <Text style={styles.patText} numberOfLines={1}>
+            {selected ? shortName(patName) : patName}
+          </Text>
+          <MaterialCommunityIcons name="menu-down" size={18} color={C.accent} />
+        </Pressable>
         {selected ? (
           <>
             {selected.c.kind === 'midi' ? <IconButton icon="pencil-outline" label="Edit notes" onPress={() => onOpenClip(selected.c.id)} active /> : null}
@@ -361,56 +333,41 @@ export function Arrange({ onOpenClip, focus = false }: { onOpenClip: (clipId: st
       </View>
       )}
 
-      {patOpen && patTrack ? (
+      {patOpen ? (
         <Pressable style={styles.menuScrim} onPress={() => setPatOpen(false)}>
           <View style={styles.menu}>
-            <Text style={styles.menuTitle}>
-              Patterns · {patTrack.name}
-              {selMidi ? ' · selected clip' : ''}
-            </Text>
-            <ScrollView style={{ maxHeight: 320 }}>
-              {(patTrack.patterns ?? []).map((pat) => {
-                const uses = patTrack.clips.filter((c) => c.kind === 'midi' && c.patternId === pat.id).length;
-                const on = pat.id === curPat;
+            <Text style={styles.menuTitle}>Patterns</Text>
+            <ScrollView style={{ maxHeight: 340 }}>
+              {project.patterns.map((pat) => {
+                const on = pat.id === project.activePattern;
+                const n = patternClipCount(project, pat);
                 return (
                   <Pressable
                     key={pat.id}
-                    onPress={() => {
-                      if (!on) usePattern(pat.id);
-                      setPatOpen(false);
-                    }}
-                    style={({ pressed }) => [styles.patRow, on && { backgroundColor: patTrack.color + '26' }, pressed && { backgroundColor: '#ffffff14' }]}
+                    onPress={() => patAction((p) => switchPattern(p, pat.id))}
+                    style={({ pressed }) => [styles.patRow, on && { backgroundColor: C.accent + '26' }, pressed && { backgroundColor: '#ffffff14' }]}
                   >
-                    <MaterialCommunityIcons name={on ? 'check' : 'grid'} size={18} color={on ? patTrack.color : C.dim} />
+                    <MaterialCommunityIcons name={on ? 'check' : 'view-sequential-outline'} size={18} color={on ? C.accent : C.dim} />
                     <Text style={[styles.menuName, { flex: 1 }]}>{pat.name}</Text>
-                    <Text style={styles.menuDesc}>{uses ? `×${uses}` : 'unused'}</Text>
+                    <Text style={styles.menuDesc}>{n ? `${n} clip${n === 1 ? '' : 's'}` : 'empty'}</Text>
+                    {project.patterns.length > 1 ? (
+                      <Pressable onPress={() => patAction((p) => deletePattern(p, pat.id))} hitSlop={8} accessibilityLabel={`Delete ${pat.name}`} style={styles.patDel}>
+                        <MaterialCommunityIcons name="trash-can-outline" size={18} color="#ff8a80" />
+                      </Pressable>
+                    ) : null}
                   </Pressable>
                 );
               })}
             </ScrollView>
             <View style={styles.patSep} />
-            <Pressable
-              onPress={() => {
-                newPattern(false);
-                setPatOpen(false);
-              }}
-              style={({ pressed }) => [styles.patRow, pressed && { backgroundColor: '#ffffff14' }]}
-            >
+            <Pressable onPress={() => patAction((p) => addPattern(p, false))} style={({ pressed }) => [styles.patRow, pressed && { backgroundColor: '#ffffff14' }]}>
               <MaterialCommunityIcons name="plus" size={18} color={C.accent} />
-              <Text style={styles.menuName}>New pattern</Text>
+              <Text style={styles.menuName}>New empty pattern</Text>
             </Pressable>
-            {selMidi ? (
-              <Pressable
-                onPress={() => {
-                  newPattern(true);
-                  setPatOpen(false);
-                }}
-                style={({ pressed }) => [styles.patRow, pressed && { backgroundColor: '#ffffff14' }]}
-              >
-                <MaterialCommunityIcons name="content-duplicate" size={18} color={C.accent} />
-                <Text style={styles.menuName}>Make unique (copy)</Text>
-              </Pressable>
-            ) : null}
+            <Pressable onPress={() => patAction((p) => addPattern(p, true))} style={({ pressed }) => [styles.patRow, pressed && { backgroundColor: '#ffffff14' }]}>
+              <MaterialCommunityIcons name="content-duplicate" size={18} color={C.accent} />
+              <Text style={styles.menuName}>Duplicate {patName}</Text>
+            </Pressable>
           </View>
         </Pressable>
       ) : null}
@@ -451,12 +408,6 @@ const TRACK_KINDS: { type: TrackType; name: string; icon: string; desc: string }
   { type: 'audio', name: 'Audio', icon: '◉', desc: 'Record the mic or import an audio file' },
 ];
 
-/** The pattern a track is "on": the chosen one if it still exists, else its last pattern. */
-function currentPattern(t: Track, chosen?: string) {
-  const pats = t.patterns ?? [];
-  if (chosen && pats.some((x) => x.id === chosen)) return chosen;
-  return pats[pats.length - 1]?.id;
-}
 const shortName = (n: string) => n.replace(/^Pattern\s*/, 'P');
 
 let tickNow = 0;
@@ -589,9 +540,8 @@ function splitClip(p: Project, id: string, at: number): Project {
     const cut = at - c.start;
     let a: Clip, b: Clip;
     if (c.kind === 'midi') {
-      // The two halves differ from the pattern, so each becomes a pattern of its own.
-      a = { ...c, patternId: undefined, length: cut, notes: c.notes.filter((n) => n.tick < cut).map((n) => ({ ...n, length: Math.min(n.length, cut - n.tick) })) };
-      b = { ...c, patternId: undefined, id: uid('c'), start: at, length: c.length - cut, notes: c.notes.filter((n) => n.tick >= cut).map((n) => ({ ...n, id: uid('n'), tick: n.tick - cut })) };
+      a = { ...c, length: cut, notes: c.notes.filter((n) => n.tick < cut).map((n) => ({ ...n, length: Math.min(n.length, cut - n.tick) })) };
+      b = { ...c, id: uid('c'), start: at, length: c.length - cut, notes: c.notes.filter((n) => n.tick >= cut).map((n) => ({ ...n, id: uid('n'), tick: n.tick - cut })) };
     } else {
       const bpm = p.bpm;
       a = { ...c, length: cut };
@@ -625,11 +575,11 @@ const styles = StyleSheet.create({
   headerBtns: { flexDirection: 'row', gap: 4 },
   hb: { width: 22, height: 20, borderRadius: 4, backgroundColor: C.raised, alignItems: 'center', justifyContent: 'center' },
   hbText: { color: C.text, fontSize: 10, fontWeight: '800' },
-  patBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 40, paddingLeft: 10, paddingRight: 4, borderRadius: 8, backgroundColor: C.raised, flexShrink: 1, minWidth: 0, maxWidth: 170 },
+  patBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, height: 40, paddingLeft: 10, paddingRight: 4, borderRadius: 8, backgroundColor: C.raised, flexShrink: 1, maxWidth: 170 },
   patBtnCompact: { paddingLeft: 8, paddingRight: 0, gap: 0, flexShrink: 0 },
-  patDot: { width: 8, height: 8, borderRadius: 4 },
   patText: { color: C.text, fontSize: 13, fontWeight: '700', flexShrink: 1 },
   patRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, paddingHorizontal: 12, borderRadius: 10 },
+  patDel: { padding: 4 },
   patSep: { height: 1, backgroundColor: C.line, marginVertical: 4 },
   toolbar: { flexDirection: 'row', alignItems: 'center', gap: 4, padding: 6, backgroundColor: C.panel, borderTopWidth: 1, borderTopColor: C.line, minHeight: 52 },
   zoom: { flexDirection: 'row', gap: 4, flexShrink: 0 },
