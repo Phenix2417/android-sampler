@@ -10,7 +10,7 @@ import { useStore, useTransportListener } from './store';
 import { useHelp } from './help';
 import { PatternRuler, RULER_H } from './PatternRuler';
 import { useBottomInset, useZoomHandler } from './zoom';
-import { BarLength, BarPattern, BarSpacer, BottomBar } from './BottomBar';
+import { BarErase, BarLength, BarPattern, BarSpacer, BottomBar } from './BottomBar';
 import { IconButton } from '../ui';
 
 const KEYS_W = 64;
@@ -333,16 +333,6 @@ function Editor({
               <MaterialCommunityIcons name="format-align-justify" size={18} color={C.text} />
               <Text style={styles.moreText}>Quantize to {GRIDS[grid].label}</Text>
             </Pressable>
-            <Pressable
-              onPress={() => {
-                setClip((c) => ({ ...c, notes: [] }));
-                setMore(false);
-              }}
-              style={({ pressed }) => [styles.moreRow, pressed && { backgroundColor: '#ffffff14' }]}
-            >
-              <MaterialCommunityIcons name="eraser" size={18} color="#ff8a80" />
-              <Text style={[styles.moreText, { color: '#ff8a80' }]}>Clear {track.name}</Text>
-            </Pressable>
           </View>
         </Pressable>
       </Modal>
@@ -494,6 +484,7 @@ function Editor({
           >
             <IconButton icon="dots-horizontal" label="More" onPress={openMore} />
           </View>
+          <BarErase label="Clear this track's notes" onConfirm={() => setClip((c) => ({ ...c, notes: [] }))} />
           <BarSpacer />
           <BarLength bars={Math.round(clip.length / BAR)} onChange={(n) => setLength(Math.max(1, Math.min(64, n)))} max={64} />
         </BottomBar>

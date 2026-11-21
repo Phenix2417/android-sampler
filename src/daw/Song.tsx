@@ -7,7 +7,7 @@ import { C } from '../ui';
 import { activePattern, BAR, Project, songLayout, uid } from './model';
 import { useStore, useTransportListener } from './store';
 import { HelpPressable } from './help';
-import { BarPattern, BarSpacer, BottomBar } from './BottomBar';
+import { BarErase, BarPattern, BarSpacer, BottomBar } from './BottomBar';
 
 const fmtTime = (ticks: number, bpm: number) => {
   const sec = Math.round((ticks / BAR) * 4 * (60 / bpm));
@@ -109,6 +109,7 @@ export function Song({ onEditPattern }: { onEditPattern: () => void }) {
             <MaterialCommunityIcons name="playlist-play" size={18} color={project.songMode ? '#000' : C.text} />
             <Text style={[styles.modeText, project.songMode && { color: '#000' }]}>{project.songMode ? 'Song mode' : 'Song mode off'}</Text>
           </HelpPressable>
+        <BarErase label="Clear song" disabled={project.song.length === 0} onConfirm={() => setSong(() => [])} />
         <BarSpacer />
         <Text style={styles.sub}>
           {Math.round(total / BAR)} bars · {fmtTime(total, project.bpm)}

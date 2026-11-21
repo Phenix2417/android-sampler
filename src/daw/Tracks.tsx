@@ -1,4 +1,4 @@
-import { BarLength, BarPattern, BarSpacer, BottomBar } from "./BottomBar";
+import { BarErase, BarLength, BarPattern, BarSpacer, BottomBar } from "./BottomBar";
 import { HelpPressable, useHelp } from "./help";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import React, { useMemo, useRef, useState } from "react";
@@ -120,7 +120,7 @@ export function Tracks({
         ? {
             ...p,
             patterns: p.patterns.map((x) =>
-              x.id === cur.id ? trimPart({ ...x, notes: { ...x.notes, [id]: [] } }, p.tracks.map((t) => t.id), id) : x,
+              x.id === cur.id ? trimPart({ ...x, notes: { ...x.notes, [id]: [] }, audio: x.audio ? { ...x.audio, [id]: [] } : x.audio }, p.tracks.map((t) => t.id), id) : x,
             ),
           }
         : p;
@@ -256,22 +256,8 @@ export function Tracks({
               color="#ff8a80"
               onPress={() => deleteAudio(selAudio.tid, selAudio.c.id)}
             />
-          ) : sel && sel.type !== "audio" ? (
-            <>
-              <IconButton
-                icon="pencil-outline"
-                label="Edit notes"
-                onPress={() => onOpenPianoRoll(sel.id)}
-                active
-              />
-              <IconButton
-                icon="eraser"
-                label="Clear this track's notes"
-                color="#ff8a80"
-                onPress={() => clearTrack(sel.id)}
-              />
-            </>
           ) : null}
+          <BarErase label="Clear this track's notes" disabled={!sel} onConfirm={() => sel && clearTrack(sel.id)} />
           <BarSpacer />
           <BarLength bars={partBars} onChange={setLength} />
         </BottomBar>
