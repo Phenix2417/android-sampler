@@ -18,3 +18,15 @@ export function padFill(pressed: boolean, label: string, color: string | undefin
   if (mode === LIGHT_NEXT) return '#2b2b31';
   return label ? '#3a3a40' : '#202024';
 }
+
+/**
+ * Pad status badge (top right): '' none, 'sample' a whole sample, 'kit' a built-in drum sound,
+ * 'slice:N' slice N of a chopped sample.
+ */
+export function parseBadge(b: string | undefined): { icon: 'content-cut' | 'waveform' | 'album'; num?: number } | null {
+  if (!b) return null;
+  if (b.startsWith('slice:')) return { icon: 'content-cut', num: Number(b.slice(6)) };
+  if (b === 'kit') return { icon: 'album' }; // (no drum glyph in the icon font: a drum head)
+  if (b === 'sample') return { icon: 'waveform' };
+  return null;
+}

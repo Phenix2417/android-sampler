@@ -6,13 +6,14 @@ import { View } from 'react-native';
 import type { KeyboardProps, PadGridProps } from '../types';
 import { PAD_BASE_NOTE } from '../types';
 import { Daw } from './WebDaw';
-import { LIGHT_NEXT, LIGHT_OFF, padFill } from '../padLights';
+import { LIGHT_NEXT, LIGHT_OFF, padFill, parseBadge } from '../padLights';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 
 const NUM_PADS = 16;
 // MPC order: row 1 (bottom) = pads 1-4, row 4 (top) = pads 13-16.
 const ORDER = [12, 13, 14, 15, 8, 9, 10, 11, 4, 5, 6, 7, 0, 1, 2, 3];
 
-export function PadGrid({ slot, labels, selectedPad = -1, onPadDown, onPadUp, lightColors, lightModes, muted, style }: PadGridProps) {
+export function PadGrid({ slot, labels, selectedPad = -1, onPadDown, onPadUp, lightColors, lightModes, muted, badges, style }: PadGridProps) {
   const pointers = useRef(new Map<number, number>());
   const [pressed, setPressed] = useState<number[]>(() => Array(NUM_PADS).fill(0));
   const bump = (pad: number, d: number) =>
@@ -66,6 +67,15 @@ export function PadGrid({ slot, labels, selectedPad = -1, onPadDown, onPadUp, li
               }}
             >
               <span style={{ position: 'absolute', top: 6, left: 8, fontSize: 10, opacity: mode === LIGHT_OFF ? 0.2 : 0.55 }}>A{String(pad + 1).padStart(2, '0')}</span>
+              {(() => {
+                const bd = label ? parseBadge(badges?.[pad]) : null;
+                return bd ? (
+                  <span style={{ position: 'absolute', top: 4, right: 4, display: 'flex', alignItems: 'center', gap: 2, padding: '1px 4px', borderRadius: 5, background: 'rgba(0,0,0,0.42)', fontSize: 10, fontWeight: 800, pointerEvents: 'none' }}>
+                    <MaterialCommunityIcons name={bd.icon} size={12} color="#fff" />
+                    {bd.num ? bd.num : null}
+                  </span>
+                ) : null;
+              })()}
               {mode === LIGHT_NEXT ? (
                 <span style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 13, fontWeight: 800 }}>NEXT</span>
               ) : null}

@@ -4,7 +4,8 @@ import { useRef, useState } from 'react';
 import { GestureResponderEvent, LayoutChangeEvent, StyleSheet, Text, View } from 'react-native';
 
 import type { KeyboardProps, PadGridProps } from '../types';
-import { LIGHT_NEXT, LIGHT_OFF, padFill } from '../padLights';
+import { LIGHT_NEXT, LIGHT_OFF, padFill, parseBadge } from '../padLights';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { PAD_BASE_NOTE } from '../types';
 import { GoDaw } from './GoDaw';
 
@@ -26,7 +27,7 @@ const changed = (e: GestureResponderEvent) => (e.nativeEvent.changedTouches ?? [
 // MPC order: pad 1 bottom-left.
 const ORDER = [12, 13, 14, 15, 8, 9, 10, 11, 4, 5, 6, 7, 0, 1, 2, 3];
 
-export function GoPadGrid({ slot, labels, selectedPad = -1, onPadDown, onPadUp, lightColors, lightModes, muted, style }: PadGridProps) {
+export function GoPadGrid({ slot, labels, selectedPad = -1, onPadDown, onPadUp, lightColors, lightModes, muted, badges, style }: PadGridProps) {
   const t = useLocalTouches();
   const fingers = useRef(new Map<string, number>());
   const [pressed, setPressed] = useState<number[]>(() => Array(16).fill(0));
@@ -78,6 +79,15 @@ export function GoPadGrid({ slot, labels, selectedPad = -1, onPadDown, onPadUp, 
               <View style={[styles.pad, { backgroundColor: padFill(pressed[pad] > 0, label, lightColors?.[pad], mode) }, (pad === selectedPad || mode === LIGHT_NEXT) && styles.padSel]}>
                 <Text style={[styles.num, mode === LIGHT_OFF && { opacity: 0.35 }]}>A{String(pad + 1).padStart(2, '0')}</Text>
                 {mode === LIGHT_NEXT ? <Text style={styles.next}>NEXT</Text> : null}
+                {(() => {
+                  const bd = label ? parseBadge(badges?.[pad]) : null;
+                  return bd ? (
+                    <View style={styles.badge}>
+                      <MaterialCommunityIcons name={bd.icon} size={11} color="#fff" />
+                      {bd.num ? <Text style={styles.badgeNum}>{bd.num}</Text> : null}
+                    </View>
+                  ) : null;
+                })()}
                 {label ? (
                   <Text style={styles.label} numberOfLines={1}>
                     {label}
@@ -176,6 +186,8 @@ export function GoKeyboard({ slot, baseNote, octaves = 2, style }: KeyboardProps
 }
 
 const styles = StyleSheet.create({
+  badge: { position: 'absolute', top: 4, right: 4, flexDirection: 'row', alignItems: 'center', gap: 2, paddingHorizontal: 4, paddingVertical: 1, borderRadius: 5, backgroundColor: '#0000006b' },
+  badgeNum: { color: '#fff', fontSize: 10, fontWeight: '800' },
   next: { position: 'absolute', alignSelf: 'center', top: '42%', color: '#fff', fontSize: 13, fontWeight: '800' },
   grid: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', padding: 4 },
   cell: { width: '25%', height: '25%', padding: 4 },

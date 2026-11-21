@@ -92,6 +92,8 @@ export type PadGridProps = ViewProps & {
   /** Pad light colors ("#rrggbb", "" none) and modes (see padLights.ts), per pad. */
   lightColors?: string[];
   lightModes?: number[];
+  /** Status badge per pad (top right): '' | 'sample' | 'kit' | 'slice:N'. */
+  badges?: string[];
   /** Touches only send events; JS decides what plays (Chop Mode). */
   muted?: boolean;
   /** The last finger left the pad (sent after the note-off). */

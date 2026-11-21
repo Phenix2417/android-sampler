@@ -202,6 +202,8 @@ function SamplerPanel({ track }: { track: Track }) {
       // Sampler: pads with a sound glow in their color (MPC Sample), empty pads are dark.
       lightColors={track.type === 'sampler' ? track.pads.map((p) => p.color ?? '') : undefined}
       lightModes={track.type === 'sampler' ? track.pads.map((p) => (p.label ? LIGHT_DIM : LIGHT_OFF)) : undefined}
+      // Status badge: a built-in kit sound or a loaded sample.
+      badges={track.pads.map((p) => (!p.label ? '' : (KIT_NAMES as readonly string[]).includes(p.label) ? 'kit' : 'sample'))}
       onPadDown={(e) => {
         const p = e.nativeEvent.pad;
         setSelected(p);
@@ -710,6 +712,12 @@ function ChopPanel({ track, landscape }: { track: Track; landscape: boolean }) {
     return () => clearInterval(id);
   }, [waiting]);
   const playingSlice = playhead === undefined ? -1 : chop.markers.findIndex((m, i) => playhead >= m && playhead < sliceEnd(i));
+  // Badges: slice number for pads of a chopped sample, a waveform for a whole sample.
+  const badges = track.pads.map((q, k) => {
+    if (!q.label) return '';
+    const g = groupOf(k) ?? (k >= src && k < src + N && valid ? chop : undefined);
+    return g && g.markers.length > 1 ? `slice:${k - g.src + 1}` : 'sample';
+  });
   const lightColors = track.pads.map((q, k) => (q.label ? (q.color ?? RAINBOW[k % RAINBOW.length]) : ''));
   const lightModes = track.pads.map((_, k) => {
     const i = k - src;
@@ -906,12 +914,12 @@ function ChopPanel({ track, landscape }: { track: Track; landscape: boolean }) {
       </View>
 
       {/* ---- pads ---- */}
-      <ChopPads track={track} selected={src + s} lightColors={lightColors} lightModes={lightModes} onPadDown={onPadDown} onPadUp={onPadUp} landscape={landscape} />
+      <ChopPads track={track} selected={src + s} badges={badges} lightColors={lightColors} lightModes={lightModes} onPadDown={onPadDown} onPadUp={onPadUp} landscape={landscape} />
     </View>
   );
 }
 
-function ChopPads(props: { track: Track; selected: number; lightColors: string[]; lightModes: number[]; onPadDown: (p: number) => void; onPadUp: (p: number) => void; landscape: boolean }) {
+function ChopPads(props: { track: Track; selected: number; badges: string[]; lightColors: string[]; lightModes: number[]; onPadDown: (p: number) => void; onPadUp: (p: number) => void; landscape: boolean }) {
   const [area, setArea] = useState({ w: 0, h: 0 });
   const padsHelp = useHelp('Pads');
   const size = Math.max(0, Math.min(area.w, area.h - (props.landscape ? 0 : 50)));
@@ -925,6 +933,7 @@ function ChopPads(props: { track: Track; selected: number; lightColors: string[]
           selectedPad={props.selected}
           lightColors={props.lightColors}
           lightModes={props.lightModes}
+          badges={props.badges}
           muted
           onPadDown={(e) => props.onPadDown(e.nativeEvent.pad)}
           onPadUp={(e) => props.onPadUp(e.nativeEvent.pad)}

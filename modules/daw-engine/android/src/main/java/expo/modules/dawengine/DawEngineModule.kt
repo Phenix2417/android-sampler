@@ -236,6 +236,7 @@ class DawEngineModule : Module() {
       Prop("lightColors") { view: PadGridView, c: List<String> -> view.lightColors = c }
       Prop("lightModes") { view: PadGridView, m: List<Int> -> view.lightModes = m }
       Prop("muted") { view: PadGridView, on: Boolean -> view.muted = on }
+      Prop("badges") { view: PadGridView, b: List<String> -> view.badges = b }
     }
 
     View(KeyboardView::class) {

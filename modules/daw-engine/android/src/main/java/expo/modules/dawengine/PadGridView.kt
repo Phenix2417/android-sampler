@@ -39,6 +39,9 @@ class PadGridView(context: Context, appContext: AppContext) : ExpoView(context, 
     set(value) { field = value; invalidate() }
   var lightModes: List<Int> = emptyList()
     set(value) { field = value; invalidate() }
+  /** Status badge per pad (top right): "" | "sample" | "kit" | "slice:N". */
+  var badges: List<String> = emptyList()
+    set(value) { field = value; invalidate() }
   /** true: touches only send events (JS decides what plays), e.g. in Chop Mode. */
   var muted: Boolean = false
 
@@ -56,6 +59,13 @@ class PadGridView(context: Context, appContext: AppContext) : ExpoView(context, 
   private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
     color = Color.argb(220, 255, 255, 255)
     textSize = 12f * density
+    typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+  }
+  private val badgeRect = RectF()
+  private val badgeBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(107, 0, 0, 0) }
+  private val badgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    color = Color.WHITE
+    textSize = 10f * resources.displayMetrics.density
     typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
   }
   private val numberPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -106,6 +116,21 @@ class PadGridView(context: Context, appContext: AppContext) : ExpoView(context, 
       if (pad == selectedPad || mode == 4) canvas.drawRoundRect(r, radius, radius, outlinePaint)
       numberPaint.alpha = if (mode == 1) 50 else 120
       canvas.drawText("A%02d".format(pad + 1), r.left + 8 * density, r.top + 16 * density, numberPaint)
+      val badge = if (label.isNotEmpty()) badges.getOrNull(pad).orEmpty() else ""
+      if (badge.isNotEmpty()) {
+        // Symbol: ✂ + number for a slice, ∿ for a whole sample, ◉ for a kit sound.
+        val text = when {
+          badge.startsWith("slice:") -> "\u2702" + badge.removePrefix("slice:")
+          badge == "kit" -> "\u25C9"
+          else -> "\u223F"
+        }
+        val tw = badgePaint.measureText(text)
+        val bw = tw + 8 * density
+        val bh = 15 * density
+        badgeRect.set(r.right - 4 * density - bw, r.top + 4 * density, r.right - 4 * density, r.top + 4 * density + bh)
+        canvas.drawRoundRect(badgeRect, 5 * density, 5 * density, badgeBg)
+        canvas.drawText(text, badgeRect.left + 4 * density, badgeRect.bottom - 4 * density, badgePaint)
+      }
       if (mode == 4) {
         textPaint.textAlign = Paint.Align.CENTER
         canvas.drawText("NEXT", r.centerX(), r.centerY() + 5 * density, textPaint)
