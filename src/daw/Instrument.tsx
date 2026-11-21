@@ -194,7 +194,6 @@ function SamplerPanel({ track }: { track: Track }) {
             />
           ))}
           <View style={styles.toolSep} />
-          <ToolButton icon="magnify" icon2="arrow-left-right" label="Strip: zoom" active={focus === 'zoom'} color="#ffffff" onPress={() => setFocus('zoom')} />
           <ToolButton icon="arrow-expand-horizontal" label="Fit whole sample" onPress={() => setView({ s: 0, e: frames })} />
           <ToolButton
             icon="crop"
