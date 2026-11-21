@@ -82,6 +82,19 @@ export function PatternRuler({ pattern, ppt, scrollPx }: { pattern: Pattern; ppt
     <View style={styles.ruler} onLayout={(e: LayoutChangeEvent) => setW(e.nativeEvent.layout.width)} {...responder.panHandlers}>
       <View pointerEvents="none" style={StyleSheet.absoluteFill}>
         <View style={[styles.loop, { left: start * ppt - scrollPx, width: (end - start) * ppt }]} />
+        {/* Scale: bar lines, beat ticks, and 16th ticks when there is room. */}
+        {(() => {
+          const beatPx = PPQ * ppt;
+          const div = beatPx / 4 >= 7 ? PPQ / 4 : beatPx >= 7 ? PPQ : BAR;
+          const t0 = Math.floor(scrollPx / ppt / div) * div;
+          const t1 = (scrollPx + w) / ppt;
+          const out: React.ReactNode[] = [];
+          for (let t = t0; t <= t1 && out.length < 600; t += div) {
+            const kind = t % BAR === 0 ? styles.tickBar : t % PPQ === 0 ? styles.tickBeat : styles.tickSub;
+            out.push(<View key={t} style={[styles.tick, kind, { left: t * ppt - scrollPx }]} />);
+          }
+          return out;
+        })()}
         {Array.from({ length: count }, (_, k) => {
           const b = first + k;
           if (b % step) return null;
@@ -101,6 +114,10 @@ const styles = StyleSheet.create({
   // Dimmed yellow, the usual DAW selection / loop color.
   loop: { position: 'absolute', top: RULER_H / 2, height: RULER_H / 2 - 2, borderLeftWidth: 3, borderRightWidth: 3, backgroundColor: '#ffcc0040', borderColor: '#d9ad00' },
   barNum: { position: 'absolute', top: 3, color: C.dim, fontSize: 11 },
+  tick: { position: 'absolute', bottom: 0, width: 1 },
+  tickBar: { height: RULER_H, backgroundColor: '#ffffff40' },
+  tickBeat: { height: 9, backgroundColor: '#ffffff40' },
+  tickSub: { height: 5, backgroundColor: '#ffffff26' },
 });
 
 /** The current pattern's ruler stretched to the page width (for pages without a timeline). */
