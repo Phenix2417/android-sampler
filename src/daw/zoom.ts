@@ -36,3 +36,43 @@ export function useHasZoom() {
   }, []);
   return has;
 }
+
+/**
+ * Bottom bars and panels report their height so the floating bar sits above them instead of
+ * covering them.
+ */
+const insets = new Map<object, number>();
+const insetSubs = new Set<() => void>();
+const notifyInsets = () => insetSubs.forEach((s) => s());
+
+/** Spread the returned onLayout on a bottom bar or panel while it is on screen. */
+export function useBottomInset() {
+  const key = useRef({}).current;
+  useEffect(
+    () => () => {
+      insets.delete(key);
+      notifyInsets();
+    },
+    [key],
+  );
+  return (e: { nativeEvent: { layout: { height: number } } }) => {
+    const h = Math.round(e.nativeEvent.layout.height);
+    if (insets.get(key) === h) return;
+    insets.set(key, h);
+    notifyInsets();
+  };
+}
+
+export function useFloatingBottom() {
+  const get = () => [...insets.values()].reduce((a, b) => Math.max(a, b), 0);
+  const [v, setV] = useState(get);
+  useEffect(() => {
+    const s = () => setV(get());
+    insetSubs.add(s);
+    s();
+    return () => {
+      insetSubs.delete(s);
+    };
+  }, []);
+  return v;
+}

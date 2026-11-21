@@ -5,7 +5,7 @@ import { Daw, PAD_BASE_NOTE, PPQ } from '../../modules/daw-engine';
 import { Button, C, Knob } from '../ui';
 import { activePattern, BAR, isInstrument, MidiClip, Note, noteName, Project, Track, uid } from './model';
 import { useStore, useTransportListener } from './store';
-import { useZoomHandler } from './zoom';
+import { useBottomInset, useZoomHandler } from './zoom';
 
 const KEYS_W = 64;
 const GRIDS = [
@@ -343,12 +343,13 @@ function NotePanel(props: {
 
   // Slides up from the bottom when it appears.
   const rise = useRef(new Animated.Value(40)).current;
+  const onLayout = useBottomInset();
   useEffect(() => {
     Animated.timing(rise, { toValue: 0, duration: 160, useNativeDriver: Platform.OS !== 'web' }).start();
   }, [rise]);
 
   return (
-    <Animated.View style={[styles.panel, { transform: [{ translateY: rise }] }]}>
+    <Animated.View onLayout={onLayout} style={[styles.panel, { transform: [{ translateY: rise }] }]}>
       <View style={styles.panelHead}>
         <View style={[styles.bubbleDot, { backgroundColor: color }]} />
         <Text style={styles.bubbleTitle} numberOfLines={1}>

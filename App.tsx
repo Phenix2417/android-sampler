@@ -10,7 +10,7 @@ import { Mixer } from './src/daw/Mixer';
 import { PianoRoll } from './src/daw/PianoRoll';
 import { Song } from './src/daw/Song';
 import { Tracks } from './src/daw/Tracks';
-import { useHasZoom, zoomBy } from './src/daw/zoom';
+import { useFloatingBottom, useHasZoom, zoomBy } from './src/daw/zoom';
 import { StoreProvider, useStore } from './src/daw/store';
 import { WebRecorderHost } from './src/daw/WebRecorder';
 import { notify, Transport } from './src/daw/Transport';
@@ -96,6 +96,7 @@ function App() {
 
 function FloatingBar({ focused, onToggle }: { focused: boolean; onToggle: () => void }) {
   const hasZoom = useHasZoom();
+  const bottom = useFloatingBottom(); // height of any bottom bar / panel on the page
   const btn = (icon: IconName, label: string, onPress: () => void) => (
     <Pressable
       onPress={onPress}
@@ -108,7 +109,7 @@ function FloatingBar({ focused, onToggle }: { focused: boolean; onToggle: () => 
     </Pressable>
   );
   return (
-    <View style={styles.bar} pointerEvents="box-none">
+    <View style={[styles.bar, { bottom: bottom + 8 }]} pointerEvents="box-none">
       {hasZoom ? (
         <>
           {btn('magnify-plus-outline', 'Zoom in', () => zoomBy(1 / 0.7))}
