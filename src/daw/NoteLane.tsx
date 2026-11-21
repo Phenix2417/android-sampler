@@ -62,7 +62,7 @@ let laneOpen = true;
 let laneOpenFull = false;
 
 const PAD = 10; // space above / below the stems
-const HIT = 14; // px either side of a stem that a finger catches it
+const HIT = 18; // px either side of a stem that a finger catches it
 
 export function NoteLane(props: {
   notes: Note[];
@@ -91,6 +91,7 @@ export function NoteLane(props: {
   const attr = NOTE_ATTRS[attrIdx];
   const [h, setH] = useState(0);
   const [readout, setReadout] = useState<string | null>(null);
+  const [grabbed, setGrabbed] = useState<string | null>(null);
   const help = useHelp('Note lane');
 
   const live = useRef(props);
@@ -99,8 +100,9 @@ export function NoteLane(props: {
   liveAttr.current = attr;
   const liveH = useRef(h);
   liveH.current = h;
-  // Stem x positions are taken when the finger goes down, so Shift moving notes doesn't shuffle them.
-  const drag = useRef<{ xs: { id: string; x: number }[]; lastX: number }>({ xs: [], lastX: 0 });
+  // The handle grabbed when the finger went down: it alone follows the finger until release,
+  // even when the finger leaves the lane. The value moves with the finger (no jump on touch).
+  const drag = useRef<{ id: string | null; v0: number }>({ id: null, v0: 0 });
   // While dragging, values are drawn from a local draft at once (smooth), and written to the
   // project (and so the engine) a few times a second, plus once on release.
   const draft = useRef<Record<string, Partial<Note>>>({});
@@ -116,38 +118,22 @@ export function NoteLane(props: {
     if (Object.keys(p).length) live.current.onEdit(p);
   };
 
-  const valueAt = (y: number) => {
-    const inner = Math.max(1, liveH.current - PAD * 2);
-    let v = Math.max(0, Math.min(1, 1 - (y - PAD) / inner));
-    if (liveAttr.current.bipolar && Math.abs(v - 0.5) < 0.012) v = 0.5;
-    return v;
-  };
-  const paint = (x: number, y: number) => {
+  const paint = (dy: number) => {
     const p = live.current;
     const a = liveAttr.current;
     const d = drag.current;
-    const lo = Math.min(d.lastX, x) - HIT;
-    const hi = Math.max(d.lastX, x) + HIT;
-    d.lastX = x;
-    // With a note selected, only that note changes; otherwise every note the finger passes.
-    const hit = d.xs.filter((s) => s.x >= lo && s.x <= hi && (!p.selectedId || s.id === p.selectedId));
-    if (!hit.length) return;
-    const v = valueAt(y);
-    const patches: Record<string, Partial<Note>> = {};
-    let shown: string | null = null;
-    for (const s of hit) {
-      const n0 = p.notes.find((q) => q.id === s.id);
-      if (!n0) continue;
-      const n = { ...n0, ...draft.current[s.id] };
-      patches[n.id] = a.set(v, n, p.step);
-      shown = a.show({ ...n, ...patches[n.id] }, p.step);
-    }
-    for (const id in patches) {
-      draft.current[id] = { ...draft.current[id], ...patches[id] };
-      pending.current[id] = { ...pending.current[id], ...patches[id] };
-    }
+    if (!d.id) return;
+    const n0 = p.notes.find((q) => q.id === d.id);
+    if (!n0) return;
+    const inner = Math.max(1, liveH.current - PAD * 2);
+    let v = Math.max(0, Math.min(1, d.v0 - dy / inner));
+    if (a.bipolar && Math.abs(v - 0.5) < 0.012) v = 0.5;
+    const n = { ...n0, ...draft.current[d.id] };
+    const patch = a.set(v, n, p.step);
+    draft.current[d.id] = { ...draft.current[d.id], ...patch };
+    pending.current[d.id] = { ...pending.current[d.id], ...patch };
     if (!timer.current) timer.current = setTimeout(flush, 70);
-    if (shown !== null) setReadout(`${a.name}: ${shown}`);
+    setReadout(`${a.name}: ${a.show({ ...n, ...patch }, p.step)}`);
     if (raf.current === null) {
       raf.current = requestAnimationFrame(() => {
         raf.current = null;
@@ -157,6 +143,9 @@ export function NoteLane(props: {
   };
 
   const end = () => {
+    setGrabbed(null);
+    if (!drag.current.id) return;
+    drag.current.id = null;
     flush();
     draft.current = {};
     setReadout(null);
@@ -171,16 +160,28 @@ export function NoteLane(props: {
         onPanResponderTerminationRequest: () => false,
         onPanResponderGrant: (e) => {
           const p = live.current;
+          const a = liveAttr.current;
           const x = e.nativeEvent.locationX;
-          drag.current = {
-            xs: p.notes.filter((n) => n.tick < p.length).map((n) => ({ id: n.id, x: (n.tick - p.scrollX) * p.ppt })),
-            lastX: x,
-          };
+          const y = e.nativeEvent.locationY;
+          const inner = Math.max(1, liveH.current - PAD * 2);
+          // Grab the nearest stem; where notes share a time (drums), the handle nearest the finger.
+          let best: { id: string; dx: number; dy: number; v: number } | null = null;
+          for (const n of p.notes) {
+            if (n.tick >= p.length) continue;
+            const dx = Math.abs((n.tick - p.scrollX) * p.ppt - x);
+            if (dx > HIT) continue;
+            const v = a.get(n, p.step);
+            const dy = Math.abs(PAD + (1 - v) * inner - y);
+            if (!best || dx < best.dx - 2 || (Math.abs(dx - best.dx) <= 2 && dy < best.dy)) best = { id: n.id, dx, dy, v };
+          }
+          drag.current = { id: best?.id ?? null, v0: best?.v ?? 0 };
           draft.current = {};
+          if (!best) return;
           p.onBegin();
-          paint(x, e.nativeEvent.locationY);
+          setGrabbed(best.id);
+          paint(0);
         },
-        onPanResponderMove: (e) => paint(e.nativeEvent.locationX, e.nativeEvent.locationY),
+        onPanResponderMove: (_e, g) => paint(g.dy),
         onPanResponderRelease: () => end(),
         onPanResponderTerminate: () => end(),
       }),
@@ -196,7 +197,7 @@ export function NoteLane(props: {
   // Selected note last, so its stem is on top.
   const shown = notes
     .map((n) => (draft.current[n.id] ? { ...n, ...draft.current[n.id] } : n))
-    .filter((n) => n.tick < length).sort((a, b) => (a.id === props.selectedId ? 1 : b.id === props.selectedId ? -1 : a.vel - b.vel));
+    .filter((n) => n.tick < length).sort((a, b) => (a.id === grabbed ? 1 : b.id === grabbed ? -1 : a.vel - b.vel));
 
   if (!open) {
     return (
@@ -232,7 +233,7 @@ export function NoteLane(props: {
               if (x < -10 || x > 3000) return null;
               const y = yOf(attr.get(n, step));
               const col = props.colorOf(n);
-              const sel = n.id === props.selectedId;
+              const sel = n.id === props.selectedId || n.id === grabbed;
               return (
                 <React.Fragment key={n.id}>
                   <View style={[styles.stem, { left: x + 2, top: Math.min(y, base), height: Math.max(1, Math.abs(base - y)), backgroundColor: col }]} />
