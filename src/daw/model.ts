@@ -39,6 +39,8 @@ export type PadState = {
   pitch: number;
   gate: boolean;
   mono: boolean;
+  /** TIME LOCK: tune keeps the original length (MPC warp-style). */
+  timeLock?: boolean;
   start: number;
   end: number; // -1 = end of sample
   version: number; // bumped when the pad's audio changes

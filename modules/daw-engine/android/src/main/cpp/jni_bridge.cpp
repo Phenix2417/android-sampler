@@ -103,6 +103,10 @@ JNIEXPORT void JNICALL JNI_FN(nativeSamplerSetPadParams)(JNIEnv *, jclass, jint 
     E().samplerSetPadParams(slot, pad, p);
 }
 
+JNIEXPORT void JNICALL JNI_FN(nativeSamplerSetTimeLock)(JNIEnv *, jclass, jint slot, jint pad, jboolean on) {
+    E().samplerSetTimeLock(slot, pad, on == JNI_TRUE);
+}
+
 JNIEXPORT void JNICALL JNI_FN(nativeSamplerPreview)(JNIEnv *, jclass, jint slot, jint pad, jlong start, jlong end) {
     E().samplerPreview(slot, pad, start, end);
 }

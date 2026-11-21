@@ -28,6 +28,7 @@ object DawNative {
   @JvmStatic external fun nativeSamplerSetPadParams(
     slot: Int, pad: Int, gain: Float, pitch: Float, gate: Boolean, mono: Boolean, start: Long, end: Long,
   )
+  @JvmStatic external fun nativeSamplerSetTimeLock(slot: Int, pad: Int, on: Boolean)
   @JvmStatic external fun nativeSamplerPreview(slot: Int, pad: Int, start: Long, end: Long)
   @JvmStatic external fun nativeSamplerGetSampleInfo(slot: Int, pad: Int): DoubleArray
   @JvmStatic external fun nativeSamplerGetPeaks(slot: Int, pad: Int, start: Long, end: Long, buckets: Int): FloatArray

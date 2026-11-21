@@ -51,6 +51,8 @@ export interface DawApi {
   copyPad(slot: number, src: number, dst: number): void;
   /** end -1 = to the end of the sample */
   setPadParams(slot: number, pad: number, gain: number, pitch: number, gate: boolean, mono: boolean, start: number, end: number): void;
+  /** TIME LOCK: tune changes pitch only; the pad keeps its length (time-stretched copy). */
+  setPadTimeLock(slot: number, pad: number, on: boolean): void;
   previewRegion(slot: number, pad: number, start: number, end: number): void;
   getSampleInfo(slot: number, pad: number): { frames: number; sampleRate: number };
   getPeaks(slot: number, pad: number, start: number, end: number, buckets: number): number[];

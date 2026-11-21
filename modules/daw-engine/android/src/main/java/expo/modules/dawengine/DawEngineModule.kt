@@ -98,6 +98,9 @@ class DawEngineModule : Module() {
     Function("setPadParams") { slot: Int, pad: Int, gain: Double, pitch: Double, gate: Boolean, mono: Boolean, start: Double, end: Double ->
       DawNative.nativeSamplerSetPadParams(slot, pad, gain.toFloat(), pitch.toFloat(), gate, mono, start.toLong(), end.toLong())
     }
+    Function("setPadTimeLock") { slot: Int, pad: Int, on: Boolean ->
+      DawNative.nativeSamplerSetTimeLock(slot, pad, on)
+    }
     Function("previewRegion") { slot: Int, pad: Int, start: Double, end: Double ->
       DawNative.nativeSamplerPreview(slot, pad, start.toLong(), end.toLong())
     }

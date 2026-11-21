@@ -43,6 +43,10 @@ struct Sample : Deletable {
     int refs = 0;
 };
 
+// WSOLA time stretch of interleaved stereo (TIME LOCK): output length = frames × factor, same
+// pitch. Same algorithm as modules/daw-engine/web/stretch.ts.
+std::shared_ptr<SampleData> stretchWsola(const SampleData &in, double factor);
+
 // Writes `buckets` (min, max) pairs of the mono mix over [start, end) into out.
 void computePeaks(const SampleData &d, int64_t start, int64_t end, int buckets, float *out);
 

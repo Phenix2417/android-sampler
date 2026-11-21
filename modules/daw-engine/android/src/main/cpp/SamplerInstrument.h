@@ -31,6 +31,8 @@ public:
     void setSample(int pad, Sample *sample);  // takes a new ref; nullptr clears
     void copyPad(int src, int dst);
     void setPadParams(int pad, const PadParams &p);
+    // TIME LOCK: a stretched copy of the pad's sample, used while the tune equals `semitones`.
+    void setLocked(int pad, Sample *sample, float semitones);  // takes a new ref; nullptr clears
     void preview(int pad, int64_t start, int64_t end);
 
 private:
@@ -52,6 +54,8 @@ private:
     struct Pad {
         Sample *sample = nullptr;
         PadParams params;
+        Sample *locked = nullptr;
+        float lockedSemis = 0.0f;
     };
 
     void start(int pad, float velocity, int64_t startOverride, int64_t endOverride, float pan = 0.0f, float cents = 0.0f);

@@ -201,6 +201,7 @@ export const GoDaw: DawApi = {
     invalidate(`s${slot}:`);
   },
   setPadParams: (...a) => fire('setPadParams', ...a),
+  setPadTimeLock: (...a) => fire('setPadTimeLock', ...a),
   previewRegion: (...a) => fire('previewRegion', ...a),
   getSampleInfo: (slot, pad) => cached(`s${slot}:info:${pad}`, { frames: 0, sampleRate: 0 }, 'getSampleInfo', slot, pad),
   getPeaks: (slot, pad, start, end, buckets) =>

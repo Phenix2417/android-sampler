@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <thread>
 
 #define LOG_TAG "DawEngine"
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, LOG_TAG, __VA_ARGS__)
@@ -25,6 +26,8 @@ DawEngine &DawEngine::instance() {
 
 DawEngine::DawEngine() {
     for (int &t : instType_) t = -1;
+    for (auto &row : lockedFor_) for (float &f : row) f = NAN;
+    for (auto &row : lockGen_) for (auto &g : row) g.store(0);
     for (auto &d : delays_) d.allocate(static_cast<int>(kDelayMaxSeconds * 48000));
     for (auto &r : reverbs_) r.allocate(48000);
 }
@@ -169,6 +172,10 @@ bool DawEngine::setTrackInstrument(int slot, int type) {
     std::lock_guard<std::mutex> lock(dataMutex_);
     instType_[slot] = type;
     for (auto &p : padData_[slot]) p.reset();
+    for (int i = 0; i < kNumPads; ++i) {
+        lockedFor_[slot][i] = NAN;  // the new instrument starts without stretched copies
+        lockGen_[slot][i]++;
+    }
     return true;
 }
 
@@ -200,6 +207,7 @@ bool DawEngine::samplerLoad(int slot, int pad, std::shared_ptr<const SampleData>
         std::lock_guard<std::mutex> lock(dataMutex_);
         padData_[slot][pad] = std::move(data);
     }
+    updateTimeLock(slot, pad, true);  // new audio: rebuild the stretched copy
     collectGarbage();
     return true;
 }
@@ -207,8 +215,11 @@ bool DawEngine::samplerLoad(int slot, int pad, std::shared_ptr<const SampleData>
 bool DawEngine::samplerCopyPad(int slot, int src, int dst) {
     if (!validSlot(slot) || !validPad(src) || !validPad(dst)) return false;
     if (!push(make(Cmd::SamplerCopyPad, slot, src, dst))) return false;
-    std::lock_guard<std::mutex> lock(dataMutex_);
-    padData_[slot][dst] = padData_[slot][src];
+    {
+        std::lock_guard<std::mutex> lock(dataMutex_);
+        padData_[slot][dst] = padData_[slot][src];
+    }
+    updateTimeLock(slot, dst, true);
     return true;
 }
 
@@ -219,6 +230,47 @@ void DawEngine::samplerSetPadParams(int slot, int pad, const PadParams &p) {
     c.f[2] = p.gate ? 1.0f : 0.0f;
     c.f[3] = p.mono ? 1.0f : 0.0f;
     push(c);
+    if (validSlot(slot) && validPad(pad)) {
+        padPitch_[slot][pad] = p.pitchSemitones;
+        updateTimeLock(slot, pad, false);
+    }
+}
+
+void DawEngine::samplerSetTimeLock(int slot, int pad, bool on) {
+    if (!validSlot(slot) || !validPad(pad)) return;
+    timeLock_[slot][pad] = on;
+    updateTimeLock(slot, pad, false);
+}
+
+// Makes (in the background) the pad's sample stretched for its tune, so TIME LOCK keeps the
+// length; the audio thread swaps it in. Tune 0 or lock off: no copy.
+void DawEngine::updateTimeLock(int slot, int pad, bool force) {
+    const float semis = timeLock_[slot][pad] ? padPitch_[slot][pad] : 0.0f;
+    const float cur = lockedFor_[slot][pad];
+    if (!force && (semis == cur || (semis == 0.0f && std::isnan(cur)))) return;
+    const int gen = ++lockGen_[slot][pad];
+    if (semis == 0.0f) {
+        lockedFor_[slot][pad] = NAN;
+        Command c = make(Cmd::SamplerSetLocked, slot, pad);
+        push(c);
+        return;
+    }
+    lockedFor_[slot][pad] = semis;
+    std::shared_ptr<const SampleData> data = samplerPadData(slot, pad);
+    if (!data) return;
+    std::thread([this, slot, pad, gen, semis, data]() {
+        auto out = stretchWsola(*data, std::pow(2.0, semis / 12.0));
+        if (lockGen_[slot][pad].load() != gen) return;  // tune/audio changed meanwhile
+        auto *s = new Sample();
+        s->keep = out;
+        s->data = out->data.data();
+        s->frames = out->frames;
+        s->sampleRate = out->sampleRate;
+        Command c = make(Cmd::SamplerSetLocked, slot, pad, 0, 0, 0, s);
+        c.f[0] = semis;
+        if (!push(c)) delete s;
+        collectGarbage();
+    }).detach();
 }
 
 void DawEngine::samplerPreview(int slot, int pad, int64_t start, int64_t end) {
@@ -514,6 +566,15 @@ void DawEngine::handle(const Command &c) {
             if (inst_[c.slot] && inst_[c.slot]->type() == kSampler) {
                 static_cast<SamplerInstrument *>(inst_[c.slot])->setSample(c.a, s);
             } else {
+                dispose(s);
+            }
+            break;
+        }
+        case Cmd::SamplerSetLocked: {
+            auto *s = static_cast<Sample *>(c.ptr);
+            if (inst_[c.slot] && inst_[c.slot]->type() == kSampler) {
+                static_cast<SamplerInstrument *>(inst_[c.slot])->setLocked(c.a, s, c.f[0]);
+            } else if (s) {
                 dispose(s);
             }
             break;

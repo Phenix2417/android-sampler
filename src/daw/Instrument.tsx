@@ -136,7 +136,7 @@ function SamplerPanel({ track }: { track: Track }) {
     if (!inf.frames) return;
     const s0 = Math.min(ps.start, inf.frames - 1);
     const e0 = ps.end < 0 || ps.end > inf.frames ? inf.frames : ps.end;
-    const rate = (inf.sampleRate || 48000) * Math.pow(2, ps.pitch / 12);
+    const rate = (inf.sampleRate || 48000) * (ps.timeLock ? 1 : Math.pow(2, ps.pitch / 12)); // TIME LOCK keeps the length
     const t0 = Date.now();
     const tick = () => {
       const f = s0 + ((Date.now() - t0) / 1000) * rate;
@@ -215,7 +215,24 @@ function SamplerPanel({ track }: { track: Track }) {
           <Text style={styles.screenName} numberOfLines={1}>
             {pad.label || 'Empty pad'}
           </Text>
-          <Text style={styles.screenMeta}>{frames ? `${fmt(end - start)} · ${(sr / 1000).toFixed(1)}k` : ''}</Text>
+          {frames ? (
+            <FocusValue
+              text={
+                focus === 'start' ? `START  ${fmt(start)}`
+                : focus === 'end' ? `END  ${fmt(end)}`
+                : focus === 'level' ? `LEVEL  ${Math.round(pad.gain * 100)}%`
+                : focus === 'tune' ? `TUNE  ${pad.pitch > 0 ? '+' : ''}${pad.pitch} st`
+                : `${fmt(end - start)} · ${(sr / 1000).toFixed(1)}k`
+              }
+              color={focus === 'start' ? '#4cd964' : focus === 'end' ? C.accent : C.text}
+              onDoubleTap={() => {
+                if (focus === 'start') setPad(selected, { start: 0 });
+                else if (focus === 'end') setPad(selected, { end: -1 });
+                else if (focus === 'level') setPad(selected, { gain: 1 });
+                else if (focus === 'tune') setPad(selected, { pitch: 0 });
+              }}
+            />
+          ) : null}
         </View>
         {frames ? (
           <Waveform
@@ -292,28 +309,12 @@ function SamplerPanel({ track }: { track: Track }) {
         />
       ) : null}
 
-      {/* ---- parameters: tap one to put it on the touch strip, double-tap to reset ---- */}
-      {/* (Landscape: hidden to fit the screen; the icons above pick, the strip shows the value.) */}
-      <View style={[styles.params, landscape && { display: 'none' }]}>
-        {(
-          [
-            ['level', 'Level', `${Math.round(pad.gain * 100)}%`, track.color, () => setPad(selected, { gain: 1 })],
-            ['tune', 'Tune', `${pad.pitch > 0 ? '+' : ''}${pad.pitch} st`, track.color, () => setPad(selected, { pitch: 0 })],
-            ['start', 'Start', fmt(start), '#4cd964', () => setPad(selected, { start: 0 })],
-            ['end', 'End', fmt(end), C.accent, () => setPad(selected, { end: -1 })],
-          ] as const
-        ).map(([key, label, value, color, reset]) => (
-          <ParamChip
-            key={key}
-            label={label}
-            value={value}
-            color={color}
-            active={focus === key}
-            onPress={() => setFocus(key)}
-            onDoubleTap={reset}
-          />
-        ))}
-      </View>
+      {/* ---- buttons for the selected tool only (Start/End/Level have none; Tune: TIME LOCK) ---- */}
+      {focus === 'tune' && frames ? (
+        <View style={styles.params}>
+          <MpcButton compact={landscape} label="TIME LOCK" led={!!pad.timeLock} onPress={() => setPad(selected, { timeLock: !pad.timeLock })} />
+        </View>
+      ) : null}
 
       {/* ---- function buttons ---- */}
       <View style={[styles.funcs, landscape && styles.funcsOneRow]}>
@@ -482,23 +483,22 @@ function ToolButton({ icon, icon2, pointer, label, onPress, active, color = C.te
 }
 
 /** A parameter the touch strip can edit: tap to pick it, double-tap to reset it. */
-function ParamChip({ label, value, color, active, onPress, onDoubleTap }: { label: string; value: string; color: string; active: boolean; onPress: () => void; onDoubleTap: () => void }) {
+/** The selected tool's value, at the top of the waveform frame. Double-tap resets it. */
+function FocusValue({ text, color, onDoubleTap }: { text: string; color: string; onDoubleTap: () => void }) {
   const last = useRef(0);
   return (
     <Pressable
+      hitSlop={8}
       onPress={() => {
         const now = Date.now();
         if (now - last.current < 300) onDoubleTap();
         last.current = now;
-        onPress();
       }}
-      style={({ pressed }) => [styles.chip, active && { borderColor: color, backgroundColor: color + '1f' }, pressed && { opacity: 0.7 }]}
-      accessibilityLabel={`${label} ${value}`}
+      accessibilityLabel={text}
     >
-      <Text style={styles.chipValue} numberOfLines={1}>
-        {value}
+      <Text style={[styles.screenMeta, styles.focusValue, { color }]} numberOfLines={1}>
+        {text}
       </Text>
-      <Text style={[styles.chipLabel, active && { color, fontWeight: '800' }]}>{label}</Text>
     </Pressable>
   );
 }
@@ -702,6 +702,7 @@ const styles = StyleSheet.create({
   screenPad: { color: C.accent, fontSize: 13, fontWeight: '800', fontVariant: ['tabular-nums'] },
   screenName: { color: C.text, fontSize: 14, fontWeight: '700', flex: 1 },
   screenMeta: { color: C.dim, fontSize: 11, fontVariant: ['tabular-nums'] },
+  focusValue: { fontSize: 12, fontWeight: '800', letterSpacing: 1 },
   screenEmpty: { height: 84, borderRadius: 8, borderWidth: 1, borderStyle: 'dashed', borderColor: '#ffffff22', alignItems: 'center', justifyContent: 'center' },
   screenEmptyText: { color: C.dim, fontSize: 12, fontWeight: '700', letterSpacing: 1 },
   qlinks: { flexDirection: 'row', justifyContent: 'space-around', backgroundColor: C.panel, borderRadius: 10, paddingVertical: 4 },
@@ -724,9 +725,6 @@ const styles = StyleSheet.create({
   ptrLetter: { color: '#000', fontSize: 7, fontWeight: '900', lineHeight: 9 },
   ptrLine: { width: 1.5, height: 14 },
   toolSep: { width: 1, height: 22, backgroundColor: '#3c3d44', marginHorizontal: 4 },
-  chip: { flex: 1, borderRadius: 8, backgroundColor: C.panel, paddingVertical: 6, alignItems: 'center', borderWidth: 1.5, borderColor: 'transparent' },
-  chipValue: { color: C.text, fontSize: 14, fontWeight: '700', fontVariant: ['tabular-nums'] },
-  chipLabel: { color: C.dim, fontSize: 11 },
   mpcBtnCompact: { paddingHorizontal: 2, gap: 3 },
   mpcBtnTextCompact: { fontSize: 10, letterSpacing: 0 },
   mpcBtnDown: { borderBottomWidth: 1, marginTop: 2, backgroundColor: '#1f2024' },

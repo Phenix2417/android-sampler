@@ -4,6 +4,7 @@
 import type { AssetInfo, DawApi, EngineInfo, LoadResult, RecordResult, TransportState } from '../types';
 import { MAX_TRACKS, PAD_BASE_NOTE, PPQ } from '../types';
 import { buildKit } from './kit';
+import { stretchWsola } from './stretch';
 
 const NUM_PADS = 16;
 const LOOKAHEAD_S = 0.12;
@@ -200,18 +201,43 @@ type SVoice = { pad: number; src: AudioBufferSourceNode; amp: GainNode; endsAt: 
 class WebSampler implements WebInstrument {
   type = 0;
   buffers: (AudioBuffer | null)[] = Array(NUM_PADS).fill(null);
+  /** TIME LOCK per pad: tune changes pitch but keeps the length (via a stretched copy). */
+  timeLock: boolean[] = Array(NUM_PADS).fill(false);
+  private stretched: ({ src: AudioBuffer; semis: number; buf: AudioBuffer } | null)[] = Array(NUM_PADS).fill(null);
+  /** The pad's buffer stretched for its current tune (cached; rebuilt when tune or audio changes). */
+  lockedBuffer(pad: number): AudioBuffer | null {
+    const src = this.buffers[pad];
+    const semis = this.params[pad].pitch;
+    if (!src || !this.timeLock[pad] || semis === 0) return null;
+    const c = this.stretched[pad];
+    if (c && c.src === src && c.semis === semis) return c.buf;
+    const chans = Array.from({ length: src.numberOfChannels }, (_, i) => src.getChannelData(i));
+    const out = stretchWsola(chans, src.sampleRate, Math.pow(2, semis / 12));
+    const buf = audio().createBuffer(out.length, out[0].length, src.sampleRate);
+    out.forEach((d, i) => buf.copyToChannel(d as Float32Array<ArrayBuffer>, i));
+    this.stretched[pad] = { src, semis, buf };
+    return buf;
+  }
   params: PadP[] = Array.from({ length: NUM_PADS }, () => ({ gain: 1, pitch: 0, gate: false, mono: true, start: 0, end: -1 }));
   active: SVoice[] = [];
   constructor(private slot: number) {}
 
   play(pad: number, vel: number, when: number, s0 = -1, e0 = -1, offAt?: number, pan = 0, cents = 0): Stoppable | null {
-    const buf = this.buffers[pad];
-    if (!buf) return null;
+    const orig = this.buffers[pad];
+    if (!orig) return null;
     const c = audio();
     const p = this.params[pad];
     let start = s0 >= 0 ? s0 : p.start;
     let end = s0 >= 0 ? e0 : p.end;
-    if (end < 0 || end > buf.length) end = buf.length;
+    if (end < 0 || end > orig.length) end = orig.length;
+    // TIME LOCK: play the stretched copy (positions scale with it) so the length stays the same.
+    const locked = this.lockedBuffer(pad);
+    const buf = locked ?? orig;
+    if (locked) {
+      const k = locked.length / orig.length;
+      start = Math.round(start * k);
+      end = Math.round(end * k);
+    }
     start = Math.max(0, Math.min(start, buf.length - 1));
     if (end - start < 2) return null;
     if (p.mono) this.active.filter((v) => v.pad === pad).forEach((v) => this.fade(v, when));
@@ -620,7 +646,15 @@ export const Daw: DawApi = {
   },
   setPadParams(slot, pad, gain, pitch, gate, mono, start, end) {
     const s = sampler(slot);
-    if (s) s.params[pad] = { gain, pitch, gate, mono, start, end };
+    if (!s) return;
+    s.params[pad] = { gain, pitch, gate, mono, start, end };
+    if (s.timeLock[pad]) setTimeout(() => s.lockedBuffer(pad), 0); // prepare before the next hit
+  },
+  setPadTimeLock(slot, pad, on) {
+    const s = sampler(slot);
+    if (!s) return;
+    s.timeLock[pad] = on;
+    if (on) setTimeout(() => s.lockedBuffer(pad), 0);
   },
   previewRegion(slot, pad, start, end) {
     sampler(slot)?.play(pad, 1, audio().currentTime, Math.max(0, start), end);

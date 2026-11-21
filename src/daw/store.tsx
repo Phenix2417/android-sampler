@@ -225,7 +225,10 @@ function useEngineSync(project: Project) {
       if (t.type === 'synth' && old?.synth !== t.synth) Daw.setSynthParams(t.slot, t.synth);
       if (t.type === 'sampler') {
         t.pads.forEach((p, i) => {
-          if (old?.pads[i] !== p) Daw.setPadParams(t.slot, i, p.gain, p.pitch, p.gate, p.mono, p.start, p.end);
+          if (old?.pads[i] !== p) {
+            if (!!old?.pads[i]?.timeLock !== !!p.timeLock || !old) Daw.setPadTimeLock?.(t.slot, i, !!p.timeLock);
+            Daw.setPadParams(t.slot, i, p.gain, p.pitch, p.gate, p.mono, p.start, p.end);
+          }
         });
       }
       st.tracks.set(t.slot, t);

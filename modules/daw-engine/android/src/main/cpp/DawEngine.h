@@ -100,6 +100,7 @@ public:
     bool samplerLoad(int slot, int pad, std::shared_ptr<const SampleData> data);  // nullptr clears
     bool samplerCopyPad(int slot, int src, int dst);
     void samplerSetPadParams(int slot, int pad, const PadParams &p);
+    void samplerSetTimeLock(int slot, int pad, bool on);
     void samplerPreview(int slot, int pad, int64_t start, int64_t end);
     std::shared_ptr<const SampleData> samplerPadData(int slot, int pad);
 
@@ -140,6 +141,7 @@ private:
     enum class Cmd : uint8_t {
         SetSong, SetInstrument, SynthParams, NoteOn, NoteOff, AllNotesOff, Play, Stop, SetPosition,
         StartRecord, StopRecord, SamplerCopyPad, SamplerSetSample, SamplerParams, SamplerPreview, UpdateSampleRate,
+        SamplerSetLocked,
     };
     struct Command {
         Cmd type;
@@ -175,6 +177,13 @@ private:
     std::map<int, std::shared_ptr<const SampleData>> assets_;
     int nextAssetId_ = 1;
     std::shared_ptr<const SampleData> padData_[kMaxTracks][kNumPads];
+    // TIME LOCK (control side): wanted state, current tune, the tune the stretched copy was made
+    // for (NaN = none), and a generation so a stale background stretch is dropped.
+    bool timeLock_[kMaxTracks][kNumPads] = {};
+    float padPitch_[kMaxTracks][kNumPads] = {};
+    float lockedFor_[kMaxTracks][kNumPads];
+    std::atomic<int> lockGen_[kMaxTracks][kNumPads];
+    void updateTimeLock(int slot, int pad, bool force);
     int instType_[kMaxTracks];
 
     // recording
