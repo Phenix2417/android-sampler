@@ -104,12 +104,17 @@ export const padColor = (t: Track, pitch: number) => t.pads[pitch - 36]?.color ?
 export const RAINBOW = ['#ff3b30', '#ff9500', '#ffcc00', '#34c759', '#2f8cff', '#5856d6', '#af52de'];
 
 /**
- * Pads that have a sound are colored by position, the 7 rainbow colors repeating
+ * Tracks are colored by position with the 7 rainbow colors repeating; so are pads that have
+ * a sound, by pad position
  * (A01 red ... A07 violet, A08 red again); empty pads have no color.
  */
 export function syncPadColors(p: Project): Project {
   let changed = false;
-  const tracks = p.tracks.map((t) => {
+  const tracks = p.tracks.map((t0, ti) => {
+    // Tracks (and so their mixer strips) are colored the same way, by position.
+    const tc = RAINBOW[ti % RAINBOW.length];
+    const t = t0.color === tc ? t0 : { ...t0, color: tc };
+    if (t !== t0) changed = true;
     if (t.type !== 'sampler') return t;
     let pads = t.pads;
     t.pads.forEach((pad, i) => {
