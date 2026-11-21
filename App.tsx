@@ -71,7 +71,8 @@ function App() {
       style={styles.root}
       edges={["top", "bottom", "left", "right"]}
     >
-      <StatusBar style="light" />
+      {/* Landscape: no status bar (time, battery) - more room. */}
+      <StatusBar style="light" hidden={width > height} />
       {/* Android: hide the system navigation bar (swipe up from the edge to get it back). */}
       <NavigationBar hidden />
       <EngineHost />
