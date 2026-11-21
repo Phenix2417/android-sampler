@@ -222,12 +222,10 @@ export function Transport({ compact = false }: { compact?: boolean }) {
 const styles = StyleSheet.create({
   bar: { flexDirection: 'row', alignItems: 'center', gap: 3, paddingHorizontal: 5, paddingVertical: 6, backgroundColor: C.panel, borderTopWidth: 1, borderTopColor: C.line },
   tbtn: { minWidth: 33, height: 36, borderRadius: 8, backgroundColor: C.raised, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
-  // Full screen: buttons float over the page (bottom-left), see-through like the zoom bar.
-  floating: { position: 'absolute', left: 8, bottom: 8, flexDirection: 'row', gap: 8, zIndex: 20 },
-  tbtnFloat: {
-    width: 48, height: 48, borderRadius: 24, backgroundColor: '#2a2a3199', borderWidth: 1, borderColor: '#ffffff26',
-    elevation: 8, shadowColor: '#000', shadowOpacity: 0.35, shadowRadius: 8, shadowOffset: { width: 0, height: 3 },
-  },
+  // Full screen: the buttons float over the page, centred at the bottom, with no bar behind them.
+  floating: { position: 'absolute', left: 0, right: 0, bottom: 8, flexDirection: 'row', justifyContent: 'center', gap: 4, zIndex: 20 },
+  // Same size and shape as in the bar; only a soft shadow so they read over the page.
+  tbtnFloat: { elevation: 6, shadowColor: '#000', shadowOpacity: 0.4, shadowRadius: 6, shadowOffset: { width: 0, height: 2 } },
   tbtnText: { color: C.text, fontSize: 16, fontWeight: '700' },
   position: { color: C.text, fontSize: 15, fontWeight: '700', fontVariant: ['tabular-nums'], minWidth: 46, textAlign: 'center' },
   bpm: { alignItems: 'center', minWidth: 46, paddingVertical: 2, borderRadius: 8, backgroundColor: '#ffffff0a' },
