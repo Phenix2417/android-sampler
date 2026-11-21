@@ -11,7 +11,7 @@ import { PianoRoll } from "./src/daw/PianoRoll";
 import { Song } from "./src/daw/Song";
 import { Tracks } from "./src/daw/Tracks";
 import { FitPatternRuler } from "./src/daw/PatternRuler";
-import { useFloatingBottom, useHasZoom, zoomBy } from "./src/daw/zoom";
+import { useFloatingBottom, useFloatingCovered, useHasZoom, zoomBy } from "./src/daw/zoom";
 import { StoreProvider, useStore } from "./src/daw/store";
 import { WebRecorderHost } from "./src/daw/WebRecorder";
 import { notify, Transport } from "./src/daw/Transport";
@@ -169,6 +169,8 @@ function FloatingBar({
   const hasZoom = useHasZoom();
   const bottom = useFloatingBottom(); // height of any bottom bar / panel on the page
   const helpOn = useHelpMode();
+  const covered = useFloatingCovered(); // a pop-up panel is over it
+  if (covered && !helpOn) return null;
   const btn = (icon: IconName, label: string, onPress: () => void, help = label) => <BarButton icon={icon} label={label} help={help} onPress={onPress} />;
   return (
     <View style={[styles.bar, { bottom: bottom + 8 }]} pointerEvents="box-none">

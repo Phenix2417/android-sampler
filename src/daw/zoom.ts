@@ -76,3 +76,32 @@ export function useFloatingBottom() {
   }, []);
   return v;
 }
+
+/**
+ * A pop-up panel that covers the floating bar (the bar hides while the panel is open, as if
+ * under it). Call in the panel's component.
+ */
+let covers = 0;
+const coverSubs = new Set<() => void>();
+export function useCoverFloating() {
+  useEffect(() => {
+    covers++;
+    coverSubs.forEach((s) => s());
+    return () => {
+      covers--;
+      coverSubs.forEach((s) => s());
+    };
+  }, []);
+}
+export function useFloatingCovered() {
+  const [v, setV] = useState(covers > 0);
+  useEffect(() => {
+    const s = () => setV(covers > 0);
+    coverSubs.add(s);
+    s();
+    return () => {
+      coverSubs.delete(s);
+    };
+  }, []);
+  return v;
+}

@@ -9,7 +9,7 @@ import { activePattern, hasPads, partLength, Pattern, setPartLength, trimPart, S
 import { useStore, useTransportListener } from './store';
 import { useHelp } from './help';
 import { PatternRuler, RULER_H } from './PatternRuler';
-import { useBottomInset, useZoomHandler } from './zoom';
+import { useCoverFloating, useZoomHandler } from './zoom';
 import { BarErase, BarLength, BarPattern, BarSpacer, BarMenu, BottomBar } from './BottomBar';
 import { IconButton } from '../ui';
 
@@ -447,13 +447,13 @@ function NotePanel(props: {
 
   // Slides up from the bottom when it appears.
   const rise = useRef(new Animated.Value(40)).current;
-  const onLayout = useBottomInset();
+  useCoverFloating(); // the panel covers the floating bar
   useEffect(() => {
     Animated.timing(rise, { toValue: 0, duration: 160, useNativeDriver: Platform.OS !== 'web' }).start();
   }, [rise]);
 
   return (
-    <Animated.View onLayout={onLayout} style={[styles.panel, { transform: [{ translateY: rise }] }]}>
+    <Animated.View style={[styles.panel, { transform: [{ translateY: rise }] }]}>
       <View style={styles.panelHead}>
         <View style={[styles.bubbleDot, { backgroundColor: color }]} />
         <Text style={styles.bubbleTitle} numberOfLines={1}>
