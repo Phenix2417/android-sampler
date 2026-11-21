@@ -107,7 +107,8 @@ export const MenuArrow = ({ color = C.dim }: { color?: string }) => (
  * A button with several choices: shows the current one (and ▾); a tap opens the list in a
  * bubble right above it.
  */
-export function BarMenu({ label, value, options, onPick, current = value }: { label: string; value: string; options: string[]; onPick: (i: number) => void; current?: string }) {
+/** list: options as a column of full-width rows (for longer names). */
+export function BarMenu({ label, value, options, onPick, current = value, list = false }: { label: string; value: string; options: string[]; onPick: (i: number) => void; current?: string; list?: boolean }) {
   type Measurable = { measureInWindow: (cb: (x: number, y: number, w: number, h: number) => void) => void };
   const help = useHelp(label);
   const btn = useRef<Measurable | null>(null);
@@ -115,7 +116,7 @@ export function BarMenu({ label, value, options, onPick, current = value }: { la
   const [btnAt, setBtnAt] = useState<{ x: number; y: number } | null>(null);
   const [box, setBox] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
   const [open, setOpen] = useState(false);
-  const bw = Math.min(26 + 4 * 62, 26 + options.length * 62);
+  const bw = list ? 200 : Math.min(26 + 4 * 62, 26 + options.length * 62);
   const at = btnAt && box ? { left: Math.max(8, Math.min(box.w - bw - 8, btnAt.x - box.x)), bottom: box.h - (btnAt.y - box.y) + 8 } : null;
   return (
     <>
@@ -149,7 +150,7 @@ export function BarMenu({ label, value, options, onPick, current = value }: { la
         >
           <View style={[styles.bubble, { width: bw }, at ? { left: at.left, bottom: at.bottom } : { opacity: 0 }]}>
             <Text style={styles.menuTitle}>{label}</Text>
-            <View style={[styles.bubbleRow, { flexWrap: 'wrap', justifyContent: 'flex-start' }]}>
+            <View style={list ? { gap: 4 } : [styles.bubbleRow, { flexWrap: 'wrap', justifyContent: 'flex-start' }]}>
               {options.map((o, i) => (
                 <Pressable
                   key={o}
@@ -157,7 +158,7 @@ export function BarMenu({ label, value, options, onPick, current = value }: { la
                     setOpen(false);
                     onPick(i);
                   }}
-                  style={({ pressed }) => [styles.bBtn, styles.bOpt, o === current && styles.bBtnOn, pressed && { opacity: 0.6 }]}
+                  style={({ pressed }) => [styles.bBtn, !list && styles.bOpt, o === current && styles.bBtnOn, pressed && { opacity: 0.6 }]}
                 >
                   <Text style={styles.bBtnText}>{o}</Text>
                 </Pressable>

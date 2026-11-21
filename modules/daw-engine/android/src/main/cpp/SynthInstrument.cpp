@@ -79,7 +79,7 @@ float SynthInstrument::Env::process(float a, float d, float s, float r, float dt
     return level;
 }
 
-void SynthInstrument::noteOn(int pitch, float velocity, float pan, float cents) {
+void SynthInstrument::noteOn(int pitch, float velocity, float pan, float cents, NoteMod mod) {
     // Retrigger the same pitch if it's sounding, else a free voice, else steal the oldest.
     Voice *slot = nullptr;
     for (auto &v : voices_) {
@@ -102,6 +102,9 @@ void SynthInstrument::noteOn(int pitch, float velocity, float pan, float cents) 
     slot->held = true;
     slot->velocity = velocity;
     slot->cents = cents;
+    slot->relMul = std::exp2((std::clamp(mod.rel, 0.0f, 1.0f) - 0.5f) * 4.0f);
+    slot->cutMul = std::exp2((std::clamp(mod.modx, 0.0f, 1.0f) - 0.5f) * 8.0f);
+    slot->resAdd = std::clamp(mod.mody, 0.0f, 1.0f);
     const float angle = (std::clamp(pan, -1.0f, 1.0f) + 1.0f) * 0.78539816f;
     slot->gainL = std::cos(angle) * 1.41421356f;
     slot->gainR = std::sin(angle) * 1.41421356f;
@@ -142,7 +145,6 @@ void SynthInstrument::render(float *left, float *right, int n) {
     const float dt = 1.0f / sampleRate_;
     const int w1 = static_cast<int>(p.osc1Wave), w2 = static_cast<int>(p.osc2Wave);
     const float mix = std::clamp(p.oscMix, 0.0f, 1.0f);
-    const float k = 2.0f - 1.96f * std::clamp(p.resonance, 0.0f, 1.0f);  // SVF damping
     int active = 0;
 
     for (auto &v : voices_) {
@@ -152,12 +154,13 @@ void SynthInstrument::render(float *left, float *right, int n) {
         const double f2 = noteHz(v.pitch + fine + p.osc2Semitones + p.osc2Detune / 100.0);
         const double dt1 = f1 / sampleRate_, dt2 = f2 / sampleRate_;
         float g = 0, a1 = 0, a2 = 0, a3 = 0;
+        const float k = 2.0f - 1.96f * std::clamp(p.resonance + v.resAdd, 0.0f, 1.0f);  // SVF damping
 
         for (int i = 0; i < n; ++i) {
-            const float fenv = v.filter.process(p.fAttack, p.fDecay, p.fSustain, p.fRelease, dt);
-            const float aenv = v.amp.process(p.aAttack, p.aDecay, p.aSustain, p.aRelease, dt);
+            const float fenv = v.filter.process(p.fAttack, p.fDecay, p.fSustain, p.fRelease * v.relMul, dt);
+            const float aenv = v.amp.process(p.aAttack, p.aDecay, p.aSustain, p.aRelease * v.relMul, dt);
             if (i % kControlRate == 0) {
-                float fc = p.cutoff * std::exp2(p.envAmount * fenv);
+                float fc = p.cutoff * v.cutMul * std::exp2(p.envAmount * fenv);
                 fc = std::clamp(fc, 20.0f, 0.45f * sampleRate_);
                 g = std::tan(3.14159265f * fc / sampleRate_);
                 a1 = 1.0f / (1.0f + g * (g + k));

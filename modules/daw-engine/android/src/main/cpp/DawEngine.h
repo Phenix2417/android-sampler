@@ -217,7 +217,7 @@ private:
     Reverb reverbs_[kMaxTracks];
     std::bitset<128> seqNotes_[kMaxTracks];
     float trackL_[kMaxBlock], trackR_[kMaxBlock], mixL_[kMaxBlock], mixR_[kMaxBlock];
-    struct Ev { int offset; int pitch; float vel; int kind; float pan; float cents; };  // kind 0 off, 1 on, 2 all-off
+    struct Ev { int offset; int pitch; float vel; int kind; float pan; float cents; NoteMod mod; };  // kind 0 off, 1 on, 2 all-off
     static constexpr int kMaxEv = 512;
     Ev evs_[kMaxTracks][kMaxEv];
     int evCount_[kMaxTracks] = {};

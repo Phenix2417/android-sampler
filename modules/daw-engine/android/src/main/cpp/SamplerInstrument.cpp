@@ -29,10 +29,10 @@ void SamplerInstrument::finish(Voice &v) {
     v = Voice{};
 }
 
-void SamplerInstrument::release(Voice &v) {
+void SamplerInstrument::release(Voice &v, bool noteEnd) {
     if (!v.active || v.releasing) return;
     v.releasing = true;
-    v.envelopeStep = v.envelope / std::max(1.0f, kReleaseMs * 0.001f * sampleRate_);
+    v.envelopeStep = v.envelope / std::max(1.0f, (noteEnd ? v.releaseS : kReleaseMs * 0.001f) * sampleRate_);
 }
 
 void SamplerInstrument::setSample(int pad, Sample *sample) {
@@ -68,8 +68,8 @@ void SamplerInstrument::setPadParams(int pad, const PadParams &p) {
     if (pad >= 0 && pad < kNumPads) pads_[pad].params = p;
 }
 
-void SamplerInstrument::noteOn(int pitch, float velocity, float pan, float cents) {
-    start(pitch - kPadBaseNote, velocity, -1, -1, pan, cents);
+void SamplerInstrument::noteOn(int pitch, float velocity, float pan, float cents, NoteMod mod) {
+    start(pitch - kPadBaseNote, velocity, -1, -1, pan, cents, mod);
 }
 
 void SamplerInstrument::preview(int pad, int64_t s, int64_t e) {
@@ -80,7 +80,7 @@ void SamplerInstrument::noteOff(int pitch) {
     const int pad = pitch - kPadBaseNote;
     if (pad < 0 || pad >= kNumPads || !pads_[pad].params.gate) return;
     for (auto &v : voices_) {
-        if (v.active && v.pad == pad) release(v);
+        if (v.active && v.pad == pad) release(v, true);
     }
 }
 
@@ -88,7 +88,7 @@ void SamplerInstrument::allNotesOff() {
     for (auto &v : voices_) release(v);
 }
 
-void SamplerInstrument::start(int pad, float velocity, int64_t startOverride, int64_t endOverride, float pan, float cents) {
+void SamplerInstrument::start(int pad, float velocity, int64_t startOverride, int64_t endOverride, float pan, float cents, NoteMod mod) {
     if (pad < 0 || pad >= kNumPads) return;
     Pad &p = pads_[pad];
     if (!p.sample || p.sample->frames < 2) return;
@@ -141,6 +141,28 @@ void SamplerInstrument::start(int pad, float velocity, int64_t startOverride, in
     slot->envelope = 1.0f;
     slot->envelopeStep = 0.0f;
     slot->startedAt = ++counter_;
+    // Release: 0.5 and below = the short click-free fade; above stretches it up to 1.5 s.
+    slot->releaseS = kReleaseMs * 0.001f + std::max(0.0f, mod.rel - 0.5f) * 3.0f;
+    // Per-note filter (Mod X cutoff, Mod Y resonance).
+    const float mx = std::clamp(mod.modx, 0.0f, 1.0f), my = std::clamp(mod.mody, 0.0f, 1.0f);
+    slot->ftype = -1;
+    if (std::fabs(mx - 0.5f) > 0.01f || my > 0.01f) {
+        float fc;
+        if (mx <= 0.5f) {
+            slot->ftype = 0;
+            fc = 20000.0f * std::pow(100.0f / 20000.0f, (0.5f - mx) * 2.0f);
+        } else {
+            slot->ftype = 1;
+            fc = 20.0f * std::pow(6000.0f / 20.0f, (mx - 0.5f) * 2.0f);
+        }
+        fc = std::clamp(fc, 20.0f, 0.45f * sampleRate_);
+        const float g = std::tan(3.14159265f * fc / sampleRate_);
+        slot->fk = 2.0f - 1.9f * my;
+        slot->fa1 = 1.0f / (1.0f + g * (g + slot->fk));
+        slot->fa2 = g * slot->fa1;
+        slot->fa3 = g * slot->fa2;
+        slot->fs[0][0] = slot->fs[0][1] = slot->fs[1][0] = slot->fs[1][1] = 0;
+    }
 }
 
 void SamplerInstrument::render(float *left, float *right, int n) {
@@ -154,8 +176,22 @@ void SamplerInstrument::render(float *left, float *right, int n) {
             if (idx >= end - 1) { finish(v); break; }
             const float frac = static_cast<float>(v.position - static_cast<double>(idx));
             const float *a = d + idx * 2;
-            left[f] += (a[0] + (a[2] - a[0]) * frac) * v.gainL * v.envelope;
-            right[f] += (a[1] + (a[3] - a[1]) * frac) * v.gainR * v.envelope;
+            float sl = a[0] + (a[2] - a[0]) * frac, sr = a[1] + (a[3] - a[1]) * frac;
+            if (v.ftype >= 0) {
+                float *xs[2] = {&sl, &sr};
+                for (int c = 0; c < 2; ++c) {
+                    float &ic1 = v.fs[c][0], &ic2 = v.fs[c][1];
+                    const float x = *xs[c];
+                    const float v3 = x - ic2;
+                    const float v1 = v.fa1 * ic1 + v.fa2 * v3;
+                    const float v2 = ic2 + v.fa2 * ic1 + v.fa3 * v3;
+                    ic1 = 2.0f * v1 - ic1;
+                    ic2 = 2.0f * v2 - ic2;
+                    *xs[c] = v.ftype == 0 ? v2 : x - v.fk * v1 - v2;
+                }
+            }
+            left[f] += sl * v.gainL * v.envelope;
+            right[f] += sr * v.gainR * v.envelope;
             v.position += v.rate;
             if (v.releasing) {
                 v.envelope -= v.envelopeStep;

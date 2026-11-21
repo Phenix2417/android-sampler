@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "Effects.h"
+#include "Instrument.h"
 #include "Types.h"
 
 namespace daw {
@@ -17,6 +18,7 @@ struct NoteEvent {
     bool on;
     float pan;    // -1..1
     float cents;  // fine tune
+    NoteMod mod;
 };
 
 struct AudioClip {
@@ -56,7 +58,7 @@ struct Song : Deletable {
         auto next = [&](double fallback = 0) { return i < n ? v[i++] : (i++, fallback); };
         if (n < 7) return nullptr;
         const int version = static_cast<int>(next());
-        if (version != 1 && version != 2) return nullptr;
+        if (version < 1 || version > 3) return nullptr;
         auto *s = new Song();
         s->bpm = std::clamp(next(120), 20.0, 400.0);
         s->loopOn = next() != 0;
@@ -97,10 +99,16 @@ struct Song : Deletable {
                         const float vel = static_cast<float>(std::clamp(next(0.8), 0.0, 1.0));
                         const float pan = version >= 2 ? static_cast<float>(std::clamp(next(), -1.0, 1.0)) : 0.0f;
                         const float cents = version >= 2 ? static_cast<float>(std::clamp(next(), -100.0, 100.0)) : 0.0f;
+                        NoteMod mod;
+                        if (version >= 3) {
+                            mod.rel = static_cast<float>(std::clamp(next(0.5), 0.0, 1.0));
+                            mod.modx = static_cast<float>(std::clamp(next(0.5), 0.0, 1.0));
+                            mod.mody = static_cast<float>(std::clamp(next(), 0.0, 1.0));
+                        }
                         if (nt < 0 || nt >= length || pitch < 0 || pitch > 127) continue;
                         const double end = std::min(nt + std::max(1.0, nl), length);
-                        tr.events.push_back({start + nt, pitch, vel, true, pan, cents});
-                        tr.events.push_back({start + end, pitch, 0.0f, false, 0.0f, 0.0f});
+                        tr.events.push_back({start + nt, pitch, vel, true, pan, cents, mod});
+                        tr.events.push_back({start + end, pitch, 0.0f, false, 0.0f, 0.0f, mod});
                     }
                 } else {
                     const int assetId = static_cast<int>(next(-1));

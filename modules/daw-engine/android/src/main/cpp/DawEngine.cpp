@@ -678,10 +678,10 @@ void DawEngine::processChunk(float *out, int n) {
                         int &cnt = evCount_[tr.slot];
                         if (cnt >= kMaxEv) break;
                         const int off = cursor + std::clamp(static_cast<int>((it->tick - t) / tpf), 0, frames - 1);
-                        evs_[tr.slot][cnt++] = {off, it->pitch, it->velocity, it->on ? 1 : 0, it->pan, it->cents};
+                        evs_[tr.slot][cnt++] = {off, it->pitch, it->velocity, it->on ? 1 : 0, it->pan, it->cents, it->mod};
                     }
                     if (wrap && evCount_[tr.slot] < kMaxEv) {
-                        evs_[tr.slot][evCount_[tr.slot]++] = {cursor + frames - 1, -1, 0, 2, 0, 0};
+                        evs_[tr.slot][evCount_[tr.slot]++] = {cursor + frames - 1, -1, 0, 2, 0, 0, {}};
                     }
                 }
             }
@@ -721,7 +721,7 @@ void DawEngine::processChunk(float *out, int n) {
                         pos = ev.offset;
                     }
                     if (ev.kind == 1) {
-                        inst->noteOn(ev.pitch, ev.vel, ev.pan, ev.cents);
+                        inst->noteOn(ev.pitch, ev.vel, ev.pan, ev.cents, ev.mod);
                         seqNotes_[slot].set(ev.pitch);
                     } else if (ev.kind == 0) {
                         if (seqNotes_[slot][ev.pitch]) inst->noteOff(ev.pitch);

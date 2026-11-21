@@ -1,0 +1,202 @@
+import React, { useMemo, useRef, useState } from 'react';
+import { LayoutChangeEvent, PanResponder, StyleSheet, Text, View } from 'react-native';
+
+import { PPQ } from '../../modules/daw-engine';
+import { C } from '../ui';
+import { BarMenu } from './BottomBar';
+import { useHelp } from './help';
+import { BAR, Note } from './model';
+
+/**
+ * The note-property lane under the piano roll (like FL Studio's event lane): one stem per note,
+ * for the attribute picked on the left. Drag across it to draw values onto the notes.
+ */
+type Attr = {
+  short: string;
+  name: string;
+  /** Centre line instead of a floor (pan, pitch, Mod X, shift). */
+  bipolar: boolean;
+  get: (n: Note, step: number) => number; // 0..1
+  set: (v: number, n: Note, step: number) => Partial<Note>;
+  show: (n: Note, step: number) => string;
+};
+
+const pct = (v: number) => `${Math.round(v * 100)}%`;
+const gridOf = (n: Note, step: number) => Math.round(n.tick / step) * step;
+const maxShift = (step: number) => Math.max(1, Math.floor(step / 2) - 1);
+
+export const NOTE_ATTRS: Attr[] = [
+  { short: 'Vel', name: 'Velocity', bipolar: false, get: (n) => n.vel, set: (v) => ({ vel: Math.max(0.01, v) }), show: (n) => `${Math.round(n.vel * 127)}` },
+  { short: 'Rel', name: 'Release', bipolar: false, get: (n) => n.rel ?? 0.5, set: (v) => ({ rel: v }), show: (n) => pct(n.rel ?? 0.5) },
+  {
+    short: 'Pan', name: 'Pan', bipolar: true,
+    get: (n) => ((n.pan ?? 0) + 1) / 2,
+    set: (v) => ({ pan: v * 2 - 1 }),
+    show: (n) => { const p = n.pan ?? 0; return Math.abs(p) < 0.02 ? 'C' : p < 0 ? `L${Math.round(-p * 100)}` : `R${Math.round(p * 100)}`; },
+  },
+  {
+    short: 'Pitch', name: 'Fine pitch', bipolar: true,
+    get: (n) => ((n.cents ?? 0) + 50) / 100,
+    set: (v) => ({ cents: Math.round(v * 100 - 50) }),
+    show: (n) => { const c = Math.round(n.cents ?? 0); return `${c > 0 ? '+' : ''}${c} ct`; },
+  },
+  {
+    short: 'ModX', name: 'Mod X · Cutoff', bipolar: true,
+    get: (n) => n.modx ?? 0.5,
+    set: (v) => ({ modx: v }),
+    show: (n) => { const m = n.modx ?? 0.5; return Math.abs(m - 0.5) < 0.01 ? 'Open' : m < 0.5 ? `LP ${pct((0.5 - m) * 2)}` : `HP ${pct((m - 0.5) * 2)}`; },
+  },
+  { short: 'ModY', name: 'Mod Y · Reso', bipolar: false, get: (n) => n.mody ?? 0, set: (v) => ({ mody: v }), show: (n) => pct(n.mody ?? 0) },
+  {
+    short: 'Shift', name: 'Shift', bipolar: true,
+    get: (n, step) => 0.5 + (n.tick - gridOf(n, step)) / (2 * maxShift(step)),
+    set: (v, n, step) => ({ tick: Math.max(0, gridOf(n, step) + Math.round((v - 0.5) * 2 * maxShift(step))) }),
+    show: (n, step) => { const d = n.tick - gridOf(n, step); return d === 0 ? 'On grid' : `${d > 0 ? '+' : ''}${Math.round((d / PPQ) * 1000) / 10}% beat`; },
+  },
+];
+
+const PAD = 10; // space above / below the stems
+const HIT = 14; // px either side of a stem that a finger catches it
+
+export function NoteLane(props: {
+  notes: Note[];
+  length: number;
+  ppt: number;
+  scrollX: number;
+  step: number;
+  keysWidth: number;
+  colorOf: (n: Note) => string;
+  selectedId: string | null;
+  onEdit: (patches: Record<string, Partial<Note>>) => void;
+  onBegin: () => void;
+  onEnd: () => void;
+}) {
+  const { notes, ppt, scrollX, step, length } = props;
+  const [attrIdx, setAttrIdx] = useState(0);
+  const attr = NOTE_ATTRS[attrIdx];
+  const [h, setH] = useState(0);
+  const [readout, setReadout] = useState<string | null>(null);
+  const help = useHelp('Note lane');
+
+  const live = useRef(props);
+  live.current = props;
+  const liveAttr = useRef(attr);
+  liveAttr.current = attr;
+  const liveH = useRef(h);
+  liveH.current = h;
+  // Stem x positions are taken when the finger goes down, so Shift moving notes doesn't shuffle them.
+  const drag = useRef<{ xs: { id: string; x: number }[]; lastX: number }>({ xs: [], lastX: 0 });
+
+  const valueAt = (y: number) => {
+    const inner = Math.max(1, liveH.current - PAD * 2);
+    let v = Math.max(0, Math.min(1, 1 - (y - PAD) / inner));
+    if (liveAttr.current.bipolar && Math.abs(v - 0.5) < 0.03) v = 0.5;
+    return v;
+  };
+  const paint = (x: number, y: number) => {
+    const p = live.current;
+    const a = liveAttr.current;
+    const d = drag.current;
+    const lo = Math.min(d.lastX, x) - HIT;
+    const hi = Math.max(d.lastX, x) + HIT;
+    d.lastX = x;
+    // With a note selected, only that note changes; otherwise every note the finger passes.
+    const hit = d.xs.filter((s) => s.x >= lo && s.x <= hi && (!p.selectedId || s.id === p.selectedId));
+    if (!hit.length) return;
+    const v = valueAt(y);
+    const patches: Record<string, Partial<Note>> = {};
+    let shown: string | null = null;
+    for (const s of hit) {
+      const n = p.notes.find((q) => q.id === s.id);
+      if (!n) continue;
+      patches[n.id] = a.set(v, n, p.step);
+      shown = a.show({ ...n, ...patches[n.id] }, p.step);
+    }
+    p.onEdit(patches);
+    if (shown !== null) setReadout(`${a.name}: ${shown}`);
+  };
+
+  const responder = useMemo(
+    () =>
+      PanResponder.create({
+        onStartShouldSetPanResponder: () => true,
+        onMoveShouldSetPanResponder: () => true,
+        onPanResponderTerminationRequest: () => false,
+        onPanResponderGrant: (e) => {
+          const p = live.current;
+          const x = e.nativeEvent.locationX;
+          drag.current = {
+            xs: p.notes.filter((n) => n.tick < p.length).map((n) => ({ id: n.id, x: (n.tick - p.scrollX) * p.ppt })),
+            lastX: x,
+          };
+          p.onBegin();
+          paint(x, e.nativeEvent.locationY);
+        },
+        onPanResponderMove: (e) => paint(e.nativeEvent.locationX, e.nativeEvent.locationY),
+        onPanResponderRelease: () => {
+          setReadout(null);
+          live.current.onEnd();
+        },
+        onPanResponderTerminate: () => {
+          setReadout(null);
+          live.current.onEnd();
+        },
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
+
+  const inner = Math.max(1, h - PAD * 2);
+  const yOf = (v: number) => PAD + (1 - v) * inner;
+  const base = attr.bipolar ? yOf(0.5) : h - PAD;
+  const beats: number[] = [];
+  if (ppt > 0) for (let t = Math.floor(scrollX / PPQ) * PPQ; (t - scrollX) * ppt < 2000; t += PPQ) beats.push(t);
+  // Selected note last, so its stem is on top.
+  const shown = notes.filter((n) => n.tick < length).sort((a, b) => (a.id === props.selectedId ? 1 : b.id === props.selectedId ? -1 : a.vel - b.vel));
+
+  return (
+    <View style={styles.lane}>
+      <View style={[styles.left, { width: props.keysWidth }]}>
+        <BarMenu label="Note property" value={attr.short} current={attr.name} options={NOTE_ATTRS.map((a) => a.name)} onPick={setAttrIdx} list />
+      </View>
+      <View ref={help as never} style={styles.area} onLayout={(e: LayoutChangeEvent) => setH(e.nativeEvent.layout.height)} {...responder.panHandlers}>
+        <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+          {beats.map((t) => (
+            <View key={t} style={[styles.vline, { left: (t - scrollX) * ppt }, t % BAR === 0 && styles.vbar]} />
+          ))}
+          {attr.bipolar ? <View style={[styles.mid, { top: base }]} /> : null}
+          <View style={[styles.outside, { left: (length - scrollX) * ppt }]} />
+          {h > 0 &&
+            shown.map((n) => {
+              const x = (n.tick - scrollX) * ppt;
+              if (x < -10 || x > 3000) return null;
+              const y = yOf(attr.get(n, step));
+              const col = props.colorOf(n);
+              const sel = n.id === props.selectedId;
+              return (
+                <React.Fragment key={n.id}>
+                  <View style={[styles.stem, { left: x + 2, top: Math.min(y, base), height: Math.max(1, Math.abs(base - y)), backgroundColor: col }]} />
+                  <View style={[styles.head, { left: x - 2, top: y - 5, backgroundColor: col }, sel && styles.headSel]} />
+                </React.Fragment>
+              );
+            })}
+          {readout ? <Text style={styles.readout}>{readout}</Text> : null}
+        </View>
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  lane: { height: 120, flexDirection: 'row', backgroundColor: '#16161a', borderTopWidth: 1, borderTopColor: C.line },
+  left: { alignItems: 'center', paddingTop: 8, borderRightWidth: 1, borderRightColor: C.line },
+  area: { flex: 1, overflow: 'hidden' },
+  vline: { position: 'absolute', top: 0, bottom: 0, width: 1, backgroundColor: '#ffffff12' },
+  vbar: { backgroundColor: '#ffffff33' },
+  mid: { position: 'absolute', left: 0, right: 0, height: 1, backgroundColor: '#ffffff30' },
+  outside: { position: 'absolute', top: 0, bottom: 0, right: -10000, backgroundColor: '#00000088' },
+  stem: { position: 'absolute', width: 3, borderRadius: 1.5 },
+  head: { position: 'absolute', width: 11, height: 11, borderRadius: 6, borderWidth: 1, borderColor: '#ffffff80' },
+  headSel: { borderColor: '#fff', borderWidth: 2 },
+  readout: { position: 'absolute', top: 4, right: 8, color: C.text, fontSize: 12, fontWeight: '800', backgroundColor: '#000a', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6, overflow: 'hidden' },
+});

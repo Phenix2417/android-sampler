@@ -40,7 +40,10 @@ function audio(): AudioContext {
 // Song (same flat layout as Song.h / src/daw/serialize.ts)
 // ------------------------------------------------------------------------------------------------
 
-type Note = { tick: number; end: number; pitch: number; vel: number; pan: number; cents: number };
+/** Per-note FL-style attributes (same meaning as NoteMod in Instrument.h). Defaults are neutral. */
+export type NoteMod = { rel: number; modx: number; mody: number };
+const NO_MOD: NoteMod = { rel: 0.5, modx: 0.5, mody: 0 };
+type Note = { tick: number; end: number; pitch: number; vel: number; pan: number; cents: number; mod: NoteMod };
 type AClip = { start: number; end: number; offsetFrames: number; assetId: number };
 type Fx = {
   filterOn: boolean; filterType: number; cutoff: number; resonance: number;
@@ -55,7 +58,7 @@ function parseSong(v: number[]): Song | null {
   const next = (fb = 0) => (i < v.length ? v[i++] : (i++, fb));
   if (v.length < 7) return null;
   const version = next();
-  if (version !== 1 && version !== 2) return null;
+  if (version < 1 || version > 3) return null;
   const s: Song = { bpm: Math.min(400, Math.max(20, next(120))), loopOn: next() !== 0, loopStart: Math.max(0, next()), loopEnd: next(), masterVolume: next(0.9), tracks: [], anySolo: false };
   if (s.loopEnd <= s.loopStart + PPQ / 4) s.loopOn = false;
   const nt = Math.min(MAX_TRACKS, Math.max(0, next()));
@@ -78,8 +81,10 @@ function parseSong(v: number[]): Song | null {
           const t0 = next(), len = next(1), pitch = next(60), vel = Math.min(1, Math.max(0, next(0.8)));
           const pan = version >= 2 ? Math.max(-1, Math.min(1, next())) : 0;
           const cents = version >= 2 ? next() : 0;
+          const cl = (x: number) => Math.max(0, Math.min(1, x));
+          const mod: NoteMod = version >= 3 ? { rel: cl(next(0.5)), modx: cl(next(0.5)), mody: cl(next()) } : NO_MOD;
           if (t0 < 0 || t0 >= length || pitch < 0 || pitch > 127) continue;
-          tr.notes.push({ tick: start + t0, end: start + Math.min(t0 + Math.max(1, len), length), pitch, vel, pan, cents });
+          tr.notes.push({ tick: start + t0, end: start + Math.min(t0 + Math.max(1, len), length), pitch, vel, pan, cents, mod });
         }
       } else {
         const assetId = next(-1), offsetFrames = Math.max(0, next());
@@ -187,7 +192,7 @@ let scheduled: Stoppable[] = []; // everything started by the sequencer, so Stop
 
 interface WebInstrument {
   type: number;
-  noteOn(pitch: number, vel: number, when: number, offAt?: number, pan?: number, cents?: number): Stoppable | null;
+  noteOn(pitch: number, vel: number, when: number, offAt?: number, pan?: number, cents?: number, mod?: NoteMod): Stoppable | null;
   noteOff(pitch: number, when: number): void;
   allNotesOff(when: number): void;
   voices(): number;
@@ -196,7 +201,7 @@ interface WebInstrument {
 // ---- sampler ----
 
 type PadP = { gain: number; pitch: number; gate: boolean; mono: boolean; start: number; end: number };
-type SVoice = { pad: number; src: AudioBufferSourceNode; amp: GainNode; endsAt: number };
+type SVoice = { pad: number; src: AudioBufferSourceNode; amp: GainNode; endsAt: number; rel: number };
 
 class WebSampler implements WebInstrument {
   type = 0;
@@ -222,7 +227,7 @@ class WebSampler implements WebInstrument {
   active: SVoice[] = [];
   constructor(private slot: number) {}
 
-  play(pad: number, vel: number, when: number, s0 = -1, e0 = -1, offAt?: number, pan = 0, cents = 0): Stoppable | null {
+  play(pad: number, vel: number, when: number, s0 = -1, e0 = -1, offAt?: number, pan = 0, cents = 0, mod: NoteMod = NO_MOD): Stoppable | null {
     const orig = this.buffers[pad];
     if (!orig) return null;
     const c = audio();
@@ -251,31 +256,42 @@ class WebSampler implements WebInstrument {
     amp.gain.value = p.gain * vel;
     const panner = c.createStereoPanner();
     panner.pan.value = Math.max(-1, Math.min(1, pan));
-    src.connect(amp).connect(panner).connect(strip(this.slot).input);
+    // Per-note filter: Mod X = cutoff (0.5 open, lower low-pass, higher high-pass), Mod Y = resonance.
+    if (Math.abs(mod.modx - 0.5) > 0.01 || mod.mody > 0.01) {
+      const f = c.createBiquadFilter();
+      const lp = mod.modx <= 0.5;
+      f.type = lp ? 'lowpass' : 'highpass';
+      f.frequency.value = lp ? 20000 * Math.pow(100 / 20000, (0.5 - mod.modx) * 2) : 20 * Math.pow(6000 / 20, (mod.modx - 0.5) * 2);
+      f.Q.value = 0.7 + mod.mody * 15;
+      src.connect(f).connect(amp);
+    } else src.connect(amp);
+    amp.connect(panner).connect(strip(this.slot).input);
     const dur = (end - start) / buf.sampleRate;
     src.start(when, start / buf.sampleRate, dur);
-    const v: SVoice = { pad, src, amp, endsAt: when + dur / rate };
+    const v: SVoice = { pad, src, amp, endsAt: when + dur / rate, rel: FADE_S + Math.max(0, mod.rel - 0.5) * 3 };
     src.onended = () => {
       this.active = this.active.filter((x) => x !== v);
       amp.disconnect();
     };
     this.active.push(v);
-    if (p.gate && offAt !== undefined) this.fade(v, offAt);
+    if (p.gate && offAt !== undefined) this.fade(v, offAt, true);
     return { stop: (w) => this.fade(v, w), endsAt: v.endsAt };
   }
-  fade(v: SVoice, when: number) {
+  /** noteEnd: the note ended, so use its Release time (chokes and Stop stay short). */
+  fade(v: SVoice, when: number, noteEnd = false) {
     const w = Math.max(when, audio().currentTime);
+    const r = noteEnd ? v.rel : FADE_S;
     v.amp.gain.cancelScheduledValues(w);
     v.amp.gain.setValueAtTime(v.amp.gain.value, w);
-    v.amp.gain.linearRampToValueAtTime(0, w + FADE_S);
-    try { v.src.stop(w + FADE_S + 0.001); } catch {}
+    v.amp.gain.linearRampToValueAtTime(0, w + r);
+    try { v.src.stop(w + r + 0.001); } catch {}
   }
-  noteOn(pitch: number, vel: number, when: number, offAt?: number, pan = 0, cents = 0) {
-    return this.play(pitch - PAD_BASE_NOTE, vel, when, -1, -1, offAt, pan, cents);
+  noteOn(pitch: number, vel: number, when: number, offAt?: number, pan = 0, cents = 0, mod: NoteMod = NO_MOD) {
+    return this.play(pitch - PAD_BASE_NOTE, vel, when, -1, -1, offAt, pan, cents, mod);
   }
   noteOff(pitch: number, when: number) {
     const pad = pitch - PAD_BASE_NOTE;
-    if (pad >= 0 && pad < NUM_PADS && this.params[pad].gate) this.active.filter((v) => v.pad === pad).forEach((v) => this.fade(v, when));
+    if (pad >= 0 && pad < NUM_PADS && this.params[pad].gate) this.active.filter((v) => v.pad === pad).forEach((v) => this.fade(v, when, true));
   }
   allNotesOff(when: number) {
     this.active.forEach((v) => this.fade(v, when));
@@ -290,7 +306,7 @@ class WebSampler implements WebInstrument {
 // Same order as SynthParams in SynthInstrument.h / src/daw/synth.ts
 type SynthP = number[];
 const WAVES: OscillatorType[] = ['sawtooth', 'square', 'triangle', 'sine'];
-type YVoice = { pitch: number; oscs: OscillatorNode[]; filter: BiquadFilterNode; amp: GainNode; released: boolean; endsAt: number };
+type YVoice = { pitch: number; oscs: OscillatorNode[]; filter: BiquadFilterNode; amp: GainNode; released: boolean; endsAt: number; relMul: number; cutMul: number };
 
 class WebSynth implements WebInstrument {
   type = 1;
@@ -298,10 +314,14 @@ class WebSynth implements WebInstrument {
   active: YVoice[] = [];
   constructor(private slot: number) {}
 
-  noteOn(pitch: number, vel: number, when: number, offAt?: number, pan = 0, cents = 0): Stoppable | null {
+  noteOn(pitch: number, vel: number, when: number, offAt?: number, pan = 0, cents = 0, mod: NoteMod = NO_MOD): Stoppable | null {
     const c = audio();
-    const [w1, w2, semi, detune, mix, cutoff, reso, envAmt, fA, fD, fS, , aA, aD, aS, , gain] = this.p;
+    const [w1, w2, semi, detune, mix, cutoff0, reso0, envAmt, fA, fD, fS, , aA, aD, aS, , gain] = this.p;
     const hz = 440 * Math.pow(2, (pitch + cents / 100 - 69) / 12);
+    const cutMul = Math.pow(2, (mod.modx - 0.5) * 8);
+    const cutoff = cutoff0 * cutMul;
+    const reso = Math.min(1, reso0 + mod.mody);
+    const relMul = Math.pow(2, (mod.rel - 0.5) * 4);
     const filter = c.createBiquadFilter();
     filter.type = 'lowpass';
     filter.Q.value = 0.7 + reso * 14;
@@ -331,7 +351,7 @@ class WebSynth implements WebInstrument {
     amp.gain.linearRampToValueAtTime(level, when + Math.max(0.001, aA));
     amp.gain.setTargetAtTime(level * aS, when + aA, Math.max(0.001, aD / 3));
 
-    const v: YVoice = { pitch, oscs, filter, amp, released: false, endsAt: Infinity };
+    const v: YVoice = { pitch, oscs, filter, amp, released: false, endsAt: Infinity, relMul, cutMul };
     this.active.push(v);
     if (offAt !== undefined) this.release(v, offAt);
     return { stop: (w) => this.release(v, w, 0.01), endsAt: v.endsAt };
@@ -340,13 +360,13 @@ class WebSynth implements WebInstrument {
     if (v.released && fast === undefined) return;
     v.released = true;
     const [, , , , , cutoff, , , , , , fR, , , , aR] = this.p;
-    const r = fast ?? Math.max(0.005, aR);
+    const r = fast ?? Math.max(0.005, aR * v.relMul);
     const w = Math.max(when, audio().currentTime);
     const g = v.amp.gain as AudioParam & { cancelAndHoldAtTime?: (t: number) => void };
     if (g.cancelAndHoldAtTime) g.cancelAndHoldAtTime(w);
     else g.cancelScheduledValues(w);
     g.setTargetAtTime(0, w, r / 3);
-    v.filter.frequency.setTargetAtTime(cutoff, w, Math.max(0.005, (fast ?? fR) / 3));
+    v.filter.frequency.setTargetAtTime(cutoff * v.cutMul, w, Math.max(0.005, (fast ?? fR * v.relMul) / 3));
     v.endsAt = w + r * 2;
     v.oscs.forEach((o) => {
       try { o.stop(v.endsAt); } catch {}
@@ -494,7 +514,7 @@ function schedule() {
           if (n.tick < cursor.tick) continue;
           if (n.tick >= endTick) break;
           const offTick = wrap ? Math.min(n.end, sg.loopEnd) : n.end;
-          const h = inst.noteOn(n.pitch, n.vel, at(n.tick), at(n.tick) + (offTick - n.tick) / rate, n.pan, n.cents);
+          const h = inst.noteOn(n.pitch, n.vel, at(n.tick), at(n.tick) + (offTick - n.tick) / rate, n.pan, n.cents, n.mod);
           if (h) scheduled.push(h);
         }
       }

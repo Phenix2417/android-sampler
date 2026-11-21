@@ -12,6 +12,7 @@ import { PatternRuler, RULER_H } from './PatternRuler';
 import { useCoverFloating, useZoomHandler } from './zoom';
 import { BarErase, BarLength, BarPattern, BarSpacer, BarMenu, BottomBar } from './BottomBar';
 import { IconButton } from '../ui';
+import { NoteLane } from './NoteLane';
 
 const KEYS_W = 64;
 /** How far past the end the view goes: 2 beats of ghost notes. */
@@ -379,7 +380,22 @@ function Editor({
       {(() => {
         const n = clip.notes.find((x) => x.id === selectedNote);
         if (!n || !rows.includes(n.pitch)) {
-          return null;
+          // FL-style lane: velocity, release, pan, pitch, Mod X/Y, shift per note.
+          return focus ? null : (
+            <NoteLane
+              notes={clip.notes}
+              length={clip.length}
+              ppt={ppt}
+              scrollX={scroll.x}
+              step={step}
+              keysWidth={KEYS_W}
+              colorOf={(x) => (drum ? padColor(track, x.pitch) : SYNTH_NOTE_COLOR)}
+              selectedId={null}
+              onEdit={(patches) => setClip((c) => ({ ...c, notes: c.notes.map((x) => (patches[x.id] ? { ...x, ...patches[x.id] } : x)) }), false)}
+              onBegin={beginGesture}
+              onEnd={endGesture}
+            />
+          );
         }
         return (
           <NotePanel

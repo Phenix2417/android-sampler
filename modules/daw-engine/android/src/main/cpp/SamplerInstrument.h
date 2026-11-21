@@ -21,7 +21,7 @@ public:
 
     int type() const override { return kSampler; }
     void setSampleRate(int sr) override { sampleRate_ = sr; }
-    void noteOn(int pitch, float velocity, float pan = 0.0f, float cents = 0.0f) override;
+    void noteOn(int pitch, float velocity, float pan = 0.0f, float cents = 0.0f, NoteMod mod = {}) override;
     void noteOff(int pitch) override;
     void allNotesOff() override;
     void render(float *left, float *right, int n) override;
@@ -50,6 +50,10 @@ private:
         float envelope = 1.0f;
         float envelopeStep = 0.0f;
         uint64_t startedAt = 0;
+        float releaseS = 0.004f;  // fade length on release
+        int ftype = -1;           // per-note filter: -1 off, 0 low-pass, 1 high-pass
+        float fa1 = 0, fa2 = 0, fa3 = 0, fk = 2;
+        float fs[2][2] = {{0, 0}, {0, 0}};
     };
     struct Pad {
         Sample *sample = nullptr;
@@ -58,8 +62,8 @@ private:
         float lockedSemis = 0.0f;
     };
 
-    void start(int pad, float velocity, int64_t startOverride, int64_t endOverride, float pan = 0.0f, float cents = 0.0f);
-    void release(Voice &v);
+    void start(int pad, float velocity, int64_t startOverride, int64_t endOverride, float pan = 0.0f, float cents = 0.0f, NoteMod mod = {});
+    void release(Voice &v, bool noteEnd = false);  // noteEnd: use the note's Release time
     void finish(Voice &v);
     void unref(Sample *s);
 

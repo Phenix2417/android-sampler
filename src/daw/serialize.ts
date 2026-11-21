@@ -4,14 +4,15 @@ import { activePattern, audioClips, channelClips, patternLoop, songLength, TYPE_
 /**
  * Flattens the project into the number array both engines parse (Song.h / WebDaw.ts):
  *
- *   [2, bpm, loopOn, loopStart, loopEnd, masterVolume, numTracks,
+ *   [3, bpm, loopOn, loopStart, loopEnd, masterVolume, numTracks,
  *    per track: slot, type, volume, pan, mute, solo,
  *               filterOn, filterType, cutoff, resonance,
  *               delayOn, delayBeats, delayFeedback, delayMix,
  *               reverbOn, reverbSize, reverbMix,
  *               numClips,
  *      per clip: start, length, kind,
- *        kind 0 (midi):  numNotes, per note: tick (in clip), length, pitch, velocity 0..1, pan -1..1, cents
+ *        kind 0 (midi):  numNotes, per note: tick (in clip), length, pitch, velocity 0..1, pan -1..1, cents,
+ *                        release 0..1, modX 0..1, modY 0..1   (version 3)
  *        kind 1 (audio): assetId, offsetFrames ]
  */
 export function serialize(p: Project): number[] {
@@ -21,7 +22,7 @@ export function serialize(p: Project): number[] {
   const sel = pat ? patternLoop(pat) : { start: 0, end: 1 };
   // Pattern mode always loops: the selection when loop is on, otherwise the whole pattern.
   const loop = p.songMode ? [p.loopOn ? 1 : 0, 0, Math.max(1, songLength(p))] : p.loopOn ? [1, sel.start, sel.end] : [1, 0, pat?.length ?? 1];
-  const out: number[] = [2, p.bpm, loop[0], loop[1], loop[2], p.masterVolume, p.tracks.length];
+  const out: number[] = [3, p.bpm, loop[0], loop[1], loop[2], p.masterVolume, p.tracks.length];
   for (const t of p.tracks) {
     const f = t.fx;
     out.push(
@@ -36,7 +37,7 @@ export function serialize(p: Project): number[] {
       out.push(c.start, c.length);
       if (c.kind === 'midi') {
         out.push(0, c.notes.length);
-        for (const n of c.notes) out.push(n.tick, n.length, n.pitch, n.vel, n.pan ?? 0, n.cents ?? 0);
+        for (const n of c.notes) out.push(n.tick, n.length, n.pitch, n.vel, n.pan ?? 0, n.cents ?? 0, n.rel ?? 0.5, n.modx ?? 0.5, n.mody ?? 0);
       } else {
         out.push(1, c.assetId, c.offsetFrames);
       }
