@@ -338,7 +338,18 @@ function TouchStrip(props: { label: string; onSet: (n: number) => void; onZoomOu
   const live = useRef(props);
   live.current = props;
   const wRef = useRef(1);
-  const g = useRef({ x: 0, moved: false });
+  // Finger position on the strip, from screen coordinates: locationX can be relative to a line
+  // inside the strip on Android, which made the strip feel relative instead of absolute.
+  type Measurable = { measure: (cb: (x: number, y: number, w: number, h: number, px: number, py: number) => void) => void };
+  const ref = useRef<Measurable | null>(null);
+  const offX = useRef(0);
+  const measure = () =>
+    ref.current?.measure((_x, _y, w, _h, px) => {
+      offX.current = px;
+      if (w) wRef.current = w;
+    });
+  const g = useRef({ pageX: 0, moved: false });
+  const xOf = (pageX: number) => pageX - offX.current;
   const at = (x: number) => Math.max(0, Math.min(1, x / Math.max(1, wRef.current)));
   const responder = useMemo(
     () =>
@@ -347,18 +358,20 @@ function TouchStrip(props: { label: string; onSet: (n: number) => void; onZoomOu
         onMoveShouldSetPanResponder: () => true,
         onPanResponderTerminationRequest: () => false,
         onPanResponderGrant: (e) => {
-          g.current = { x: e.nativeEvent.locationX, moved: false };
+          g.current = { pageX: e.nativeEvent.pageX, moved: false };
+          measure(); // the page may have moved (full screen, rotation)
           live.current.onStart();
         },
         onPanResponderMove: (_e, s) => {
           if (!g.current.moved && Math.abs(s.dx) < 4) return;
           g.current.moved = true;
-          live.current.onSet(at(g.current.x + s.dx));
+          live.current.onSet(at(xOf(s.moveX)));
         },
         onPanResponderRelease: () => {
           const p = live.current;
-          const { x, moved } = g.current;
+          const { pageX, moved } = g.current;
           if (!moved) {
+            const x = xOf(pageX);
             if (x < STRIP_END) p.onZoomOut();
             else if (x > wRef.current - STRIP_END) p.onZoomIn();
             else p.onSet(at(x));
@@ -371,7 +384,17 @@ function TouchStrip(props: { label: string; onSet: (n: number) => void; onZoomOu
     [],
   );
   return (
-    <View style={styles.strip} onLayout={(e) => (wRef.current = e.nativeEvent.layout.width)} {...responder.panHandlers} accessibilityLabel="Touch strip">
+    <View
+      ref={ref as never}
+      collapsable={false}
+      style={styles.strip}
+      onLayout={(e) => {
+        wRef.current = e.nativeEvent.layout.width;
+        measure();
+      }}
+      {...responder.panHandlers}
+      accessibilityLabel="Touch strip"
+    >
       <View pointerEvents="none" style={StyleSheet.absoluteFill}>
         {/* Evenly spaced lines between the ends: a cue that the strip slides (not a value). */}
         <View style={styles.stripLines}>
