@@ -11,7 +11,7 @@ const NUM_PADS = 16;
 // MPC order: row 1 (bottom) = pads 1-4, row 4 (top) = pads 13-16.
 const ORDER = [12, 13, 14, 15, 8, 9, 10, 11, 4, 5, 6, 7, 0, 1, 2, 3];
 
-export function PadGrid({ slot, labels, selectedPad = -1, onPadDown, style }: PadGridProps) {
+export function PadGrid({ slot, labels, selectedPad = -1, onPadDown, onPadUp, style }: PadGridProps) {
   const pointers = useRef(new Map<number, number>());
   const [pressed, setPressed] = useState<number[]>(() => Array(NUM_PADS).fill(0));
   const bump = (pad: number, d: number) =>
@@ -24,7 +24,10 @@ export function PadGrid({ slot, labels, selectedPad = -1, onPadDown, style }: Pa
     const pad = pointers.current.get(id);
     if (pad === undefined) return;
     pointers.current.delete(id);
-    if (![...pointers.current.values()].includes(pad)) Daw.noteOff(slot, PAD_BASE_NOTE + pad);
+    if (![...pointers.current.values()].includes(pad)) {
+      Daw.noteOff(slot, PAD_BASE_NOTE + pad);
+      onPadUp?.({ nativeEvent: { pad } });
+    }
     bump(pad, -1);
   };
 

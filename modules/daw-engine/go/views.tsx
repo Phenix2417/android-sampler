@@ -25,7 +25,7 @@ const changed = (e: GestureResponderEvent) => (e.nativeEvent.changedTouches ?? [
 // MPC order: pad 1 bottom-left.
 const ORDER = [12, 13, 14, 15, 8, 9, 10, 11, 4, 5, 6, 7, 0, 1, 2, 3];
 
-export function GoPadGrid({ slot, labels, selectedPad = -1, onPadDown, style }: PadGridProps) {
+export function GoPadGrid({ slot, labels, selectedPad = -1, onPadDown, onPadUp, style }: PadGridProps) {
   const t = useLocalTouches();
   const fingers = useRef(new Map<string, number>());
   const [pressed, setPressed] = useState<number[]>(() => Array(16).fill(0));
@@ -41,7 +41,10 @@ export function GoPadGrid({ slot, labels, selectedPad = -1, onPadDown, style }: 
     const pad = fingers.current.get(id);
     if (pad === undefined) return;
     fingers.current.delete(id);
-    if (![...fingers.current.values()].includes(pad)) GoDaw.noteOff(slot, PAD_BASE_NOTE + pad);
+    if (![...fingers.current.values()].includes(pad)) {
+      GoDaw.noteOff(slot, PAD_BASE_NOTE + pad);
+      onPadUp?.({ nativeEvent: { pad } });
+    }
     bump(pad, -1);
   };
 

@@ -89,6 +89,8 @@ export type PadGridProps = ViewProps & {
   selectedPad?: number;
   haptics?: boolean;
   onPadDown?: (event: { nativeEvent: { pad: number } }) => void;
+  /** The last finger left the pad (sent after the note-off). */
+  onPadUp?: (event: { nativeEvent: { pad: number } }) => void;
 };
 
 export type KeyboardProps = ViewProps & {

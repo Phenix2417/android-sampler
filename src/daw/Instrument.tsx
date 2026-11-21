@@ -129,6 +129,12 @@ function SamplerPanel({ track }: { track: Track }) {
   const [tuneX, setTuneX] = useState(132); // Tune icon's x, to put TIME LOCK under it
   const [rest, setRest] = useState<{ pad: number; frame: number } | null>(null);
   const anim = useRef<{ raf: number; t0: number } | null>(null);
+  const stopPlayhead = () => {
+    if (anim.current?.raf) cancelAnimationFrame(anim.current.raf);
+    anim.current = null;
+    setPlayhead(undefined);
+    setRest(null); // rests on Start (hidden there)
+  };
   const runPlayhead = (p: number) => {
     const ps = track.pads[p];
     if (!ps.label || anim.current?.raf) cancelAnimationFrame(anim.current?.raf ?? 0);
@@ -169,6 +175,10 @@ function SamplerPanel({ track }: { track: Track }) {
       onPadDown={(e) => {
         setSelected(e.nativeEvent.pad);
         runPlayhead(e.nativeEvent.pad);
+      }}
+      onPadUp={(e) => {
+        // NOTE ON: the sound stops on release, so the playhead goes back to Start.
+        if (track.pads[e.nativeEvent.pad]?.gate) stopPlayhead();
       }}
     />
   );
@@ -254,8 +264,12 @@ function SamplerPanel({ track }: { track: Track }) {
             onTap={() => {
               // Same as hitting the pad: plays its Start→End with its settings.
               Daw.previewNote(track.slot, PAD_BASE_NOTE + selected, 0.9, 0, 0);
-              if (pad.gate) setTimeout(() => Daw.noteOff(track.slot, PAD_BASE_NOTE + selected), 400);
               runPlayhead(selected);
+              if (pad.gate)
+                setTimeout(() => {
+                  Daw.noteOff(track.slot, PAD_BASE_NOTE + selected);
+                  stopPlayhead();
+                }, 400);
             }}
             panOnly
             onScroll={(ns) => {

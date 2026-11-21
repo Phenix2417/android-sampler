@@ -25,6 +25,7 @@ import expo.modules.kotlin.views.ExpoView
 @SuppressLint("ViewConstructor")
 class PadGridView(context: Context, appContext: AppContext) : ExpoView(context, appContext) {
   private val onPadDown by EventDispatcher()
+  private val onPadUp by EventDispatcher()
 
   var labels: List<String> = emptyList()
     set(value) { field = value; invalidate() }
@@ -133,7 +134,10 @@ class PadGridView(context: Context, appContext: AppContext) : ExpoView(context, 
   private fun releasePointer(pointerId: Int) {
     val pad = pointerPad.remove(pointerId) ?: return
     pressedCount[pad] = maxOf(0, pressedCount[pad] - 1)
-    if (pressedCount[pad] == 0) DawNative.nativeNoteOff(slot, DawNative.PAD_BASE_NOTE + pad)
+    if (pressedCount[pad] == 0) {
+      DawNative.nativeNoteOff(slot, DawNative.PAD_BASE_NOTE + pad)
+      onPadUp(mapOf("pad" to pad))
+    }
     invalidate()
   }
 }

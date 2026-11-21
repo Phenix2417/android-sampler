@@ -228,7 +228,7 @@ class DawEngineModule : Module() {
 
     View(PadGridView::class) {
       Name("PadGridView")
-      Events("onPadDown")
+      Events("onPadDown", "onPadUp")
       Prop("slot") { view: PadGridView, slot: Int -> view.slot = slot }
       Prop("labels") { view: PadGridView, labels: List<String> -> view.labels = labels }
       Prop("selectedPad") { view: PadGridView, pad: Int -> view.selectedPad = pad }
