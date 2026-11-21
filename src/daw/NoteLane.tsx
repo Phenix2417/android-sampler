@@ -82,6 +82,8 @@ export function NoteLane(props: {
   onBegin: () => void;
   onEnd: () => void;
   apiRef?: React.MutableRefObject<NoteLaneApi | null>;
+  /** A tap (no slide) in the lane: deselects the note. */
+  onTap?: () => void;
 }) {
   const { notes, ppt, scrollX, step, length } = props;
   const [attrIdx, setAttrIdx] = useState(0);
@@ -224,7 +226,10 @@ export function NoteLane(props: {
           paint();
         },
         onPanResponderMove: (_e, g) => moveTo(g.moveX, g.moveY),
-        onPanResponderRelease: () => end(),
+        onPanResponderRelease: (_e, g) => {
+          end();
+          if (Math.abs(g.dx) < 5 && Math.abs(g.dy) < 5) live.current.onTap?.();
+        },
         onPanResponderTerminate: () => end(),
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps

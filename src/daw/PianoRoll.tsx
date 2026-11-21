@@ -250,7 +250,11 @@ function Editor({
             if (n) preview(n.pitch, n.vel, n.pan ?? 0, n.cents ?? 0);
             return;
           }
-          if (selRef.current) setSelectedNote(null);
+          if (selRef.current) {
+            // With a note selected, a tap elsewhere only deselects it (no new note).
+            setSelectedNote(null);
+            return;
+          }
           if (st.pitch < 0 || st.tick < 0 || st.tick >= v.clip.length + GHOST) return;
           const tick = Math.floor(st.tick / v.step) * v.step;
           // Past the end: the pattern grows to the bar the note lands in.
@@ -369,7 +373,10 @@ function Editor({
               <View
                 key={pitch}
                 onStartShouldSetResponder={() => true}
-                onResponderGrant={() => preview(pitch)}
+                onResponderGrant={() => {
+                  setSelectedNote(null);
+                  preview(pitch);
+                }}
                 style={[styles.key, { top: i * rowH - scroll.y, height: rowH }, black && styles.keyBlack, drum && track.pads[pitch - PAD_BASE_NOTE]?.color ? { borderLeftWidth: 5, borderLeftColor: track.pads[pitch - PAD_BASE_NOTE].color } : null]}
               >
                 <Text style={[styles.keyText, black && { color: '#aaa' }]} numberOfLines={1}>
@@ -513,6 +520,7 @@ function Editor({
         onBegin={beginGesture}
         onEnd={endGesture}
         apiRef={laneApi}
+        onTap={() => setSelectedNote(null)}
       />
       {focus ? null : (
         <BottomBar>
