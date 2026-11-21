@@ -169,6 +169,34 @@ function SamplerPanel({ track }: { track: Track }) {
   return (
     <View style={[styles.mpc, landscape && styles.mpcLandscape]}>
       <View style={landscape ? styles.mpcLeft : styles.mpcColumn}>
+      {/* ---- strip tools (above the screen): what the strip edits, and zoom ---- */}
+      {frames ? (
+        <View style={styles.tools}>
+          {(
+            [
+              ['start', 'ray-start-arrow', '#4cd964'],
+              ['end', 'ray-end-arrow', C.accent],
+              ['level', 'volume-high', track.color],
+              ['tune', 'tune-vertical-variant', track.color],
+            ] as const
+          ).map(([key, icon, color]) => (
+            <ToolButton key={key} icon={icon} label={`Strip: ${key}`} active={focus === key} color={color} onPress={() => setFocus(key)} />
+          ))}
+          <View style={styles.toolSep} />
+          <ToolButton icon="magnify-minus-outline" label="Zoom out" onPress={() => zoomBy(1 / 1.6)} />
+          <ToolButton icon="magnify-plus-outline" label="Zoom in" onPress={() => zoomBy(1.6)} />
+          <ToolButton icon="arrow-expand-horizontal" label="Fit whole sample" onPress={() => setView({ s: 0, e: frames })} />
+          <ToolButton
+            icon="crop"
+            label="Zoom to trim"
+            onPress={() => {
+              const pad0 = Math.max(64, (end - start) * 0.04);
+              setView({ s: Math.max(0, start - pad0), e: Math.min(frames, end + pad0) });
+            }}
+          />
+        </View>
+      ) : null}
+
       {/* ---- screen ---- */}
       <View style={styles.screen}>
         <View style={styles.screenHead}>
@@ -214,7 +242,7 @@ function SamplerPanel({ track }: { track: Track }) {
       {/* ---- touch strip: one piece, as wide as the waveform; its ends zoom ---- */}
       {frames ? (
         <TouchStrip
-          label={focus.toUpperCase()}
+          label={`${focus.toUpperCase()}  ${focus === 'level' ? `${Math.round(pad.gain * 100)}%` : focus === 'tune' ? `${pad.pitch > 0 ? '+' : ''}${pad.pitch} st` : fmt(focus === 'start' ? start : end)}`}
           onStart={beginGesture}
           onEnd={endGesture}
           onSet={(n) => {
@@ -236,7 +264,8 @@ function SamplerPanel({ track }: { track: Track }) {
       ) : null}
 
       {/* ---- parameters: tap one to put it on the touch strip, double-tap to reset ---- */}
-      <View style={styles.params}>
+      {/* (Landscape: hidden to fit the screen; the icons above pick, the strip shows the value.) */}
+      <View style={[styles.params, landscape && { display: 'none' }]}>
         {(
           [
             ['level', 'Level', `${Math.round(pad.gain * 100)}%`, track.color, () => setPad(selected, { gain: 1 })],
@@ -363,6 +392,20 @@ function TouchStrip(props: { label: string; onSet: (n: number) => void; onZoomOu
         </View>
       </View>
     </View>
+  );
+}
+
+function ToolButton({ icon, label, onPress, active, color = C.text }: { icon: React.ComponentProps<typeof MaterialCommunityIcons>['name']; label: string; onPress: () => void; active?: boolean; color?: string }) {
+  return (
+    <Pressable
+      onPress={onPress}
+      hitSlop={3}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      style={({ pressed }) => [styles.tool, active && { borderColor: color, backgroundColor: color + '2e' }, pressed && { opacity: 0.6 }]}
+    >
+      <MaterialCommunityIcons name={icon} size={20} color={active ? color : '#d8d8de'} />
+    </Pressable>
   );
 }
 
@@ -603,6 +646,9 @@ const styles = StyleSheet.create({
   stripEndText: { color: '#c8c8d0', fontSize: 18, fontWeight: '600' },
   stripLabel: { color: '#ffffff88', fontSize: 10, fontWeight: '800', letterSpacing: 1 },
   params: { flexDirection: 'row', gap: 6 },
+  tools: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  tool: { width: 40, height: 34, borderRadius: 6, backgroundColor: '#26272c', borderWidth: 1.5, borderColor: 'transparent', alignItems: 'center', justifyContent: 'center' },
+  toolSep: { width: 1, height: 22, backgroundColor: '#3c3d44', marginHorizontal: 4 },
   chip: { flex: 1, borderRadius: 8, backgroundColor: C.panel, paddingVertical: 6, alignItems: 'center', borderWidth: 1.5, borderColor: 'transparent' },
   chipValue: { color: C.text, fontSize: 14, fontWeight: '700', fontVariant: ['tabular-nums'] },
   chipLabel: { color: C.dim, fontSize: 11 },
