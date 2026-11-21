@@ -132,8 +132,8 @@ function Editor({
     const at = rel >= 0 && rel < v.clip.length ? Math.floor(rel / v.step) * v.step : 0;
     return (clipboard ?? []).map((n) => ({ ...n, id: uid('n'), tick: at + n.tick })).filter((n) => n.tick < 64 * BAR);
   };
-  /** Existing notes the paste would land on (same row, overlapping in time). */
-  const hitBy = (copies: Note[], notes: Note[]) => notes.filter((x) => copies.some((n) => n.pitch === x.pitch && n.tick < x.tick + x.length && x.tick < n.tick + n.length));
+  /** Existing notes the paste would land on: any note sharing a column (overlapping in time) with a pasted note, in any row. */
+  const hitBy = (copies: Note[], notes: Note[]) => notes.filter((x) => copies.some((n) => n.tick < x.tick + x.length && x.tick < n.tick + n.length));
   const pasteConflicts = () => hitBy(pasteAt(), live.current.clip.notes).length > 0;
   const paste = (mode: 'replace' | 'add' = 'add') => {
     const copies = pasteAt();
