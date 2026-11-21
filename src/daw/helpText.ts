@@ -79,7 +79,7 @@ export const HELP: Record<string, { title: string; text: string }> = {
   'Velocity +': { title: 'Velocity', text: 'Higher velocity (loudness) for new notes.' },
   More: { title: 'More', text: 'Grid size and quantize for this part.' },
   'Note grid': { title: 'Notes', text: 'Tap to add a note; drag a note to move it, drag its right edge to stretch it; tap a note for its velocity, pan and tune. Past the end, dimmed notes show the loop start.' },
-  'Note lane': { title: 'Note lane', text: 'One handle per note for the property picked on the left. Hold a handle and slide up or down to change it; it follows your finger until you let go. Slide outside the lane for fine adjustment (slow and steady); it stays fine until you let go.' },
+  'Note lane': { title: 'Note lane', text: 'One handle per note for the property picked on the left. Hold a handle and slide up or down to change it; it follows your finger until you let go. Slide outside the lane for fine adjustment (then the whole range spans the full screen height); it stays fine until you let go.' },
   'Note lane open': { title: 'Lane arrow', text: 'Closes the note lane to give the piano roll more room, or opens it again.' },
   'Note property': { title: 'Note property', text: 'What the lane shows and edits: Velocity, Release (how long the note fades after it ends), Pan, Fine pitch, Mod X (filter: down = darker, up = thinner), Mod Y (filter resonance) or Shift (nudges the note off the grid).' },
   'Note rows': { title: 'Rows', text: 'Each row is a note (synths) or a pad (Drums / Sampler).' },
