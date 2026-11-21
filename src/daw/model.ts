@@ -72,12 +72,16 @@ export type Track = {
   clips: Clip[];
   synth: number[];
   pads: PadState[];
-  /** Sampler tracks: Chop Mode (MPC Sample). The sample lives on pad 1; slice i plays on pad i+1. */
+  /** Older single chop (sample on pad 1). */
   chop?: ChopState;
+  /** Sampler tracks: each loaded sample's chop; its slices play on pads src, src+1, … */
+  chops?: ChopState[];
 };
 
 export type ChopType = 'manual' | 'threshold' | 'r4' | 'r8' | 'r16';
 export type ChopState = {
+  /** Pad holding the sample (= Slice 1). */
+  src: number;
   name: string;
   /** Slice start frames, ascending; markers[0] is the sample's Start. Max 16. */
   markers: number[];
