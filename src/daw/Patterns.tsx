@@ -1,6 +1,6 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import React, { useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { C } from '../ui';
 import { activePattern, newPattern, Project } from './model';
@@ -10,6 +10,14 @@ import { useStore } from './store';
 export function PatternPicker({ style, small = false }: { style?: object; small?: boolean }) {
   const { project, update, selectClip } = useStore();
   const [open, setOpen] = useState(false);
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const [draft, setDraft] = useState('');
+  const commitRename = () => {
+    const id = renaming;
+    const name = draft.trim();
+    setRenaming(null);
+    if (id && name) update((p) => ({ ...p, patterns: p.patterns.map((x) => (x.id === id && x.name !== name ? { ...x, name } : x)) }));
+  };
   const cur = activePattern(project);
 
   const act = (fn: (p: Project) => Project) => {
@@ -46,7 +54,13 @@ export function PatternPicker({ style, small = false }: { style?: object; small?
         <MaterialCommunityIcons name="menu-down" size={18} color={cur?.color ?? C.accent} />
       </Pressable>
       <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
-        <Pressable style={styles.scrim} onPress={() => setOpen(false)}>
+        <Pressable
+          style={styles.scrim}
+          onPress={() => {
+            if (renaming) commitRename();
+            setOpen(false);
+          }}
+        >
           <View style={styles.menu}>
             <Text style={styles.title}>Patterns</Text>
             <ScrollView style={{ maxHeight: 340 }}>
@@ -60,8 +74,37 @@ export function PatternPicker({ style, small = false }: { style?: object; small?
                     style={({ pressed }) => [styles.row, on && { backgroundColor: pat.color + '26' }, pressed && { backgroundColor: '#ffffff14' }]}
                   >
                     <View style={[styles.swatch, { backgroundColor: pat.color }]}>{on ? <MaterialCommunityIcons name="check" size={14} color="#000" /> : null}</View>
-                    <Text style={[styles.name, { flex: 1 }]}>{pat.name}</Text>
-                    <Text style={styles.desc}>{uses ? `×${uses} in song` : 'not in song'}</Text>
+                    {renaming === pat.id ? (
+                      <TextInput
+                        value={draft}
+                        onChangeText={setDraft}
+                        autoFocus
+                        selectTextOnFocus
+                        maxLength={24}
+                        returnKeyType="done"
+                        onSubmitEditing={commitRename}
+                        onBlur={commitRename}
+                        style={[styles.name, styles.input]}
+                        accessibilityLabel={`New name for ${pat.name}`}
+                      />
+                    ) : (
+                      <Text style={[styles.name, { flex: 1 }]} numberOfLines={1}>
+                        {pat.name}
+                      </Text>
+                    )}
+                    {renaming === pat.id ? null : <Text style={styles.desc}>{uses ? `×${uses} in song` : 'not in song'}</Text>}
+                    <Pressable
+                      onPress={() => {
+                        if (renaming === pat.id) return commitRename();
+                        setDraft(pat.name);
+                        setRenaming(pat.id);
+                      }}
+                      hitSlop={8}
+                      accessibilityLabel={`Rename ${pat.name}`}
+                      style={{ padding: 4 }}
+                    >
+                      <MaterialCommunityIcons name={renaming === pat.id ? 'check' : 'pencil-outline'} size={18} color={C.text} />
+                    </Pressable>
                     {project.patterns.length > 1 ? (
                       <Pressable onPress={() => remove(pat.id)} hitSlop={8} accessibilityLabel={`Delete ${pat.name}`} style={{ padding: 4 }}>
                         <MaterialCommunityIcons name="trash-can-outline" size={18} color="#ff8a80" />
@@ -100,6 +143,7 @@ const styles = StyleSheet.create({
   swatch: { width: 18, height: 18, borderRadius: 4, alignItems: 'center', justifyContent: 'center' },
   name: { color: C.text, fontSize: 15, fontWeight: '700' },
   desc: { color: C.dim, fontSize: 12 },
+  input: { flex: 1, paddingVertical: 4, paddingHorizontal: 8, borderRadius: 6, backgroundColor: C.raised, borderWidth: 1, borderColor: C.accent },
   sep: { height: 1, backgroundColor: C.line, marginVertical: 4 },
   foot: { color: C.dim, fontSize: 11, padding: 10, textAlign: 'center' },
 });
