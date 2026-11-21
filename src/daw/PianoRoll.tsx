@@ -183,9 +183,6 @@ function Editor({
           // Notes past the part's end are kept but hidden, so they can't be touched either.
           const note = v.clip.notes.find((n) => n.tick < v.clip.length && n.pitch === pitch && tick >= n.tick && tick <= n.tick + n.length);
           g.current = { mode: 'scroll', x, y, moved: false, t0: 0, len0: 0, p0: pitch, sx: v.scroll.x, sy: v.scroll.y, tick, pitch, dx: 0, dy: 0, edge: 0 };
-          // A note is selected and the finger is not on a note: sliding changes the selected
-          // note's lane property (velocity, pan ...) instead of scrolling.
-          if (!note && selRef.current && laneApi.current?.grab(selRef.current, e.nativeEvent.pageY)) g.current.mode = 'attr';
           if (note) {
             const edge = (note.tick + note.length - tick) * v.ppt < 12;
             g.current = { ...g.current, mode: edge ? 'resize' : 'move', id: note.id, t0: note.tick, len0: note.length, p0: note.pitch };
@@ -202,7 +199,8 @@ function Editor({
           }
           if (!st.moved && (Math.abs(s.dx) > 4 || Math.abs(s.dy) > 4)) {
             st.moved = true;
-            if (selRef.current && selRef.current !== st.id) setSelectedNote(null);
+            // Scrolling keeps the selection; dragging another note drops it.
+            if (selRef.current && st.id && selRef.current !== st.id) setSelectedNote(null);
             if (st.mode === 'move' || st.mode === 'resize') setMoving(true);
           }
           if (!st.moved) return;
