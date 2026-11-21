@@ -206,7 +206,7 @@ function SamplerPanel({ track }: { track: Track }) {
       return {
         ...t,
         chop: { name, markers: [a], end: b, type: 'manual', threshold: 50, version: v },
-        pads: t.pads.map((q, i) => (i === 0 ? { ...src, label: 'Slice 1', start: a, end: b, chop: [0], color: q.color, version: v } : q)),
+        pads: t.pads.map((q, i) => (i === 0 ? { ...src, label: 'Slice 1', start: a, end: b, chop: [0], mono: true, color: q.color, version: v } : q)),
       };
     });
     setSelected(0);
@@ -499,7 +499,8 @@ function ChopPanel({ track, landscape, onExit }: { track: Track; landscape: bool
         chop: c,
         pads: t.pads.map((q, i) => {
           if (i < n) {
-            const from = i < N ? q : { ...t.pads[0], color: undefined, version: q.version + 1 };
+            // New slices choke each other by default (CHOKE on).
+            const from = i < N ? q : { ...t.pads[0], mono: true, color: undefined, version: q.version + 1 };
             return { ...from, label: `Slice ${i + 1}`, start: c.markers[i], end: i + 1 < n ? c.markers[i + 1] : c.end, chop: [0] };
           }
           if (i < N) return { ...q, label: '', start: 0, end: -1, chop: [0], version: q.version + 1 };
