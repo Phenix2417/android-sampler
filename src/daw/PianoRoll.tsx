@@ -149,7 +149,9 @@ function Editor({
     () =>
       PanResponder.create({
         onStartShouldSetPanResponder: () => true,
-        onMoveShouldSetPanResponder: () => true,
+        // Never steal a touch from a child (the note bubble buttons, the move handle) when the finger
+        // jitters: the grid only takes touches that start on it.
+        onMoveShouldSetPanResponder: () => false,
         onPanResponderTerminationRequest: () => false,
         onPanResponderGrant: (e) => {
           const v = live.current;
