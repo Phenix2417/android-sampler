@@ -130,7 +130,7 @@ const styles = StyleSheet.create({
 });
 
 /**
- * Handle above the playhead: white when stopped, green while playing, red while recording.
+ * Handle above the playhead: white, or red while recording.
  * Shows where the transport is inside this pattern (PAT mode, or a block of it in SONG mode).
  */
 function PlayheadHandle({ pattern, project, ppt, scrollPx }: { pattern: Pattern; project: Project; ppt: number; scrollPx: number }) {
@@ -147,7 +147,7 @@ function PlayheadHandle({ pattern, project, ppt, scrollPx }: { pattern: Pattern;
       rel = c ? t.tick - c.start : null;
     }
     const x = rel === null ? null : rel * v.ppt - v.scrollPx;
-    const color = t.recording ? C.rec : t.playing ? '#34c759' : '#ffffff';
+    const color = t.recording ? C.rec : '#ffffff';
     setSt((p) => (p.color === color && (p.x === x || (p.x !== null && x !== null && Math.abs(p.x - x) < 0.5)) ? p : { x, color }));
   });
   if (st.x === null) return null;
