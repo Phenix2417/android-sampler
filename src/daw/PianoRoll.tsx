@@ -1,15 +1,15 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { Animated, LayoutChangeEvent, Modal, PanResponder, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { LayoutChangeEvent, PanResponder, StyleSheet, Text, View } from 'react-native';
 
 import { Daw, PAD_BASE_NOTE, PPQ, useEngineCacheVersion } from '../../modules/daw-engine';
 import Svg, { Path } from 'react-native-svg';
-import { Button, C, Knob } from '../ui';
+import { C } from '../ui';
 import { activePattern, hasPads, partLength, Pattern, setPartLength, trimPart, SYNTH_NOTE_COLOR, BAR, padColor, isInstrument, MidiClip, Note, noteName, Project, Track, uid } from './model';
 import { useStore, useTransportListener } from './store';
 import { useHelp } from './help';
 import { PatternRuler, RULER_H } from './PatternRuler';
-import { useCoverFloating, useZoomHandler } from './zoom';
+import { useZoomHandler } from './zoom';
 import { BarErase, BarLength, BarPattern, BarSpacer, BarMenu, BottomBar } from './BottomBar';
 import { IconButton } from '../ui';
 import { NoteLane } from './NoteLane';
@@ -102,6 +102,7 @@ function Editor({
 
   const [selectedNote, setSelectedNote] = useState<string | null>(null);
   const selRef = useRef<string | null>(null);
+  const lastTap = useRef({ id: '', at: 0 });
   selRef.current = selectedNote;
 
   const preview = (pitch: number, vel = live.current.velocity, pan = 0, cents = 0) => {
@@ -215,17 +216,22 @@ function Editor({
             return;
           }
           if (st.id) {
-            // Tap a note: open its bubble (velocity, pan, tune...) and play it.
+            // Double-tap a note: delete it. Single tap: select it (its lane handle lights up) and play it.
+            const now = Date.now();
+            if (lastTap.current.id === st.id && now - lastTap.current.at < 350) {
+              const id = st.id;
+              lastTap.current = { id: '', at: 0 };
+              setClip((c) => ({ ...c, notes: c.notes.filter((x) => x.id !== id) }));
+              setSelectedNote(null);
+              return;
+            }
+            lastTap.current = { id: st.id, at: now };
             const n = v.clip.notes.find((x) => x.id === st.id);
             setSelectedNote(st.id);
             if (n) preview(n.pitch, n.vel, n.pan ?? 0, n.cents ?? 0);
             return;
           }
-          if (selRef.current) {
-            // First tap outside closes the bubble instead of adding a note.
-            setSelectedNote(null);
-            return;
-          }
+          if (selRef.current) setSelectedNote(null);
           if (st.pitch < 0 || st.tick < 0 || st.tick >= v.clip.length + GHOST) return;
           const tick = Math.floor(st.tick / v.step) * v.step;
           // Past the end: the pattern grows to the bar the note lands in.
@@ -377,56 +383,22 @@ function Editor({
           </View>
         </View>
       </View>
-      {(() => {
-        const n = clip.notes.find((x) => x.id === selectedNote);
-        if (!n || !rows.includes(n.pitch)) {
-          // FL-style lane: velocity, release, pan, pitch, Mod X/Y, shift per note.
-          return (
-            <NoteLane
-              key={focus ? 'full' : 'normal'}
-              full={focus}
-              notes={clip.notes}
-              length={clip.length}
-              ppt={ppt}
-              scrollX={scroll.x}
-              step={step}
-              keysWidth={KEYS_W}
-              colorOf={(x) => (drum ? padColor(track, x.pitch) : SYNTH_NOTE_COLOR)}
-              selectedId={null}
-              onEdit={(patches) => setClip((c) => ({ ...c, notes: c.notes.map((x) => (patches[x.id] ? { ...x, ...patches[x.id] } : x)) }), false)}
-              onBegin={beginGesture}
-              onEnd={endGesture}
-            />
-          );
-        }
-        return (
-          <NotePanel
-            note={n}
-            name={label(n.pitch)}
-            step={step}
-            clipLength={clip.length}
-            color={track.color}
-            onChange={(patch, record) => setClip((c) => ({ ...c, notes: c.notes.map((x) => (x.id === n.id ? { ...x, ...patch } : x)) }), record)}
-            onBegin={beginGesture}
-            onEnd={() => {
-              endGesture();
-              const cur = live.current.clip.notes.find((x) => x.id === n.id);
-              if (cur) preview(cur.pitch, cur.vel, cur.pan ?? 0, cur.cents ?? 0);
-            }}
-            onPlay={() => preview(n.pitch, n.vel, n.pan ?? 0, n.cents ?? 0)}
-            onDuplicate={() => {
-              const copy = { ...n, id: uid('n'), tick: Math.min(clip.length - step, n.tick + n.length) };
-              setClip((c) => ({ ...c, notes: [...c.notes, copy] }));
-              setSelectedNote(copy.id);
-            }}
-            onDelete={() => {
-              setClip((c) => ({ ...c, notes: c.notes.filter((x) => x.id !== n.id) }));
-              setSelectedNote(null);
-            }}
-            onClose={() => setSelectedNote(null)}
-          />
-        );
-      })()}
+      {/* FL-style lane: velocity, release, pan, pitch, Mod X/Y, shift per note. */}
+      <NoteLane
+        key={focus ? 'full' : 'normal'}
+        full={focus}
+        notes={clip.notes}
+        length={clip.length}
+        ppt={ppt}
+        scrollX={scroll.x}
+        step={step}
+        keysWidth={KEYS_W}
+        colorOf={(x) => (drum ? padColor(track, x.pitch) : SYNTH_NOTE_COLOR)}
+        selectedId={selectedNote}
+        onEdit={(patches) => setClip((c) => ({ ...c, notes: c.notes.map((x) => (patches[x.id] ? { ...x, ...patches[x.id] } : x)) }), false)}
+        onBegin={beginGesture}
+        onEnd={endGesture}
+      />
       {focus ? null : (
         <BottomBar>
           <BarPattern />
@@ -439,73 +411,6 @@ function Editor({
         </BottomBar>
       )}
     </View>
-  );
-}
-
-function NotePanel(props: {
-  note: Note;
-  name: string;
-  step: number;
-  clipLength: number;
-  color: string;
-  onChange: (patch: Partial<Note>, record: boolean) => void;
-  onBegin: () => void;
-  onEnd: () => void;
-  onPlay: () => void;
-  onDuplicate: () => void;
-  onDelete: () => void;
-  onClose: () => void;
-}) {
-  const { note: n, step, color } = props;
-  const pan = n.pan ?? 0;
-  const cents = n.cents ?? 0;
-  const pos = `${Math.floor(n.tick / BAR) + 1}.${Math.floor((n.tick % BAR) / PPQ) + 1}.${Math.floor((n.tick % PPQ) / (PPQ / 4)) + 1}`;
-  const sixteenths = Math.round((n.length / PPQ) * 4 * 100) / 100;
-  const turn = { onStart: props.onBegin, onEnd: props.onEnd, color };
-
-  // Slides up from the bottom when it appears.
-  const rise = useRef(new Animated.Value(40)).current;
-  useCoverFloating(); // the panel covers the floating bar
-  useEffect(() => {
-    Animated.timing(rise, { toValue: 0, duration: 160, useNativeDriver: Platform.OS !== 'web' }).start();
-  }, [rise]);
-
-  return (
-    <Animated.View style={[styles.panel, { transform: [{ translateY: rise }] }]}>
-      <View style={styles.panelHead}>
-        <View style={[styles.bubbleDot, { backgroundColor: color }]} />
-        <Text style={styles.bubbleTitle} numberOfLines={1}>
-          {props.name} <Text style={styles.bubbleSub}>at {pos} · {sixteenths} sixteenth{sixteenths === 1 ? '' : 's'}</Text>
-        </Text>
-        <Button small label="▶" help="Note play" onPress={props.onPlay} />
-        <Pressable onPress={props.onClose} style={styles.bubbleClose} hitSlop={6} accessibilityLabel="Close">
-          <Text style={{ color: C.text, fontWeight: '700' }}>✕</Text>
-        </Pressable>
-      </View>
-      <View style={styles.panelKnobs}>
-        <Knob label="Velocity" help="Note velocity" value={n.vel} min={0.01} max={1} defaultValue={0.8} format={(v) => `${Math.round(v * 127)}`} onChange={(v) => props.onChange({ vel: v }, false)} {...turn} />
-        <Knob
-          label="Pan"
-          value={pan}
-          min={-1}
-          max={1}
-          bipolar
-          defaultValue={0}
-          format={(v) => (Math.abs(v) < 0.02 ? 'C' : v < 0 ? `L${Math.round(-v * 100)}` : `R${Math.round(v * 100)}`)}
-          onChange={(v) => props.onChange({ pan: Math.abs(v) < 0.04 ? 0 : v }, false)}
-          {...turn}
-        />
-        <Knob label="Tune" help="Note tune" value={cents} min={-50} max={50} step={1} bipolar defaultValue={0} format={(v) => `${v > 0 ? '+' : ''}${Math.round(v)} ct`} onChange={(v) => props.onChange({ cents: v }, false)} {...turn} />
-      </View>
-      <View style={styles.panelRow}>
-        <Text style={styles.small}>Length</Text>
-        <Button small label="−" help="Note shorter" onPress={() => props.onChange({ length: Math.max(step, n.length - step) }, true)} />
-        <Button small label="+" help="Note longer" onPress={() => props.onChange({ length: Math.min(props.clipLength - n.tick, n.length + step) }, true)} />
-        <View style={{ flex: 1 }} />
-        <Button small label="Duplicate" help="Note duplicate" onPress={props.onDuplicate} />
-        <Button small label="Delete" help="Note delete" onPress={props.onDelete} color="#5a2626" />
-      </View>
-    </Animated.View>
   );
 }
 
