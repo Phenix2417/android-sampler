@@ -146,9 +146,6 @@ export function Waveform(props: Props) {
                 <Rect x={Math.min(width, toX(keep[1]))} y={0} width={Math.max(0, width - toX(keep[1]))} height={height} fill="#000" opacity={0.6} />
               </>
             ) : null}
-            {cursor !== undefined && cursor >= viewStart && cursor <= viewEnd ? (
-              <Line x1={toX(cursor)} x2={toX(cursor)} y1={0} y2={height} stroke="#ffffff" strokeOpacity={0.9} strokeWidth={1.5} />
-            ) : null}
             {markers.map((m, i) => {
               if (m.frame < viewStart - span * 0.05 || m.frame > viewEnd + span * 0.05) return null;
               const x = toX(m.frame);
@@ -172,6 +169,22 @@ export function Waveform(props: Props) {
                 </React.Fragment>
               );
             })}
+            {cursor !== undefined && cursor >= viewStart && cursor <= viewEnd
+              ? (() => {
+                  // Playhead: solid white line with a small head, drawn over the markers so it
+                  // still shows when it rests on S or E; the head drops below a marker head there.
+                  const x = toX(cursor);
+                  const under = markers.some((m) => m.draggable && Math.abs(toX(m.frame) - x) < 14);
+                  const hx = Math.max(6, Math.min(width - 6, x));
+                  const hy = under ? 17 : 0;
+                  return (
+                    <>
+                      <Line x1={x} x2={x} y1={under ? 16 : 0} y2={height} stroke="#ffffff" strokeWidth={2} />
+                      <Path d={`M${hx - 6} ${hy}H${hx + 6}L${hx} ${hy + 7}Z`} fill="#ffffff" />
+                    </>
+                  );
+                })()
+              : null}
           </Svg>
         </View>
       ) : null}

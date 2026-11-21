@@ -124,7 +124,9 @@ function SamplerPanel({ track }: { track: Track }) {
   };
 
   // Playhead on the screen: runs through the pad's region when the pad is hit.
+  // Where the playhead rests: it stays where the last play stopped (per pad), else on Start.
   const [playhead, setPlayhead] = useState<number | undefined>(undefined);
+  const [rest, setRest] = useState<{ pad: number; frame: number } | null>(null);
   const anim = useRef<{ raf: number; t0: number } | null>(null);
   const runPlayhead = (p: number) => {
     const ps = track.pads[p];
@@ -140,6 +142,7 @@ function SamplerPanel({ track }: { track: Track }) {
       const f = s0 + ((Date.now() - t0) / 1000) * rate;
       if (f >= e0) {
         setPlayhead(undefined);
+        setRest({ pad: p, frame: e0 });
         anim.current = null;
         return;
       }
@@ -224,7 +227,7 @@ function SamplerPanel({ track }: { track: Track }) {
             viewEnd={ve}
             height={landscape ? 52 : 84}
             keep={[start, end]}
-            cursor={playhead}
+            cursor={playhead ?? (rest && rest.pad === selected ? Math.min(rest.frame, end) : start)}
             markers={[
               { frame: start, color: '#4cd964', draggable: true, label: 'S' },
               { frame: end, color: C.accent, draggable: true, label: 'E' },
