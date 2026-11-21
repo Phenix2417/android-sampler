@@ -95,7 +95,11 @@ function SamplerPanel({ track }: { track: Track }) {
 
   const hasSample = pad.label !== '';
   const cacheVersion = useEngineCacheVersion();
-  const info = useMemo(() => Daw.getSampleInfo(track.slot, selected), [track.slot, selected, pad.version, cacheVersion]);
+  const info0 = useMemo(() => Daw.getSampleInfo(track.slot, selected), [track.slot, selected, pad.version, cacheVersion]);
+  // While a pad's info is still on its way (Expo Go), keep showing the last screen: no flash.
+  const lastInfo = useRef(info0);
+  if (info0.frames || !pad.label) lastInfo.current = info0;
+  const info = lastInfo.current;
   const frames = info.frames;
   const sr = info.sampleRate || 48000;
   const start = Math.min(pad.start, Math.max(0, frames - 1));
@@ -465,7 +469,10 @@ function ChopPanel({ track, landscape, onExit }: { track: Track; landscape: bool
   const chop = track.chop!;
   const N = chop.markers.length;
   const cacheVersion = useEngineCacheVersion();
-  const info = useMemo(() => Daw.getSampleInfo(track.slot, 0), [track.slot, track.pads[0].version, cacheVersion]);
+  const info0 = useMemo(() => Daw.getSampleInfo(track.slot, 0), [track.slot, track.pads[0].version, cacheVersion]);
+  const lastInfo = useRef(info0);
+  if (info0.frames) lastInfo.current = info0;
+  const info = lastInfo.current;
   const frames = info.frames;
   const sr = info.sampleRate || 48000;
   const [sel, setSel] = useState(0);
@@ -592,12 +599,12 @@ function ChopPanel({ track, landscape, onExit }: { track: Track; landscape: bool
         }
         return;
       }
-      if (p === 0) {
-        // Pad 1: play the whole sample and start chopping again from slice 1.
-        commit({ markers: [chop.markers[0]] });
-        setSel(0);
-        Daw.previewRegion(track.slot, 0, chop.markers[0], chop.end);
-        run(chop.markers[0], chop.end, true);
+      if (p === N - 1) {
+        // The last slice (pad 1 before any chop) plays on to the End: while it plays, the next
+        // pad adds a slice. Slices already made are kept.
+        setSel(p);
+        Daw.noteOn(track.slot, PAD_BASE_NOTE + p, 1);
+        run(sliceStart(p), chop.end, true);
         return;
       }
     }

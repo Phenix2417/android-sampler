@@ -32,11 +32,25 @@ function bump() {
   cacheVersion++;
   listeners.forEach((l) => l());
 }
-function invalidate(prefix?: string) {
-  if (!prefix) cache.clear();
-  else for (const k of [...cache.keys()]) if (k.startsWith(prefix)) cache.delete(k);
+// Invalidated entries are kept as "stale" and returned until the fresh value arrives, so the
+// screen keeps showing the old waveform / sample info instead of flashing empty.
+const stale = new Map<string, unknown>();
+let gen = 0; // results of reads started before an invalidation go to `stale` only
+function invalidate(match?: string | ((k: string) => boolean)) {
+  gen++;
+  const hit = (k: string) => !match || (typeof match === 'string' ? k.startsWith(match) : match(k));
+  for (const k of [...cache.keys()]) {
+    if (!hit(k)) continue;
+    stale.set(k, cache.get(k));
+    cache.delete(k);
+  }
+  while (stale.size > 400) stale.delete(stale.keys().next().value as string);
+  inflight.clear();
   bump();
 }
+/** Only one pad's data changed (copy / clear). */
+const invalidatePad = (slot: number, pad: number) =>
+  invalidate((k) => k === `s${slot}:info:${pad}` || k.startsWith(`s${slot}:peaks:${pad}:`));
 
 /** Re-render when cached engine data (waveform peaks, sample info) arrives. */
 export function useEngineCacheVersion(): number {
@@ -70,16 +84,21 @@ function cached<T>(key: string, empty: T, m: keyof DawApi, ...a: unknown[]): T {
   if (cache.has(key)) return cache.get(key) as T;
   if (!inflight.has(key)) {
     inflight.add(key);
+    const g0 = gen;
     call<T>(m, ...a)
       .then((r) => {
+        if (g0 !== gen) return; // invalidated meanwhile: a newer read will fetch it
+        stale.delete(key);
         cache.set(key, r);
         if (cache.size > 400) cache.delete(cache.keys().next().value as string);
         bump();
       })
       .catch(() => {})
-      .finally(() => inflight.delete(key));
+      .finally(() => {
+        if (g0 === gen) inflight.delete(key);
+      });
   }
-  return empty;
+  return stale.has(key) ? (stale.get(key) as T) : empty;
 }
 
 /** Called by EngineHost. */
@@ -194,11 +213,11 @@ export const GoDaw: DawApi = {
   },
   clearPad(slot, pad) {
     fire('clearPad', slot, pad);
-    invalidate(`s${slot}:`);
+    invalidatePad(slot, pad);
   },
   copyPad(slot, src, dst) {
     fire('copyPad', slot, src, dst);
-    invalidate(`s${slot}:`);
+    invalidatePad(slot, dst);
   },
   setPadParams: (...a) => fire('setPadParams', ...a),
   setPadTimeLock: (...a) => fire('setPadTimeLock', ...a),
