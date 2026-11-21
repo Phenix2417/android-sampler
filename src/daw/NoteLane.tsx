@@ -58,6 +58,8 @@ export const NOTE_ATTRS: Attr[] = [
 
 /** Open / closed is remembered while the app runs (across tracks and patterns). */
 let laneOpen = true;
+/** Full screen starts with the lane closed (just its thin bar). */
+let laneOpenFull = false;
 
 const PAD = 10; // space above / below the stems
 const HIT = 14; // px either side of a stem that a finger catches it
@@ -69,6 +71,8 @@ export function NoteLane(props: {
   scrollX: number;
   step: number;
   keysWidth: number;
+  /** Full-screen view: its own open / closed state, closed to begin with. */
+  full?: boolean;
   colorOf: (n: Note) => string;
   selectedId: string | null;
   onEdit: (patches: Record<string, Partial<Note>>) => void;
@@ -77,9 +81,10 @@ export function NoteLane(props: {
 }) {
   const { notes, ppt, scrollX, step, length } = props;
   const [attrIdx, setAttrIdx] = useState(0);
-  const [open, setOpenState] = useState(laneOpen);
+  const [open, setOpenState] = useState(props.full ? laneOpenFull : laneOpen);
   const setOpen = (v: boolean) => {
-    laneOpen = v;
+    if (props.full) laneOpenFull = v;
+    else laneOpen = v;
     setOpenState(v);
   };
   const toggleHelp = useHelp('Note lane open');

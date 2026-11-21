@@ -381,8 +381,10 @@ function Editor({
         const n = clip.notes.find((x) => x.id === selectedNote);
         if (!n || !rows.includes(n.pitch)) {
           // FL-style lane: velocity, release, pan, pitch, Mod X/Y, shift per note.
-          return focus ? null : (
+          return (
             <NoteLane
+              key={focus ? 'full' : 'normal'}
+              full={focus}
               notes={clip.notes}
               length={clip.length}
               ppt={ppt}
