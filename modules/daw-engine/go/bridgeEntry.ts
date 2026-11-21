@@ -7,9 +7,28 @@ type RNWindow = Window & { ReactNativeWebView?: { postMessage: (s: string) => vo
 const w = window as RNWindow;
 const post = (o: unknown) => w.ReactNativeWebView?.postMessage(JSON.stringify(o));
 
+// Large files arrive in base64 chunks (one big data URI would run React Native out of memory);
+// they're joined here into a Blob URL that the engine can fetch.
+const uploads = new Map<number, Uint8Array[]>();
+const upload: Record<string, (...a: never[]) => unknown> = {
+  __upChunk(id: number, b64: string) {
+    const bin = atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const parts = uploads.get(id) ?? [];
+    parts.push(bytes);
+    uploads.set(id, parts);
+  },
+  __upEnd(id: number, mime: string) {
+    const parts = uploads.get(id) ?? [];
+    uploads.delete(id);
+    return URL.createObjectURL(new Blob(parts as BlobPart[], { type: mime })) + '#upload';
+  },
+};
+
 w.__daw = async (msg: Msg) => {
   try {
-    const fn = Daw[msg.m] as unknown as (...a: unknown[]) => unknown;
+    const fn = (upload[msg.m as string] ?? Daw[msg.m]) as unknown as (...a: unknown[]) => unknown;
     const r = await fn.apply(Daw, msg.a);
     post({ id: msg.id, r: r === undefined ? null : r });
   } catch (e) {

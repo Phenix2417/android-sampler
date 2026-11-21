@@ -160,6 +160,31 @@ function blobToDataUri(blob: Blob): Promise<string> {
  * Expo Go restricts which paths expo-file-system may read (the document picker's cache isn't one
  * of them), so try the new File API, then React Native's own fetch, then the legacy API.
  */
+/**
+ * Sends a local file to the WebView in base64 chunks and returns a blob: URL usable there.
+ * Only one chunk is ever in JS memory, so long samples (tens of MB) don't run out of memory.
+ */
+const CHUNK = 512 * 1024;
+let uploadId = 1;
+async function toWebViewUrl(uri: string): Promise<string> {
+  if (uri.startsWith('data:') || uri.startsWith('http')) return uri;
+  const ext = (uri.split('?')[0].split('.').pop() ?? '').toLowerCase();
+  const mime = MIME[ext] ?? 'application/octet-stream';
+  let blob: Blob;
+  try {
+    blob = await (await fetch(uri)).blob();
+  } catch {
+    return toDataUri(uri); // older paths for anything fetch can't open
+  }
+  if (!blob.size) return toDataUri(uri);
+  const id = uploadId++;
+  for (let at = 0; at < blob.size; at += CHUNK) {
+    const part = await blobToDataUri(blob.slice(at, Math.min(blob.size, at + CHUNK)));
+    await call('__upChunk' as keyof DawApi, id, part.slice(part.indexOf(',') + 1));
+  }
+  return call<string>('__upEnd' as keyof DawApi, id, mime);
+}
+
 async function toDataUri(uri: string): Promise<string> {
   if (uri.startsWith('data:') || uri.startsWith('http')) return uri;
   const ext = (uri.split('?')[0].split('.').pop() ?? '').toLowerCase();
@@ -207,7 +232,8 @@ export const GoDaw: DawApi = {
     return r;
   },
   async loadSample(slot, pad, uri) {
-    const r = await call<LoadResult>('loadSample', slot, pad, await toDataUri(uri));
+    const url = await toWebViewUrl(uri);
+    const r = await call<LoadResult>('loadSample', slot, pad, url);
     invalidate(`s${slot}:`);
     return r;
   },
@@ -253,7 +279,7 @@ export const GoDaw: DawApi = {
   },
 
   async importAudio(uri) {
-    const r = await call<AssetInfo>('importAudio', await toDataUri(uri));
+    const r = await call<AssetInfo>('importAudio', await toWebViewUrl(uri));
     invalidate('a');
     return r;
   },

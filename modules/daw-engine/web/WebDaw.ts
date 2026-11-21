@@ -633,6 +633,7 @@ export const Daw: DawApi = {
     const s = sampler(slot);
     if (!s) throw new Error('Not a sampler track');
     const buf = await audio().decodeAudioData(await (await fetch(uri)).arrayBuffer());
+    if (uri.endsWith('#upload')) URL.revokeObjectURL(uri.slice(0, -7)); // Expo Go chunked upload
     s.buffers[pad] = buf;
     return { frames: buf.length, sampleRate: buf.sampleRate, durationMs: buf.duration * 1000 };
   },
@@ -786,6 +787,7 @@ export const Daw: DawApi = {
 
   async importAudio(uri): Promise<AssetInfo> {
     const buf = await audio().decodeAudioData(await (await fetch(uri)).arrayBuffer());
+    if (uri.endsWith('#upload')) URL.revokeObjectURL(uri.slice(0, -7)); // Expo Go chunked upload
     const id = nextAsset++;
     assets.set(id, buf);
     return { assetId: id, frames: buf.length, sampleRate: buf.sampleRate };
