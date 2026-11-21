@@ -481,17 +481,31 @@ function NotePanel(props: {
 }
 
 function ClipPlayhead({ clipStart, clipLength, ppt, scrollX }: { clipStart: number; clipLength: number; ppt: number; scrollX: number }) {
-  const [x, setX] = useState<number | null>(null);
+  const [pos, setPos] = useState<{ x: number; mirror: number | null } | null>(null);
   const live = useRef({ clipStart, clipLength, ppt, scrollX });
   live.current = { clipStart, clipLength, ppt, scrollX };
   useTransportListener((t) => {
     const v = live.current;
     const rel = t.tick - v.clipStart;
-    const nx = rel >= 0 && rel <= v.clipLength ? (rel - v.scrollX) * v.ppt : null;
-    setX((p) => (p === nx || (p !== null && nx !== null && Math.abs(p - nx) < 0.5) ? p : nx));
+    if (rel < 0 || rel > v.clipLength) {
+      setPos((p) => (p === null ? p : null));
+      return;
+    }
+    const x = (rel - v.scrollX) * v.ppt;
+    // In the first 2 beats the playhead also runs through the ghost notes past the end,
+    // mirroring the loop.
+    const mirror = rel < GHOST ? (v.clipLength + rel - v.scrollX) * v.ppt : null;
+    setPos((p) =>
+      p && Math.abs(p.x - x) < 0.5 && (p.mirror === mirror || (p.mirror !== null && mirror !== null && Math.abs(p.mirror - mirror) < 0.5)) ? p : { x, mirror },
+    );
   });
-  if (x === null) return null;
-  return <View style={[styles.playhead, { left: x }]} />;
+  if (!pos) return null;
+  return (
+    <>
+      <View style={[styles.playhead, { left: pos.x }]} />
+      {pos.mirror !== null ? <View style={[styles.playhead, styles.playheadMirror, { left: pos.mirror }]} /> : null}
+    </>
+  );
 }
 
 const styles = StyleSheet.create({
@@ -533,6 +547,7 @@ const styles = StyleSheet.create({
   bubbleTitle: { color: C.text, fontSize: 14, fontWeight: '700', flex: 1 },
   bubbleSub: { color: C.dim, fontSize: 11 },
   bubbleClose: { width: 28, height: 28, borderRadius: 14, backgroundColor: C.raised, alignItems: 'center', justifyContent: 'center' },
+  playheadMirror: { opacity: 0.45 },
   playhead: { position: 'absolute', top: 0, bottom: 0, width: 2, backgroundColor: '#fff' },
   hint: { color: C.dim, fontSize: 10, padding: 6, textAlign: 'center' },
 });
