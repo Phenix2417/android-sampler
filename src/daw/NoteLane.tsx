@@ -102,8 +102,8 @@ export function NoteLane(props: {
   liveH.current = h;
   // The handle grabbed when the finger went down: it alone follows the finger until release,
   // even when the finger leaves the lane. The value moves with the finger (no jump on touch).
-  // Outside the lane the finger moves the value more slowly (fine adjust), at one steady speed.
-  const drag = useRef<{ id: string | null; v: number; lastY: number }>({ id: null, v: 0, lastY: 0 });
+  // Outside the lane the finger moves the value more slowly (fine adjust), at one steady speed, and stays fine until release.
+  const drag = useRef<{ id: string | null; v: number; lastY: number; fine: boolean }>({ id: null, v: 0, lastY: 0, fine: false });
   const box = useRef<{ x: number; y: number; w: number; h: number } | null>(null);
   const area = useRef<{ measureInWindow: (cb: (x: number, y: number, w: number, h: number) => void) => void } | null>(null);
   // While dragging, values are drawn from a local draft at once (smooth), and written to the
@@ -127,11 +127,12 @@ export function NoteLane(props: {
     const step = y - d.lastY;
     d.lastY = y;
     const b = box.current;
-    const out = b ? y < b.y || y > b.y + b.h || x < b.x || x > b.x + b.w : false;
+    // Once the finger has left the lane, fine speed stays on everywhere until release.
+    if (b && (y < b.y || y > b.y + b.h || x < b.x || x > b.x + b.w)) d.fine = true;
     const inner = Math.max(1, liveH.current - PAD * 2);
     // Outside the lane: one steady, finer speed - the whole range spans from the top of the
     // screen down to the top of the lane.
-    const scale = out && b ? Math.min(1, inner / Math.max(inner, b.y)) : 1;
+    const scale = d.fine && b ? Math.min(1, inner / Math.max(inner, b.y)) : 1;
     d.v = Math.max(0, Math.min(1, d.v - (step * scale) / inner));
     paint();
   };
@@ -190,7 +191,7 @@ export function NoteLane(props: {
             const dy = Math.abs(PAD + (1 - v) * inner - y);
             if (!best || dx < best.dx - 2 || (Math.abs(dx - best.dx) <= 2 && dy < best.dy)) best = { id: n.id, dx, dy, v };
           }
-          drag.current = { id: best?.id ?? null, v: best?.v ?? 0, lastY: e.nativeEvent.pageY };
+          drag.current = { id: best?.id ?? null, v: best?.v ?? 0, lastY: e.nativeEvent.pageY, fine: false };
           box.current = null;
           area.current?.measureInWindow((bx, by, bw, bh) => (box.current = { x: bx, y: by, w: bw, h: bh }));
           draft.current = {};
