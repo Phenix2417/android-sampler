@@ -38,6 +38,20 @@ export default function Root() {
 
 function App() {
   const [tab, setTab] = useState<Tab>("tracks");
+  // For 300 ms after a page opens it ignores touches, so the second tap of a double tap that
+  // opened it can't land on it.
+  const [opening, setOpening] = useState(true);
+  useEffect(() => {
+    setOpening(true);
+    const t = setTimeout(() => setOpening(false), 300);
+    return () => clearTimeout(t);
+  }, [tab]);
+  const [justOpened, setJustOpened] = useState(false);
+  useEffect(() => {
+    setJustOpened(true);
+    const t = setTimeout(() => setJustOpened(false), 300);
+    return () => clearTimeout(t);
+  }, [tab]);
   // Full screen: hides the tabs and page toolbars; the transport bar stays (down the right edge in landscape).
   const [focus, setFocus] = useState(false);
   const focused = focus;
@@ -101,6 +115,16 @@ function App() {
             <InstrumentPanel />
           )}
           <FloatingBar focused={focused} onToggle={() => setFocus((f) => !f)} />
+          {opening ? (
+            <View
+              style={styles.touchGuard}
+              onStartShouldSetResponder={() => true}
+              onResponderTerminationRequest={() => false}
+            />
+          ) : null}
+          {/* A page ignores touches for its first 300 ms, so a tap that opened it (e.g. the
+              second tap of a double-tap) can't also act on it. */}
+          {justOpened ? <View style={StyleSheet.absoluteFill} onStartShouldSetResponder={() => true} /> : null}
         </View>
         {sideBar ? null : <Transport />}
       </View>
@@ -151,6 +175,7 @@ function FloatingBar({
 }
 
 const styles = StyleSheet.create({
+  touchGuard: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 50, elevation: 50 },
   root: { flex: 1, backgroundColor: C.bg },
   content: { flex: 1 },
   // Floating, see-through vertical bar in the bottom-right corner: zoom in / out, full screen.
