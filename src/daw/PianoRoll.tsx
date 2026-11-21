@@ -432,10 +432,10 @@ function Editor({
             const left = (n.tick - scroll.x) * ppt;
             const w = Math.max(4, n.length * ppt - 1);
             const top = row * rowH - scroll.y;
-            const bw = 4 * 44 + 3 * 6 + 12;
+            const bw = 4 * 44 + 3 * 6;
             const bx = Math.max(4, Math.min(size.w - bw - 4, left + w / 2 - bw / 2));
-            const above = top - 52 >= 0;
-            const by = above ? top - 52 : top + rowH + 6;
+            const above = top - 50 >= 0;
+            const by = above ? top - 50 : top + rowH + 14;
             return (
               <>
                 <View style={[styles.noteBubble, { left: bx, top: by, width: bw }]}>
@@ -464,7 +464,7 @@ function Editor({
                   ref={moveHelp as never}
                   accessibilityLabel="Move note"
                   {...moveResponder.panHandlers}
-                  style={[styles.moveHandle, { left: left + w + 4, top: top + rowH / 2 - 15, backgroundColor: drum ? padColor(track, n.pitch) : SYNTH_NOTE_COLOR }]}
+                  style={[styles.moveHandle, { left: left + w + 12, top: top + rowH / 2 - 15, backgroundColor: drum ? padColor(track, n.pitch) : SYNTH_NOTE_COLOR }]}
                 >
                   <MaterialCommunityIcons name="cursor-move" size={18} color="#111" />
                 </View>
@@ -542,8 +542,8 @@ function NoteBtn({ icon, help, onPress, danger }: { icon: React.ComponentProps<t
 }
 
 const styles = StyleSheet.create({
-  noteBubble: { position: 'absolute', flexDirection: 'row', gap: 6, padding: 6, backgroundColor: '#2c2c34', borderRadius: 12, borderWidth: 1, borderColor: '#ffffff30' },
-  noteBtn: { width: 44, height: 36, borderRadius: 8, backgroundColor: '#3e3e48', alignItems: 'center', justifyContent: 'center' },
+  noteBubble: { position: 'absolute', flexDirection: 'row', gap: 6, padding: 0 },
+  noteBtn: { width: 44, height: 36, borderRadius: 8, backgroundColor: '#3e3e48', borderWidth: 1, borderColor: '#ffffff26', alignItems: 'center', justifyContent: 'center' },
   noteBtnDanger: { backgroundColor: '#6e2626' },
   moveHandle: { position: 'absolute', width: 30, height: 30, borderRadius: 15, borderWidth: 2, borderColor: '#fff', alignItems: 'center', justifyContent: 'center' },
   rulerRow: { flexDirection: 'row', height: RULER_H },
