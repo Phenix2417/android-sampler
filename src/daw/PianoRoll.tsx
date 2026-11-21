@@ -9,6 +9,9 @@ import { useStore, useTransportListener } from './store';
 import { useBottomInset, useZoomHandler } from './zoom';
 
 const KEYS_W = 64;
+/** How far past the end the view goes: 2 beats of ghost notes. */
+const GHOST = PPQ * 2;
+
 const GRIDS = [
   { label: '1/4', ticks: PPQ },
   { label: '1/8', ticks: PPQ / 2 },
@@ -95,6 +98,8 @@ function Editor({
   type G = { mode: 'scroll' | 'move' | 'resize' | 'none'; id?: string; x: number; y: number; moved: boolean; t0: number; len0: number; p0: number; sx: number; sy: number; tick: number; pitch: number; dx: number; dy: number; edge: number };
   const g = useRef<G>({ mode: 'none', x: 0, y: 0, moved: false, t0: 0, len0: 0, p0: 0, sx: 0, sy: 0, tick: 0, pitch: 0, dx: 0, dy: 0, edge: 0 });
   const edgeTimer = useRef<ReturnType<typeof setInterval> | null>(null);
+  /** The view stops 2 beats past the end of the pattern (where the ghost notes are). */
+  const maxScrollX = (len = live.current.clip.length, ppt0 = live.current.ppt, w = live.current.size.w) => Math.max(0, len + GHOST - w / ppt0);
   const stopEdge = () => {
     if (edgeTimer.current) clearInterval(edgeTimer.current);
     edgeTimer.current = null;
@@ -118,7 +123,7 @@ function Editor({
       return;
     }
     if (st.mode !== 'move') return;
-    const tick = Math.max(0, Math.min(64 * BAR - v.step, snap(st.t0 + shift)));
+    const tick = Math.max(0, Math.min(64 * BAR - v.step, v.clip.length + GHOST - v.step, snap(st.t0 + shift)));
     const rowIdx = Math.max(0, Math.min(v.rows.length - 1, Math.floor((st.y + st.dy + v.scroll.y) / v.rowH)));
     const pitch = v.rows[rowIdx];
     setClip((c) => ({ ...c, length: fit(tick + 1, c.length), notes: c.notes.map((n) => (n.id === st.id ? { ...n, tick, pitch } : n)) }), false);
@@ -155,7 +160,7 @@ function Editor({
           if (!st.moved) return;
           if (st.mode === 'scroll') {
             const maxY = Math.max(0, v.rows.length * v.rowH - v.size.h);
-            setScroll({ x: Math.max(0, st.sx - s.dx / v.ppt), y: Math.max(0, Math.min(maxY, st.sy - s.dy)) });
+            setScroll({ x: Math.max(0, Math.min(maxScrollX(), st.sx - s.dx / v.ppt)), y: Math.max(0, Math.min(maxY, st.sy - s.dy)) });
             return;
           }
           st.dx = s.dx;
@@ -170,7 +175,9 @@ function Editor({
               const w = live.current;
               const e = g.current.edge;
               if (!e || (g.current.mode !== 'move' && g.current.mode !== 'resize')) return;
-              const nx = Math.max(0, w.scroll.x + (e * 10) / w.ppt);
+              // Can reach 2 beats past the current end; the pattern grows as the note goes further.
+              const nx = Math.max(0, Math.min(maxScrollX(w.clip.length + (e > 0 ? PPQ : 0)), w.scroll.x + (e * 10) / w.ppt));
+              if (nx === w.scroll.x) return;
               live.current = { ...w, scroll: { ...w.scroll, x: nx } };
               setScroll((sc) => ({ ...sc, x: nx }));
               applyDrag();
@@ -201,7 +208,7 @@ function Editor({
             setSelectedNote(null);
             return;
           }
-          if (st.pitch < 0 || st.tick < 0) return;
+          if (st.pitch < 0 || st.tick < 0 || st.tick >= v.clip.length + GHOST) return;
           const tick = Math.floor(st.tick / v.step) * v.step;
           // Past the end: the pattern grows to the bar the note lands in.
           const grow = (len: number) => (tick >= len ? Math.min(64 * BAR, Math.ceil((tick + 1) / BAR) * BAR) : len);
@@ -221,6 +228,11 @@ function Editor({
   const quantize = () => setClip((c) => ({ ...c, notes: c.notes.map((n) => ({ ...n, tick: Math.min(c.length - step, Math.round(n.tick / step) * step), length: Math.max(step, Math.round(n.length / step) * step) })) }));
   const setLength = (bars: number) => setClip((c) => ({ ...c, length: bars * BAR, notes: c.notes.filter((n) => n.tick < bars * BAR) }));
   useZoomHandler((f) => setPpt((p) => Math.max(0.02, Math.min(0.8, p * f))));
+  // Keep the view inside [0, end + 2 beats] after zooming, resizing or a shorter pattern.
+  useEffect(() => {
+    const m = Math.max(0, clip.length + GHOST - size.w / ppt);
+    if (size.w > 0 && scroll.x > m) setScroll((sc) => ({ ...sc, x: m }));
+  }, [ppt, size.w, clip.length, scroll.x]);
 
   const firstRow = Math.max(0, Math.floor(scroll.y / rowH));
   const lastRow = Math.min(rows.length - 1, Math.ceil((scroll.y + size.h) / rowH));
@@ -324,21 +336,22 @@ function Editor({
               return <View key={s} style={[styles.vline, { left: (t - scroll.x) * ppt }, t % BAR === 0 ? styles.vbar : t % PPQ === 0 ? styles.vbeat : null]} />;
             })}
             <View style={[styles.outside, { left: (clip.length - scroll.x) * ppt }]} />
+            <View style={[styles.beyond, { left: (clip.length + GHOST - scroll.x) * ppt }]} />
             {/* Ghost notes: past the end, the pattern's start shown again (it loops). Tap there to extend. */}
             {(() => {
-              const end = scroll.x + size.w / ppt;
+              // Only the first 2 beats of the loop are shown past the end.
               const out: React.ReactNode[] = [];
-              for (let k = 1; k * clip.length < end && k < 64; k++) {
-                const off = k * clip.length;
+              {
+                const off = clip.length;
                 for (const n of clip.notes) {
+                  if (n.tick >= GHOST) continue;
                   const t = n.tick + off;
-                  if (t + n.length < scroll.x || t > end) continue;
                   const row = rows.indexOf(n.pitch);
                   if (row < 0) continue;
                   out.push(
                     <View
-                      key={`g${k}:${n.id}`}
-                      style={[styles.note, styles.ghost, { left: (t - scroll.x) * ppt, top: row * rowH - scroll.y + 1, width: Math.max(4, n.length * ppt - 1), height: rowH - 2, backgroundColor: drum ? padColor(n.pitch) : track.color }]}
+                      key={`g:${n.id}`}
+                      style={[styles.note, styles.ghost, { left: (t - scroll.x) * ppt, top: row * rowH - scroll.y + 1, width: Math.max(4, Math.min(n.length, GHOST - n.tick) * ppt - 1), height: rowH - 2, backgroundColor: drum ? padColor(n.pitch) : track.color }]}
                     />,
                   );
                 }
@@ -508,6 +521,7 @@ const styles = StyleSheet.create({
   vbeat: { backgroundColor: '#ffffff1a' },
   vbar: { backgroundColor: '#ffffff40' },
   ghost: { borderWidth: 0, opacity: 0.3 },
+  beyond: { position: 'absolute', top: 0, bottom: 0, right: -10000, backgroundColor: C.bg },
   outside: { position: 'absolute', top: 0, bottom: 0, right: -10000, backgroundColor: '#00000088' },
   note: { position: 'absolute', borderRadius: 3, borderWidth: 1, borderColor: '#ffffff55' },
   noteSel: { borderColor: '#fff', borderWidth: 2, opacity: 1 },
