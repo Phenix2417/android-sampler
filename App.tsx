@@ -9,15 +9,17 @@ import { Arrange } from './src/daw/Arrange';
 import { InstrumentPanel } from './src/daw/Instrument';
 import { Mixer } from './src/daw/Mixer';
 import { PianoRoll } from './src/daw/PianoRoll';
+import { Sequencer } from './src/daw/Sequencer';
 import { StoreProvider, useStore } from './src/daw/store';
 import { WebRecorderHost } from './src/daw/WebRecorder';
 import { notify, Transport } from './src/daw/Transport';
 import { C } from './src/ui';
 
-type Tab = 'arrange' | 'piano' | 'mixer' | 'instrument';
+type Tab = 'arrange' | 'seq' | 'piano' | 'mixer' | 'instrument';
 type IconName = ComponentProps<typeof MaterialCommunityIcons>['name'];
 const TABS: { key: Tab; label: string; icon: IconName }[] = [
   { key: 'arrange', label: 'Arrange', icon: 'format-align-left' },
+  { key: 'seq', label: 'Sequencer', icon: 'view-grid-outline' },
   { key: 'piano', label: 'Piano roll', icon: 'piano' },
   { key: 'instrument', label: 'Instrument', icon: 'knob' },
   { key: 'mixer', label: 'Mixer', icon: 'tune-vertical' },
@@ -38,7 +40,7 @@ function App() {
   // Enlarged timeline: hides the tabs, the Arrange toolbar and most transport buttons.
   const [focus, setFocus] = useState(false);
   const focused = focus;
-  const { selectClip } = useStore();
+  const { selectClip, selectTrack } = useStore();
 
   useEffect(() => {
     Daw.start().catch((e) => notify('Audio engine', String(e)));
@@ -71,6 +73,13 @@ function App() {
             focus={focused}
             onOpenClip={(id) => {
               selectClip(id);
+              setTab('piano');
+            }}
+          />
+        ) : tab === 'seq' ? (
+          <Sequencer
+            onOpenPianoRoll={(id) => {
+              selectTrack(id);
               setTab('piano');
             }}
           />

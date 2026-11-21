@@ -1,13 +1,12 @@
 import React, { memo, useMemo, useRef, useState } from 'react';
-import { LayoutChangeEvent, PanResponder, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { LayoutChangeEvent, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
 import { Daw, MAX_TRACKS, PPQ, useEngineCacheVersion } from '../../modules/daw-engine';
-import { MaterialCommunityIcons } from '@expo/vector-icons';
-
 import { C, IconButton } from '../ui';
 import { activePattern, AudioClip, BAR, Clip, MidiClip, newPattern, newTrack, Note, Pattern, PlaylistClip, Project, ticksToFrames, Track, TrackType, uid } from './model';
 import { useStore, useTransportListener } from './store';
+import { PatternPicker } from './Patterns';
 import { SYNTH_DEFAULT } from './synth';
 
 const HEADER_W = 96;
@@ -25,7 +24,6 @@ export function Arrange({ onOpenClip, focus = false }: { onOpenClip: (clipId: st
   const [scrollY, setScrollY] = useState(0);
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [addOpen, setAddOpen] = useState(false);
-  const [patOpen, setPatOpen] = useState(false);
 
   const plLanes = Math.max(4, project.playlist.reduce((m, c) => Math.max(m, c.lane + 2), 0));
   const rows: Row[] = useMemo(
@@ -236,28 +234,6 @@ export function Arrange({ onOpenClip, focus = false }: { onOpenClip: (clipId: st
   const patById = useMemo(() => new Map(project.patterns.map((x) => [x.id, x])), [project.patterns]);
   const selPl = project.playlist.find((c) => c.id === selectedClipId);
   const selAudio = selPl ? undefined : project.tracks.flatMap((t) => t.clips.map((c) => ({ t, c }))).find((x) => x.c.id === selectedClipId);
-  const selected = !!(selPl || selAudio);
-  const cur = activePattern(project);
-  const patName = cur?.name ?? 'Pattern';
-
-  const patAction = (fn: (p: Project) => Project) => {
-    update(fn);
-    setPatOpen(false);
-  };
-  const choosePattern = (id: string) => patAction((p) => ({ ...p, activePattern: id }));
-  const addNewPattern = (clone: boolean) =>
-    patAction((p) => {
-      const pat = newPattern(p, clone ? activePattern(p) : undefined);
-      return { ...p, patterns: [...p.patterns, pat], activePattern: pat.id };
-    });
-  const deletePattern = (id: string) => {
-    selectClip(null);
-    patAction((p) => {
-      const patterns = p.patterns.filter((x) => x.id !== id);
-      if (!patterns.length) return p;
-      return { ...p, patterns, playlist: p.playlist.filter((c) => c.patternId !== id), activePattern: p.activePattern === id ? patterns[0].id : p.activePattern };
-    });
-  };
   /** FL "Make unique": the selected block gets its own copy of the pattern. */
   const makeUnique = (clipId: string) =>
     update((p) => {
@@ -277,7 +253,9 @@ export function Arrange({ onOpenClip, focus = false }: { onOpenClip: (clipId: st
       <View style={styles.main}>
         {/* lane headers */}
         <View style={styles.headers}>
-          <View style={{ height: RULER_H }} />
+          <View style={styles.corner}>
+            <PatternPicker small />
+          </View>
           <View style={styles.clip}>
             {rows.map((r, i) =>
               r.kind === 'pl' ? (
@@ -367,19 +345,6 @@ export function Arrange({ onOpenClip, focus = false }: { onOpenClip: (clipId: st
 
       {focus ? null : (
       <View style={styles.toolbar}>
-        <Pressable
-          onPress={() => setPatOpen(true)}
-          hitSlop={4}
-          accessibilityRole="button"
-          accessibilityLabel="Patterns"
-          style={({ pressed }) => [styles.patBtn, selected && styles.patBtnCompact, pressed && { opacity: 0.6 }]}
-        >
-          {selected ? null : <View style={[styles.patDot, { backgroundColor: cur?.color ?? C.accent }]} />}
-          <Text style={styles.patText} numberOfLines={1}>
-            {selected ? shortName(patName) : patName}
-          </Text>
-          <MaterialCommunityIcons name="menu-down" size={18} color={cur?.color ?? C.accent} />
-        </Pressable>
         {selPl ? (
           <>
             <IconButton icon="pencil-outline" label="Edit pattern" onPress={() => onOpenClip(selPl.id)} active />
@@ -420,46 +385,6 @@ export function Arrange({ onOpenClip, focus = false }: { onOpenClip: (clipId: st
       </View>
       )}
 
-      {patOpen ? (
-        <Pressable style={styles.menuScrim} onPress={() => setPatOpen(false)}>
-          <View style={styles.menu}>
-            <Text style={styles.menuTitle}>Patterns</Text>
-            <ScrollView style={{ maxHeight: 340 }}>
-              {project.patterns.map((pat) => {
-                const on = pat.id === project.activePattern;
-                const uses = project.playlist.filter((c) => c.patternId === pat.id).length;
-                return (
-                  <Pressable
-                    key={pat.id}
-                    onPress={() => choosePattern(pat.id)}
-                    style={({ pressed }) => [styles.patRow, on && { backgroundColor: pat.color + '26' }, pressed && { backgroundColor: '#ffffff14' }]}
-                  >
-                    <View style={[styles.patSwatch, { backgroundColor: pat.color }]}>{on ? <MaterialCommunityIcons name="check" size={14} color="#000" /> : null}</View>
-                    <Text style={[styles.menuName, { flex: 1 }]}>{pat.name}</Text>
-                    <Text style={styles.menuDesc}>{uses ? `×${uses} in playlist` : 'not placed'}</Text>
-                    {project.patterns.length > 1 ? (
-                      <Pressable onPress={() => deletePattern(pat.id)} hitSlop={8} accessibilityLabel={`Delete ${pat.name}`} style={styles.patDel}>
-                        <MaterialCommunityIcons name="trash-can-outline" size={18} color="#ff8a80" />
-                      </Pressable>
-                    ) : null}
-                  </Pressable>
-                );
-              })}
-            </ScrollView>
-            <View style={styles.patSep} />
-            <Pressable onPress={() => addNewPattern(false)} style={({ pressed }) => [styles.patRow, pressed && { backgroundColor: '#ffffff14' }]}>
-              <MaterialCommunityIcons name="plus" size={18} color={C.accent} />
-              <Text style={styles.menuName}>New pattern</Text>
-            </Pressable>
-            <Pressable onPress={() => addNewPattern(true)} style={({ pressed }) => [styles.patRow, pressed && { backgroundColor: '#ffffff14' }]}>
-              <MaterialCommunityIcons name="content-duplicate" size={18} color={C.accent} />
-              <Text style={styles.menuName}>Clone {patName}</Text>
-            </Pressable>
-            <Text style={styles.menuFoot}>Double-tap an empty lane to place the current pattern.</Text>
-          </View>
-        </Pressable>
-      ) : null}
-
       {addOpen ? (
         <Pressable style={styles.menuScrim} onPress={() => setAddOpen(false)}>
           <View style={styles.menu}>
@@ -490,7 +415,6 @@ export function Arrange({ onOpenClip, focus = false }: { onOpenClip: (clipId: st
   );
 }
 
-const shortName = (n: string) => n.replace(/^Pattern\s*/, 'P');
 
 /** A pattern block in the playlist: name on top, every channel's notes drawn inside. */
 const PatternBlock = memo(function PatternBlock(props: { clip: PlaylistClip; pattern: Pattern; left: number; top: number; width: number; selected: boolean; current: boolean }) {
@@ -683,18 +607,11 @@ const styles = StyleSheet.create({
   headerBtns: { flexDirection: 'row', gap: 4 },
   hb: { width: 22, height: 20, borderRadius: 4, backgroundColor: C.raised, alignItems: 'center', justifyContent: 'center' },
   hbText: { color: C.text, fontSize: 10, fontWeight: '800' },
-  patBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 40, paddingLeft: 10, paddingRight: 4, borderRadius: 8, backgroundColor: C.raised, flexShrink: 1, maxWidth: 170 },
-  patBtnCompact: { paddingLeft: 8, paddingRight: 0, gap: 0, flexShrink: 0 },
-  patText: { color: C.text, fontSize: 13, fontWeight: '700', flexShrink: 1 },
-  patRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, paddingHorizontal: 12, borderRadius: 10 },
-  patDel: { padding: 4 },
-  patSep: { height: 1, backgroundColor: C.line, marginVertical: 4 },
-  patDot: { width: 8, height: 8, borderRadius: 4 },
-  patSwatch: { width: 18, height: 18, borderRadius: 4, alignItems: 'center', justifyContent: 'center' },
   patLabel: { height: 14, paddingHorizontal: 4, justifyContent: 'center' },
   patLabelText: { color: '#000', fontSize: 10, fontWeight: '800' },
   plHeader: { paddingLeft: 10 },
   plName: { color: C.dim, fontSize: 11, fontWeight: '700' },
+  corner: { height: RULER_H, backgroundColor: C.raised, borderBottomWidth: 1, borderBottomColor: C.line },
   toolbar: { flexDirection: 'row', alignItems: 'center', gap: 4, padding: 6, backgroundColor: C.panel, borderTopWidth: 1, borderTopColor: C.line, minHeight: 52 },
   zoom: { flexDirection: 'row', gap: 4, flexShrink: 0 },
   hint: { color: C.dim, fontSize: 11, flexShrink: 1 },
