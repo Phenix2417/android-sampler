@@ -102,6 +102,7 @@ function SamplerPanel({ track }: { track: Track }) {
   // Touch strip (MPC style): it sets whichever knob you touched last; with ZOOM on, it zooms
   // the waveform instead. The waveform view is kept per pad and reset when the sample changes.
   const [focus, setFocus] = useState<'level' | 'tune' | 'start' | 'end'>('start');
+  const base = useRef({ level: 1, tune: 0, start: 0, end: 0 }); // values when a strip slide began
   const [view, setView] = useState<{ s: number; e: number }>({ s: 0, e: 0 });
   useEffect(() => setView({ s: 0, e: frames }), [selected, pad.version, frames]);
   const vs = Math.max(0, Math.min(view.s, frames));
@@ -243,17 +244,20 @@ function SamplerPanel({ track }: { track: Track }) {
       {frames ? (
         <TouchStrip
           label={`${focus.toUpperCase()}  ${focus === 'level' ? `${Math.round(pad.gain * 100)}%` : focus === 'tune' ? `${pad.pitch > 0 ? '+' : ''}${pad.pitch} st` : fmt(focus === 'start' ? start : end)}`}
-          onStart={beginGesture}
           onEnd={endGesture}
-          onSet={(n) => {
-            // Same scale as the waveform above: Start / End land where the finger is.
-            if (focus === 'level') setPad(selected, { gain: Math.max(0, Math.min(2, n * 2)) }, false);
-            else if (focus === 'tune') setPad(selected, { pitch: Math.round(n * 48 - 24) }, false);
+          onStart={() => {
+            base.current = { level: pad.gain, tune: pad.pitch, start, end };
+            beginGesture();
+          }}
+          onDrag={(d) => {
+            const b0 = base.current;
+            if (focus === 'level') setPad(selected, { gain: Math.max(0, Math.min(2, b0.level + d * 2)) }, false);
+            else if (focus === 'tune') setPad(selected, { pitch: Math.max(-24, Math.min(24, Math.round(b0.tune + d * 48))) }, false);
             else {
-              const f = Math.round(vs + n * (ve - vs));
-              if (focus === 'start') setPad(selected, { start: Math.max(0, Math.min(f, end - 64)) }, false);
+              const df = d * (ve - vs); // same scale as the waveform on screen
+              if (focus === 'start') setPad(selected, { start: Math.round(Math.max(0, Math.min(b0.start + df, end - 64))) }, false);
               else {
-                const e = Math.max(start + 64, Math.min(f, frames));
+                const e = Math.round(Math.max(start + 64, Math.min(b0.end + df, frames)));
                 setPad(selected, { end: e >= frames ? -1 : e }, false);
               }
             }
@@ -330,11 +334,11 @@ const STRIP_END = 40; // width of the − / + ends
 
 /**
  * Touch strip under the waveform: one piece, exactly as wide as the waveform, with no
- * indicator. Sliding anywhere on it (ends included) sets the value at the finger, on the
- * waveform's scale. A tap on an end zooms the waveform out (−) or in (+); a tap elsewhere sets
- * the value there.
+ * indicator. It works like a trackpad: sliding (anywhere, ends included) moves the value from
+ * where it is, by the distance slid on the waveform's scale. A tap does nothing, except on the
+ * ends: zoom out (−) or in (+).
  */
-function TouchStrip(props: { label: string; onSet: (n: number) => void; onZoomOut: () => void; onZoomIn: () => void; onStart: () => void; onEnd: () => void }) {
+function TouchStrip(props: { label: string; onDrag: (d: number) => void; onZoomOut: () => void; onZoomIn: () => void; onStart: () => void; onEnd: () => void }) {
   const live = useRef(props);
   live.current = props;
   const wRef = useRef(1);
@@ -350,7 +354,6 @@ function TouchStrip(props: { label: string; onSet: (n: number) => void; onZoomOu
     });
   const g = useRef({ pageX: 0, moved: false });
   const xOf = (pageX: number) => pageX - offX.current;
-  const at = (x: number) => Math.max(0, Math.min(1, x / Math.max(1, wRef.current)));
   const responder = useMemo(
     () =>
       PanResponder.create({
@@ -365,16 +368,18 @@ function TouchStrip(props: { label: string; onSet: (n: number) => void; onZoomOu
         onPanResponderMove: (_e, s) => {
           if (!g.current.moved && Math.abs(s.dx) < 4) return;
           g.current.moved = true;
-          live.current.onSet(at(xOf(s.moveX)));
+          // Like a mouse / trackpad: the value moves by how far the finger slid, from wherever
+          // it already is (one strip width = one waveform width).
+          live.current.onDrag(s.dx / Math.max(1, wRef.current));
         },
         onPanResponderRelease: () => {
           const p = live.current;
           const { pageX, moved } = g.current;
           if (!moved) {
+            // A tap changes nothing, except on the ends: zoom out / in.
             const x = xOf(pageX);
             if (x < STRIP_END) p.onZoomOut();
             else if (x > wRef.current - STRIP_END) p.onZoomIn();
-            else p.onSet(at(x));
           }
           p.onEnd();
         },
