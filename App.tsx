@@ -1,10 +1,10 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { StatusBar } from 'expo-status-bar';
 import { ComponentProps, useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
-import { Daw, EngineHost, EngineInfo, IS_EXPO_GO } from './modules/daw-engine';
+import { Daw, EngineHost } from './modules/daw-engine';
 import { Arrange } from './src/daw/Arrange';
 import { InstrumentPanel } from './src/daw/Instrument';
 import { Mixer } from './src/daw/Mixer';
@@ -35,15 +35,10 @@ export default function Root() {
 
 function App() {
   const [tab, setTab] = useState<Tab>('arrange');
-  const [info, setInfo] = useState<EngineInfo | null>(null);
   const { selectClip } = useStore();
 
   useEffect(() => {
-    Daw.start()
-      .then(setInfo)
-      .catch((e) => notify('Audio engine', String(e)));
-    const t = setInterval(() => setInfo(Daw.getInfo()), 2000);
-    return () => clearInterval(t);
+    Daw.start().catch((e) => notify('Audio engine', String(e)));
   }, []);
 
   return (
@@ -81,25 +76,14 @@ function App() {
           <InstrumentPanel />
         )}
       </View>
-      <Text style={styles.status} numberOfLines={1}>
-        {formatInfo(info)}
-      </Text>
       <Transport />
     </SafeAreaView>
   );
 }
 
-function formatInfo(i: EngineInfo | null) {
-  if (!i) return 'Starting audio…';
-  if (!i.running) return i.api === 'Web Audio' ? `${IS_EXPO_GO ? 'Expo Go mode' : 'Web preview'} · tap a pad, key or ▶ to start audio` : 'Audio stopped';
-  const ms = i.outputLatencyMs >= 0 ? ` · ~${i.outputLatencyMs.toFixed(1)} ms out` : '';
-  if (i.api === 'Web Audio') return `${IS_EXPO_GO ? 'Expo Go mode (WebView audio, not native timing)' : 'Web preview (browser audio, not native timing)'} · ${i.sampleRate} Hz${ms}`;
-  return `${i.api}${i.exclusive ? ' · exclusive' : ''} · ${i.sampleRate} Hz · buf ${i.bufferSizeFrames}/${i.framesPerBurst}${ms} · voices ${i.activeVoices} · xruns ${i.xruns}`;
-}
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: C.bg },
-  status: { color: C.dim, fontSize: 10, paddingHorizontal: 10, paddingVertical: 3, backgroundColor: C.panel },
   content: { flex: 1 },
   tabs: { flexDirection: 'row', backgroundColor: C.panel, borderBottomWidth: 1, borderBottomColor: C.line },
   tab: { flex: 1, paddingVertical: 10, alignItems: 'center' },

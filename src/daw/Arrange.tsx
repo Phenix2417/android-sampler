@@ -3,7 +3,7 @@ import { LayoutChangeEvent, PanResponder, Pressable, StyleSheet, Text, View } fr
 import Svg, { Path } from 'react-native-svg';
 
 import { Daw, MAX_TRACKS, PPQ, useEngineCacheVersion } from '../../modules/daw-engine';
-import { Button, C } from '../ui';
+import { C, IconButton } from '../ui';
 import { AudioClip, BAR, Clip, MidiClip, newTrack, Project, ticksToFrames, Track, TrackType, uid } from './model';
 import { useStore, useTransportListener } from './store';
 import { SYNTH_DEFAULT } from './synth';
@@ -281,13 +281,14 @@ export function Arrange({ onOpenClip }: { onOpenClip: (clipId: string) => void }
       <View style={styles.toolbar}>
         {selected ? (
           <>
-            {selected.c.kind === 'midi' ? <Button small label="Edit notes" onPress={() => onOpenClip(selected.c.id)} active /> : null}
-            <Button small label="Duplicate" onPress={() => update((p) => duplicateClip(p, selected.c.id))} />
-            <Button small label="Split" onPress={() => update((p) => splitClip(p, selected.c.id, snap(getTick())))} />
-            <Button small label="Loop it" onPress={() => update((p) => ({ ...p, loopOn: true, loopStart: selected.c.start, loopEnd: selected.c.start + selected.c.length }))} />
-            <Button
-              small
-              label="Delete"
+            {selected.c.kind === 'midi' ? <IconButton icon="pencil-outline" label="Edit notes" onPress={() => onOpenClip(selected.c.id)} active /> : null}
+            <IconButton icon="content-copy" label="Duplicate clip" onPress={() => update((p) => duplicateClip(p, selected.c.id))} />
+            <IconButton icon="content-cut" label="Split clip at playhead" onPress={() => update((p) => splitClip(p, selected.c.id, snap(getTick())))} />
+            <IconButton icon="repeat" label="Loop this clip" onPress={() => update((p) => ({ ...p, loopOn: true, loopStart: selected.c.start, loopEnd: selected.c.start + selected.c.length }))} />
+            <IconButton
+              icon="trash-can-outline"
+              label="Delete clip"
+              color="#ff8a80"
               onPress={() => {
                 update((p) => mapTracks(p, (t) => ({ ...t, clips: t.clips.filter((c) => c.id !== selected.c.id) })));
                 selectClip(null);
@@ -299,8 +300,10 @@ export function Arrange({ onOpenClip }: { onOpenClip: (clipId: string) => void }
           </>
         )}
         <View style={{ flex: 1 }} />
-        <Button small label="−" onPress={() => zoom(0.6)} />
-        <Button small label="+" onPress={() => zoom(1 / 0.6)} />
+        <View style={styles.zoom}>
+          <IconButton icon="magnify-minus-outline" label="Zoom out" onPress={() => zoom(0.6)} />
+          <IconButton icon="magnify-plus-outline" label="Zoom in" onPress={() => zoom(1 / 0.6)} />
+        </View>
       </View>
 
       {addOpen ? (
@@ -504,7 +507,8 @@ const styles = StyleSheet.create({
   headerBtns: { flexDirection: 'row', gap: 4 },
   hb: { width: 22, height: 20, borderRadius: 4, backgroundColor: C.raised, alignItems: 'center', justifyContent: 'center' },
   hbText: { color: C.text, fontSize: 10, fontWeight: '800' },
-  toolbar: { flexDirection: 'row', alignItems: 'center', gap: 6, padding: 6, backgroundColor: C.panel, borderTopWidth: 1, borderTopColor: C.line, flexWrap: 'wrap' },
+  toolbar: { flexDirection: 'row', alignItems: 'center', gap: 6, padding: 6, backgroundColor: C.panel, borderTopWidth: 1, borderTopColor: C.line, minHeight: 52 },
+  zoom: { flexDirection: 'row', gap: 6, flexShrink: 0 },
   hint: { color: C.dim, fontSize: 11, flexShrink: 1 },
   addRow: { position: 'absolute', left: 8, right: 8, height: LANE_H - 16, marginTop: 8, borderRadius: 10, borderWidth: 1.5, borderStyle: 'dashed', borderColor: '#ffffff33', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4 },
   addPlus: { color: C.text, fontSize: 24, fontWeight: '300', lineHeight: 26 },

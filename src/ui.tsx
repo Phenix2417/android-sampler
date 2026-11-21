@@ -1,6 +1,8 @@
 import { useMemo, useRef, useState } from 'react';
 import { LayoutChangeEvent, PanResponder, Pressable, StyleSheet, Text, View, ViewStyle } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
+import type { ComponentProps } from 'react';
 
 export const C = {
   bg: '#121214',
@@ -53,6 +55,37 @@ export function Button({
       <Text style={[ui.buttonText, small && ui.smallText]} numberOfLines={1}>
         {label}
       </Text>
+    </Pressable>
+  );
+}
+
+/** Square icon button; `label` is read by screen readers. */
+export function IconButton({
+  icon,
+  label,
+  onPress,
+  active,
+  disabled,
+  color,
+}: {
+  icon: ComponentProps<typeof MaterialCommunityIcons>['name'];
+  label: string;
+  onPress: () => void;
+  active?: boolean;
+  disabled?: boolean;
+  color?: string;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      hitSlop={4}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      pressRetentionOffset={{ top: 24, bottom: 24, left: 24, right: 24 }}
+      style={({ pressed }) => [ui.iconBtn, active && ui.active, (pressed || disabled) && ui.pressed]}
+    >
+      <MaterialCommunityIcons name={icon} size={22} color={color ?? C.text} />
     </Pressable>
   );
 }
@@ -325,6 +358,7 @@ export const ui = StyleSheet.create({
   button: { backgroundColor: C.raised, paddingVertical: 10, paddingHorizontal: 14, borderRadius: 8, alignItems: 'center', justifyContent: 'center', minHeight: 40 },
   small: { paddingVertical: 6, paddingHorizontal: 10, minHeight: 32 },
   grow: { flexGrow: 1 },
+  iconBtn: { width: 44, height: 40, borderRadius: 8, backgroundColor: C.raised, alignItems: 'center', justifyContent: 'center' },
   active: { backgroundColor: C.accentDim },
   pressed: { opacity: 0.5 },
   buttonText: { color: C.text, fontSize: 14, fontWeight: '600' },
