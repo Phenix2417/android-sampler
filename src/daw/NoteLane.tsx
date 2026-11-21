@@ -20,6 +20,8 @@ type Attr = {
   get: (n: Note, step: number) => number; // 0..1
   set: (v: number, n: Note, step: number) => Partial<Note>;
   show: (n: Note, step: number) => string;
+  /** Default value (double-tap a handle). */
+  reset: (n: Note, step: number) => Partial<Note>;
 };
 
 const pct = (v: number) => `${Math.round(v * 100)}%`;
@@ -27,32 +29,36 @@ const gridOf = (n: Note, step: number) => Math.round(n.tick / step) * step;
 const maxShift = (step: number) => Math.max(1, Math.floor(step / 2) - 1);
 
 export const NOTE_ATTRS: Attr[] = [
-  { short: 'Vel', name: 'Velocity', bipolar: false, get: (n) => n.vel, set: (v) => ({ vel: Math.max(0.01, v) }), show: (n) => `${Math.round(n.vel * 127)}` },
-  { short: 'Rel', name: 'Release', bipolar: false, get: (n) => n.rel ?? 0.5, set: (v) => ({ rel: v }), show: (n) => pct(n.rel ?? 0.5) },
+  { short: 'Vel', name: 'Velocity', bipolar: false, get: (n) => n.vel, set: (v) => ({ vel: Math.max(0.01, v) }), show: (n) => `${Math.round(n.vel * 127)}`, reset: () => ({ vel: 0.8 }) },
+  { short: 'Rel', name: 'Release', bipolar: false, get: (n) => n.rel ?? 0.5, set: (v) => ({ rel: v }), show: (n) => pct(n.rel ?? 0.5), reset: () => ({ rel: 0.5 }) },
   {
     short: 'Pan', name: 'Pan', bipolar: true,
     get: (n) => ((n.pan ?? 0) + 1) / 2,
     set: (v) => ({ pan: v * 2 - 1 }),
     show: (n) => { const p = n.pan ?? 0; return Math.abs(p) < 0.02 ? 'C' : p < 0 ? `L${Math.round(-p * 100)}` : `R${Math.round(p * 100)}`; },
+    reset: () => ({ pan: 0 }),
   },
   {
     short: 'Pitch', name: 'Fine pitch', bipolar: true,
     get: (n) => ((n.cents ?? 0) + 50) / 100,
     set: (v) => ({ cents: Math.round(v * 100 - 50) }),
     show: (n) => { const c = Math.round(n.cents ?? 0); return `${c > 0 ? '+' : ''}${c} ct`; },
+    reset: () => ({ cents: 0 }),
   },
   {
     short: 'ModX', name: 'Mod X · Cutoff', bipolar: true,
     get: (n) => n.modx ?? 0.5,
     set: (v) => ({ modx: v }),
     show: (n) => { const m = n.modx ?? 0.5; return Math.abs(m - 0.5) < 0.01 ? 'Open' : m < 0.5 ? `LP ${pct((0.5 - m) * 2)}` : `HP ${pct((m - 0.5) * 2)}`; },
+    reset: () => ({ modx: 0.5 }),
   },
-  { short: 'ModY', name: 'Mod Y · Reso', bipolar: false, get: (n) => n.mody ?? 0, set: (v) => ({ mody: v }), show: (n) => pct(n.mody ?? 0) },
+  { short: 'ModY', name: 'Mod Y · Reso', bipolar: false, get: (n) => n.mody ?? 0, set: (v) => ({ mody: v }), show: (n) => pct(n.mody ?? 0), reset: () => ({ mody: 0 }) },
   {
     short: 'Shift', name: 'Shift', bipolar: true,
     get: (n, step) => 0.5 + (n.tick - gridOf(n, step)) / (2 * maxShift(step)),
     set: (v, n, step) => ({ tick: Math.max(0, gridOf(n, step) + Math.round((v - 0.5) * 2 * maxShift(step))) }),
     show: (n, step) => { const d = n.tick - gridOf(n, step); return d === 0 ? 'On grid' : `${d > 0 ? '+' : ''}${Math.round((d / PPQ) * 1000) / 10}% beat`; },
+    reset: (n, step) => ({ tick: gridOf(n, step) }),
   },
 ];
 
@@ -109,7 +115,8 @@ export function NoteLane(props: {
   // The handle grabbed when the finger went down: it alone follows the finger until release,
   // even when the finger leaves the lane. The value moves with the finger (no jump on touch).
   // Outside the lane the finger moves the value more slowly (fine adjust), at one steady speed, and stays fine until release.
-  const drag = useRef<{ id: string | null; v: number; lastY: number; fine: boolean }>({ id: null, v: 0, lastY: 0, fine: false });
+  const drag = useRef<{ id: string | null; v: number; lastY: number; fine: boolean; stem?: boolean }>({ id: null, v: 0, lastY: 0, fine: false });
+  const lastTap = useRef({ id: '', at: 0 });
   const box = useRef<{ x: number; y: number; w: number; h: number } | null>(null);
   const area = useRef<{ measureInWindow: (cb: (x: number, y: number, w: number, h: number) => void) => void } | null>(null);
   // While dragging, values are drawn from a local draft at once (smooth), and written to the
@@ -219,7 +226,7 @@ export function NoteLane(props: {
             if (p.selectedId) grabAt(p.selectedId, e.nativeEvent.pageY);
             return;
           }
-          drag.current = { id: best.id, v: best.v, lastY: e.nativeEvent.pageY, fine: false };
+          drag.current = { id: best.id, v: best.v, lastY: e.nativeEvent.pageY, fine: false, stem: true };
           draft.current = {};
           p.onBegin();
           setGrabbed(best.id);
@@ -227,8 +234,25 @@ export function NoteLane(props: {
         },
         onPanResponderMove: (_e, g) => moveTo(g.moveX, g.moveY),
         onPanResponderRelease: (_e, g) => {
+          const stem = drag.current.stem ? drag.current.id : null;
           end();
-          if (Math.abs(g.dx) < 5 && Math.abs(g.dy) < 5) live.current.onTap?.();
+          if (Math.abs(g.dx) >= 5 || Math.abs(g.dy) >= 5) return;
+          if (!stem) {
+            live.current.onTap?.();
+            return;
+          }
+          // Double-tap a handle: back to its default value.
+          const now = Date.now();
+          if (lastTap.current.id === stem && now - lastTap.current.at < 300) {
+            lastTap.current = { id: '', at: 0 };
+            const p = live.current;
+            const n = p.notes.find((q) => q.id === stem);
+            if (n) {
+              p.onBegin();
+              p.onEdit({ [stem]: liveAttr.current.reset(n, p.step) });
+              p.onEnd();
+            }
+          } else lastTap.current = { id: stem, at: now };
         },
         onPanResponderTerminate: () => end(),
       }),
