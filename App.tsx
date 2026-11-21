@@ -1,29 +1,29 @@
-import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { StatusBar } from 'expo-status-bar';
-import { ComponentProps, useEffect, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
-import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import { MaterialCommunityIcons } from "@expo/vector-icons";
+import { StatusBar } from "expo-status-bar";
+import { ComponentProps, useEffect, useState } from "react";
+import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
+import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 
-import { Daw, EngineHost } from './modules/daw-engine';
-import { InstrumentPanel } from './src/daw/Instrument';
-import { Mixer } from './src/daw/Mixer';
-import { PianoRoll } from './src/daw/PianoRoll';
-import { Song } from './src/daw/Song';
-import { Tracks } from './src/daw/Tracks';
-import { useFloatingBottom, useHasZoom, zoomBy } from './src/daw/zoom';
-import { StoreProvider, useStore } from './src/daw/store';
-import { WebRecorderHost } from './src/daw/WebRecorder';
-import { notify, Transport } from './src/daw/Transport';
-import { C } from './src/ui';
+import { Daw, EngineHost } from "./modules/daw-engine";
+import { InstrumentPanel } from "./src/daw/Instrument";
+import { Mixer } from "./src/daw/Mixer";
+import { PianoRoll } from "./src/daw/PianoRoll";
+import { Song } from "./src/daw/Song";
+import { Tracks } from "./src/daw/Tracks";
+import { useFloatingBottom, useHasZoom, zoomBy } from "./src/daw/zoom";
+import { StoreProvider, useStore } from "./src/daw/store";
+import { WebRecorderHost } from "./src/daw/WebRecorder";
+import { notify, Transport } from "./src/daw/Transport";
+import { C } from "./src/ui";
 
-type Tab = 'song' | 'tracks' | 'piano' | 'mixer' | 'instrument';
-type IconName = ComponentProps<typeof MaterialCommunityIcons>['name'];
+type Tab = "song" | "tracks" | "piano" | "mixer" | "instrument";
+type IconName = ComponentProps<typeof MaterialCommunityIcons>["name"];
 const TABS: { key: Tab; label: string; icon: IconName }[] = [
-  { key: 'tracks', label: 'Tracks', icon: 'view-agenda-outline' },
-  { key: 'song', label: 'Song', icon: 'playlist-music' },
-  { key: 'piano', label: 'Piano roll', icon: 'piano' },
-  { key: 'instrument', label: 'Instrument', icon: 'knob' },
-  { key: 'mixer', label: 'Mixer', icon: 'tune-vertical' },
+  { key: "tracks", label: "Tracks", icon: "view-agenda-outline" },
+  { key: "song", label: "Song", icon: "playlist-music" },
+  { key: "piano", label: "Piano roll", icon: "piano" },
+  { key: "instrument", label: "Instrument", icon: "knob" },
+  { key: "mixer", label: "Mixer", icon: "tune-vertical" },
 ];
 
 export default function Root() {
@@ -37,66 +37,84 @@ export default function Root() {
 }
 
 function App() {
-  const [tab, setTab] = useState<Tab>('tracks');
-  // Enlarged timeline: hides the tabs, the Tracks toolbar and most transport buttons.
+  const [tab, setTab] = useState<Tab>("tracks");
+  // Full screen: hides the tabs and page toolbars; the transport bar stays (down the right edge in landscape).
   const [focus, setFocus] = useState(false);
   const focused = focus;
+  const { width, height } = useWindowDimensions();
+  const sideBar = focused && width > height;
   const { selectTrack } = useStore();
 
   useEffect(() => {
-    Daw.start().catch((e) => notify('Audio engine', String(e)));
+    Daw.start().catch((e) => notify("Audio engine", String(e)));
   }, []);
 
   return (
-    <SafeAreaView style={styles.root} edges={['top', 'bottom', 'left', 'right']}>
+    <SafeAreaView
+      style={styles.root}
+      edges={["top", "bottom", "left", "right"]}
+    >
       <StatusBar style="light" />
       <EngineHost />
       <WebRecorderHost />
       {focused ? null : (
-      <View style={styles.tabs}>
-        {TABS.map((t) => (
-          <Pressable
-            key={t.key}
-            onPress={() => setTab(t.key)}
-            style={[styles.tab, tab === t.key && styles.tabOn]}
-            accessibilityRole="tab"
-            accessibilityLabel={t.label}
-            accessibilityState={{ selected: tab === t.key }}
-          >
-            <MaterialCommunityIcons name={t.icon} size={24} color={tab === t.key ? C.text : C.dim} />
-          </Pressable>
-        ))}
-      </View>
+        <View style={styles.tabs}>
+          {TABS.map((t) => (
+            <Pressable
+              key={t.key}
+              onPress={() => setTab(t.key)}
+              style={[styles.tab, tab === t.key && styles.tabOn]}
+              accessibilityRole="tab"
+              accessibilityLabel={t.label}
+              accessibilityState={{ selected: tab === t.key }}
+            >
+              <MaterialCommunityIcons
+                name={t.icon}
+                size={24}
+                color={tab === t.key ? C.text : C.dim}
+              />
+            </Pressable>
+          ))}
+        </View>
       )}
-      <View style={styles.content}>
-        {tab === 'song' ? (
-          <Song onEditPattern={() => setTab('tracks')} />
-        ) : tab === 'tracks' ? (
-          <Tracks
-            focus={focused}
-            onOpenPianoRoll={(id) => {
-              selectTrack(id);
-              setTab('piano');
-            }}
-          />
-        ) : tab === 'piano' ? (
-          <PianoRoll focus={focused} />
-        ) : tab === 'mixer' ? (
-          <Mixer />
-        ) : (
-          <InstrumentPanel />
-        )}
-        <FloatingBar focused={focused} onToggle={() => setFocus((f) => !f)} />
-        {/* Full screen: the three transport buttons float over the page, no bar behind them. */}
-        {focused ? <Transport compact /> : null}
+      {/* Full screen in landscape: the whole transport bar runs down the right edge. */}
+      <View
+        style={{ flex: 1, flexDirection: sideBar ? "row-reverse" : "column" }}
+      >
+        {sideBar ? <Transport vertical /> : null}
+        <View style={styles.content}>
+          {tab === "song" ? (
+            <Song onEditPattern={() => setTab("tracks")} />
+          ) : tab === "tracks" ? (
+            <Tracks
+              focus={focused}
+              onOpenPianoRoll={(id) => {
+                selectTrack(id);
+                setTab("piano");
+              }}
+            />
+          ) : tab === "piano" ? (
+            <PianoRoll focus={focused} />
+          ) : tab === "mixer" ? (
+            <Mixer />
+          ) : (
+            <InstrumentPanel />
+          )}
+          <FloatingBar focused={focused} onToggle={() => setFocus((f) => !f)} />
+        </View>
+        {sideBar ? null : <Transport />}
       </View>
-      {focused ? null : <Transport />}
     </SafeAreaView>
   );
 }
 
-
-function FloatingBar({ focused, onToggle }: { focused: boolean; onToggle: () => void }) {
+function FloatingBar({
+  focused,
+  onToggle,
+}: {
+  focused: boolean;
+  onToggle: () => void;
+}) {
   const hasZoom = useHasZoom();
   const bottom = useFloatingBottom(); // height of any bottom bar / panel on the page
   const btn = (icon: IconName, label: string, onPress: () => void) => (
@@ -105,7 +123,10 @@ function FloatingBar({ focused, onToggle }: { focused: boolean; onToggle: () => 
       hitSlop={4}
       accessibilityRole="button"
       accessibilityLabel={label}
-      style={({ pressed }) => [styles.barBtn, pressed && { opacity: 0.6, transform: [{ scale: 0.92 }] }]}
+      style={({ pressed }) => [
+        styles.barBtn,
+        pressed && { opacity: 0.6, transform: [{ scale: 0.92 }] },
+      ]}
     >
       <MaterialCommunityIcons name={icon} size={22} color={C.text} />
     </Pressable>
@@ -114,13 +135,17 @@ function FloatingBar({ focused, onToggle }: { focused: boolean; onToggle: () => 
     <View style={[styles.bar, { bottom: bottom + 8 }]} pointerEvents="box-none">
       {hasZoom ? (
         <>
-          {btn('magnify-plus-outline', 'Zoom in', () => zoomBy(1 / 0.7))}
+          {btn("magnify-plus-outline", "Zoom in", () => zoomBy(1 / 0.7))}
           <View style={styles.barSep} />
-          {btn('magnify-minus-outline', 'Zoom out', () => zoomBy(0.7))}
+          {btn("magnify-minus-outline", "Zoom out", () => zoomBy(0.7))}
           <View style={styles.barSep} />
         </>
       ) : null}
-      {btn(focused ? 'fullscreen-exit' : 'fullscreen', focused ? 'Show all controls' : 'Enlarge', onToggle)}
+      {btn(
+        focused ? "fullscreen-exit" : "fullscreen",
+        focused ? "Show all controls" : "Enlarge",
+        onToggle,
+      )}
     </View>
   );
 }
@@ -130,13 +155,40 @@ const styles = StyleSheet.create({
   content: { flex: 1 },
   // Floating, see-through vertical bar in the bottom-right corner: zoom in / out, full screen.
   bar: {
-    position: 'absolute', right: 8, bottom: 8, width: 44, borderRadius: 22, paddingVertical: 2,
-    backgroundColor: '#2a2a3199', borderWidth: 1, borderColor: '#ffffff26', zIndex: 20, elevation: 8,
-    shadowColor: '#000', shadowOpacity: 0.35, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, alignItems: 'center',
+    position: "absolute",
+    right: 8,
+    bottom: 8,
+    width: 44,
+    borderRadius: 22,
+    paddingVertical: 2,
+    backgroundColor: "#2a2a3199",
+    borderWidth: 1,
+    borderColor: "#ffffff26",
+    zIndex: 20,
+    elevation: 8,
+    shadowColor: "#000",
+    shadowOpacity: 0.35,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 3 },
+    alignItems: "center",
   },
-  barBtn: { width: 42, height: 40, alignItems: 'center', justifyContent: 'center' },
-  barSep: { width: 24, height: 1, backgroundColor: '#ffffff22' },
-  tabs: { flexDirection: 'row', backgroundColor: C.panel, borderBottomWidth: 1, borderBottomColor: C.line },
-  tab: { flex: 1, paddingVertical: 10, alignItems: 'center' },
-  tabOn: { borderBottomWidth: 2, borderBottomColor: C.accent, marginBottom: -1 },
+  barBtn: {
+    width: 42,
+    height: 40,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  barSep: { width: 24, height: 1, backgroundColor: "#ffffff22" },
+  tabs: {
+    flexDirection: "row",
+    backgroundColor: C.panel,
+    borderBottomWidth: 1,
+    borderBottomColor: C.line,
+  },
+  tab: { flex: 1, paddingVertical: 10, alignItems: "center" },
+  tabOn: {
+    borderBottomWidth: 2,
+    borderBottomColor: C.accent,
+    marginBottom: -1,
+  },
 });

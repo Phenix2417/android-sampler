@@ -1,20 +1,42 @@
-import { useMemo, useRef, useState } from 'react';
-import { Alert, PanResponder, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useMemo, useRef, useState } from "react";
+import {
+  Alert,
+  PanResponder,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
 
-import { Daw, PPQ } from '../../modules/daw-engine';
-import { C } from '../ui';
-import { addAudioClip, AudioClip, BAR, framesToTicks, mapPattern, Note, patternAt, uid } from './model';
-import { getTransportNow, useStore, useTransport, useTransportListener } from './store';
-import { openWebRecorder } from './WebRecorder';
-import { useFloatingBottom } from './zoom';
+import { Daw, PPQ } from "../../modules/daw-engine";
+import { C } from "../ui";
+import {
+  addAudioClip,
+  AudioClip,
+  BAR,
+  framesToTicks,
+  mapPattern,
+  Note,
+  patternAt,
+  uid,
+} from "./model";
+import {
+  getTransportNow,
+  useStore,
+  useTransport,
+  useTransportListener,
+} from "./store";
+import { openWebRecorder } from "./WebRecorder";
 
 export function notify(title: string, msg: string) {
-  if (Platform.OS === 'web') window.alert(`${title}\n${msg}`);
+  if (Platform.OS === "web") window.alert(`${title}\n${msg}`);
   else Alert.alert(title, msg);
 }
 
 function Position() {
-  const [text, setText] = useState('1.1.1');
+  const [text, setText] = useState("1.1.1");
   useTransportListener((t) => {
     const bar = Math.floor(t.tick / BAR) + 1;
     const beat = Math.floor((t.tick % BAR) / PPQ) + 1;
@@ -25,23 +47,65 @@ function Position() {
   return <Text style={styles.position}>{text}</Text>;
 }
 
-function TButton({ label, onPress, active, color, disabled, float }: { label: string; onPress: () => void; active?: boolean; color?: string; disabled?: boolean; float?: boolean }) {
+function TButton({
+  label,
+  onPress,
+  active,
+  color,
+  disabled,
+}: {
+  label: string;
+  onPress: () => void;
+  active?: boolean;
+  color?: string;
+  disabled?: boolean;
+}) {
   return (
-    <Pressable onPress={onPress} disabled={disabled} hitSlop={4} style={({ pressed }) => [styles.tbtn, float && styles.tbtnFloat, active && { backgroundColor: color ?? C.accentDim }, (pressed || disabled) && { opacity: 0.4 }]}>
-      <Text style={[styles.tbtnText, active && color === C.rec && { color: '#fff' }]}>{label}</Text>
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      hitSlop={4}
+      style={({ pressed }) => [
+        styles.tbtn,
+        active && { backgroundColor: color ?? C.accentDim },
+        (pressed || disabled) && { opacity: 0.4 },
+      ]}
+    >
+      <Text
+        style={[
+          styles.tbtnText,
+          active && color === C.rec && { color: "#fff" },
+        ]}
+      >
+        {label}
+      </Text>
     </Pressable>
   );
 }
 
-/** compact: only back-to-start, play/stop and record (enlarged timeline mode). */
-export function Transport({ compact = false }: { compact?: boolean }) {
-  const { project, update, undo, redo, canUndo, canRedo, selectedTrackId, beginGesture, endGesture } = useStore();
+/** vertical: the bar down the right edge (landscape full screen). */
+export function Transport({ vertical = false }: { vertical?: boolean }) {
+  const {
+    project,
+    update,
+    undo,
+    redo,
+    canUndo,
+    canRedo,
+    selectedTrackId,
+    beginGesture,
+    endGesture,
+  } = useStore();
   const t = useTransport();
   const busy = useRef(false);
-  const floatBottom = useFloatingBottom(); // stay above bottom panels in full screen
   // Drag the BPM up/down to change tempo (1 BPM per 6 px).
   const bpmStart = useRef(0);
-  const bpmLive = useRef({ update, beginGesture, endGesture, bpm: project.bpm });
+  const bpmLive = useRef({
+    update,
+    beginGesture,
+    endGesture,
+    bpm: project.bpm,
+  });
   bpmLive.current = { update, beginGesture, endGesture, bpm: project.bpm };
   const bpmResponder = useMemo(
     () =>
@@ -53,8 +117,14 @@ export function Transport({ compact = false }: { compact?: boolean }) {
           bpmLive.current.beginGesture();
         },
         onPanResponderMove: (_e, g) => {
-          const bpm = Math.max(40, Math.min(300, Math.round(bpmStart.current - g.dy / 6)));
-          bpmLive.current.update((p) => (p.bpm === bpm ? p : { ...p, bpm }), false);
+          const bpm = Math.max(
+            40,
+            Math.min(300, Math.round(bpmStart.current - g.dy / 6)),
+          );
+          bpmLive.current.update(
+            (p) => (p.bpm === bpm ? p : { ...p, bpm }),
+            false,
+          );
         },
         onPanResponderRelease: () => bpmLive.current.endGesture(),
         onPanResponderTerminate: () => bpmLive.current.endGesture(),
@@ -72,32 +142,38 @@ export function Transport({ compact = false }: { compact?: boolean }) {
     if (busy.current) return;
     busy.current = true;
     try {
-      let armed = project.tracks.find((tr) => tr.type === 'audio' && tr.armed);
+      let armed = project.tracks.find((tr) => tr.type === "audio" && tr.armed);
       const sel = project.tracks.find((tr) => tr.id === selectedTrackId);
-      if (!armed && sel?.type === 'audio') armed = sel;
-      if (armed?.inputSource === 'browser') {
+      if (!armed && sel?.type === "audio") armed = sel;
+      if (armed?.inputSource === "browser") {
         // Recording web audio happens in the embedded browser, which has its own ● button.
         openWebRecorder(armed.id);
         return;
       }
-      const source = armed ? (armed.inputSource ?? 'mic') : 'none';
-      if (source === 'mic') {
+      const source = armed ? (armed.inputSource ?? "mic") : "none";
+      if (source === "mic") {
         const perm = await Daw.requestMicPermission();
         if (!perm.granted) {
-          notify('Microphone', 'Recording an audio track needs microphone access.');
+          notify(
+            "Microphone",
+            "Recording an audio track needs microphone access.",
+          );
           return;
         }
-      } else if (source === 'phone') {
+      } else if (source === "phone") {
         const perm = await Daw.requestPhoneAudio();
         if (!perm.granted) {
-          notify('Phone audio', perm.reason || 'Permission to capture phone audio was not given.');
+          notify(
+            "Phone audio",
+            perm.reason || "Permission to capture phone audio was not given.",
+          );
           return;
         }
       }
       if (t.playing) Daw.stop();
       await Daw.startRecording(source);
     } catch (e) {
-      notify('Recording', String(e));
+      notify("Recording", String(e));
     } finally {
       busy.current = false;
     }
@@ -113,28 +189,47 @@ export function Transport({ compact = false }: { compact?: boolean }) {
         let p = p0;
         // Audio take -> clip in the pattern playing where the take started.
         if (r.audio) {
-          const target = p.tracks.find((tr) => tr.type === 'audio' && tr.armed) ?? p.tracks.find((tr) => tr.id === selectedTrackId && tr.type === 'audio');
+          const target =
+            p.tracks.find((tr) => tr.type === "audio" && tr.armed) ??
+            p.tracks.find(
+              (tr) => tr.id === selectedTrackId && tr.type === "audio",
+            );
           if (target) {
             const clip: AudioClip = {
-              id: uid('c'),
-              kind: 'audio',
+              id: uid("c"),
+              kind: "audio",
               start: r.audio.startTick,
-              length: Math.max(PPQ / 4, framesToTicks(r.audio.frames, p.bpm, r.audio.sampleRate)),
+              length: Math.max(
+                PPQ / 4,
+                framesToTicks(r.audio.frames, p.bpm, r.audio.sampleRate),
+              ),
               assetId: r.audio.assetId,
               offsetFrames: 0,
               frames: r.audio.frames,
               sampleRate: r.audio.sampleRate,
-              name: 'Take',
+              name: "Take",
             };
             p = addAudioClip(p, target.id, clip, r.audio.startTick);
           }
         }
         // MIDI: pair note-ons/offs per slot, one new clip per track, whole bars.
-        const bySlot = new Map<number, { pitch: number; vel: number; on: number; off: number }[]>();
-        const open = new Map<string, { pitch: number; vel: number; on: number }>();
+        const bySlot = new Map<
+          number,
+          { pitch: number; vel: number; on: number; off: number }[]
+        >();
+        const open = new Map<
+          string,
+          { pitch: number; vel: number; on: number }
+        >();
         const n = r.notes;
         for (let i = 0; i + 4 < n.length + 1; i += 5) {
-          const [slot, pitch, vel, tick, on] = [n[i], n[i + 1], n[i + 2], n[i + 3], n[i + 4]];
+          const [slot, pitch, vel, tick, on] = [
+            n[i],
+            n[i + 1],
+            n[i + 2],
+            n[i + 3],
+            n[i + 4],
+          ];
           const key = `${slot}:${pitch}`;
           if (on) open.set(key, { pitch, vel, on: tick });
           else {
@@ -146,7 +241,7 @@ export function Transport({ compact = false }: { compact?: boolean }) {
           }
         }
         open.forEach((o, key) => {
-          const slot = Number(key.split(':')[0]);
+          const slot = Number(key.split(":")[0]);
           if (!bySlot.has(slot)) bySlot.set(slot, []);
           bySlot.get(slot)!.push({ ...o, off: Math.max(endTick, o.on + 30) });
         });
@@ -163,32 +258,54 @@ export function Transport({ compact = false }: { compact?: boolean }) {
         const notes = { ...pat.notes };
         let length = pat.length;
         bySlot.forEach((list, slot) => {
-          const track = p.tracks.find((tr) => tr.slot === slot && tr.type !== 'audio');
+          const track = p.tracks.find(
+            (tr) => tr.slot === slot && tr.type !== "audio",
+          );
           if (!track || !list.length) return;
           const add: Note[] = list.map((x) => {
             let tick = Math.max(0, snap(x.on) - base);
             if (!p.songMode) tick %= pat.length; // pattern mode loops the pattern
-            return { id: uid('n'), tick, length: Math.max(q === 1 ? 30 : q, snap(x.off - x.on)), pitch: x.pitch, vel: x.vel };
+            return {
+              id: uid("n"),
+              tick,
+              length: Math.max(q === 1 ? 30 : q, snap(x.off - x.on)),
+              pitch: x.pitch,
+              vel: x.vel,
+            };
           });
-          add.forEach((n) => (length = Math.max(length, Math.ceil((n.tick + 1) / BAR) * BAR)));
+          add.forEach(
+            (n) =>
+              (length = Math.max(length, Math.ceil((n.tick + 1) / BAR) * BAR)),
+          );
           notes[track.id] = [...(notes[track.id] ?? []), ...add];
         });
-        return mapPattern(p, pat.id, (x) => ({ ...x, notes, length: Math.min(64 * BAR, length) }));
+        return mapPattern(p, pat.id, (x) => ({
+          ...x,
+          notes,
+          length: Math.min(64 * BAR, length),
+        }));
       });
     } catch (e) {
-      notify('Recording', String(e));
+      notify("Recording", String(e));
     } finally {
       busy.current = false;
     }
   };
 
-  return (
-    <View style={compact ? [styles.floating, { bottom: floatBottom + 8 }] : styles.bar} pointerEvents={compact ? 'box-none' : 'auto'}>
-      <TButton float={compact} label="⏮" onPress={() => Daw.setPosition(0)} />
-      <TButton float={compact} label={t.playing ? '■' : '▶'} onPress={togglePlay} active={t.playing && !t.recording} />
-      <TButton float={compact} label="●" onPress={() => (t.recording ? stopRecording() : startRecording())} active={t.recording} color={C.rec} />
-      {compact ? null : (
-        <>
+  const items = (
+    <>
+      <TButton label="⏮" onPress={() => Daw.setPosition(0)} />
+      <TButton
+        label={t.playing ? "■" : "▶"}
+        onPress={togglePlay}
+        active={t.playing && !t.recording}
+      />
+      <TButton
+        label="●"
+        onPress={() => (t.recording ? stopRecording() : startRecording())}
+        active={t.recording}
+        color={C.rec}
+      />
       <Pressable
         onPress={() => {
           // Switching between the pattern and the song starts from the top.
@@ -197,41 +314,121 @@ export function Transport({ compact = false }: { compact?: boolean }) {
         }}
         hitSlop={4}
         accessibilityRole="button"
-        accessibilityLabel={project.songMode ? 'Song mode' : 'Pattern mode'}
+        accessibilityLabel={project.songMode ? "Song mode" : "Pattern mode"}
         style={({ pressed }) => [styles.mode, pressed && { opacity: 0.5 }]}
       >
-        <Text style={[styles.modeText, !project.songMode && styles.modeOn]}>PAT</Text>
-        <Text style={[styles.modeText, project.songMode && styles.modeOn]}>SONG</Text>
+        <Text style={[styles.modeText, !project.songMode && styles.modeOn]}>
+          PAT
+        </Text>
+        <Text style={[styles.modeText, project.songMode && styles.modeOn]}>
+          SONG
+        </Text>
       </Pressable>
       <Position />
       <View style={styles.bpm} {...bpmResponder.panHandlers}>
         <Text style={styles.bpmValue}>{project.bpm}</Text>
         <Text style={styles.bpmLabel}>BPM ↕</Text>
       </View>
-      <TButton label="⟲" onPress={() => update((p) => ({ ...p, loopOn: !p.loopOn }))} active={project.loopOn && project.songMode} />
-      <TButton label="♩" onPress={() => update((p) => ({ ...p, metronome: !p.metronome }))} active={project.metronome} />
+      <TButton
+        label="⟲"
+        onPress={() => update((p) => ({ ...p, loopOn: !p.loopOn }))}
+        active={project.loopOn && project.songMode}
+      />
+      <TButton
+        label="♩"
+        onPress={() => update((p) => ({ ...p, metronome: !p.metronome }))}
+        active={project.metronome}
+      />
       <View style={{ flex: 1 }} />
       <TButton label="↶" onPress={undo} disabled={!canUndo} />
       <TButton label="↷" onPress={redo} disabled={!canRedo} />
-        </>
-      )}
-    </View>
+    </>
   );
+  if (vertical) {
+    // Landscape full screen: the whole bar runs down the right edge (scrolls if the screen is short).
+    return (
+      <View style={styles.barV}>
+        <ScrollView
+          contentContainerStyle={styles.barVInner}
+          showsVerticalScrollIndicator={false}
+        >
+          {items}
+        </ScrollView>
+      </View>
+    );
+  }
+  return <View style={styles.bar}>{items}</View>;
 }
 
 const styles = StyleSheet.create({
-  bar: { flexDirection: 'row', alignItems: 'center', gap: 3, paddingHorizontal: 5, paddingVertical: 6, backgroundColor: C.panel, borderTopWidth: 1, borderTopColor: C.line },
-  tbtn: { minWidth: 33, height: 36, borderRadius: 8, backgroundColor: C.raised, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
-  // Full screen: the buttons float over the page, centred at the bottom, with no bar behind them.
-  floating: { position: 'absolute', left: 0, right: 0, bottom: 8, flexDirection: 'row', justifyContent: 'center', gap: 4, zIndex: 20 },
-  // Same size and shape as in the bar; only a soft shadow so they read over the page.
-  tbtnFloat: { elevation: 6, shadowColor: '#000', shadowOpacity: 0.4, shadowRadius: 6, shadowOffset: { width: 0, height: 2 } },
-  tbtnText: { color: C.text, fontSize: 16, fontWeight: '700' },
-  position: { color: C.text, fontSize: 15, fontWeight: '700', fontVariant: ['tabular-nums'], minWidth: 46, textAlign: 'center' },
-  bpm: { alignItems: 'center', minWidth: 46, paddingVertical: 2, borderRadius: 8, backgroundColor: '#ffffff0a' },
-  bpmValue: { color: C.text, fontSize: 15, fontWeight: '700', fontVariant: ['tabular-nums'] },
-  mode: { height: 36, borderRadius: 8, backgroundColor: C.raised, paddingHorizontal: 5, justifyContent: 'center' },
-  modeText: { color: C.dim, fontSize: 9, fontWeight: '800', textAlign: 'center', lineHeight: 13 },
+  bar: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 3,
+    paddingHorizontal: 5,
+    paddingVertical: 6,
+    backgroundColor: C.panel,
+    borderTopWidth: 1,
+    borderTopColor: C.line,
+  },
+  barV: {
+    width: 66,
+    backgroundColor: C.panel,
+    borderLeftWidth: 1,
+    borderLeftColor: C.line,
+  },
+  barVInner: {
+    flexGrow: 1,
+    alignItems: "stretch",
+    gap: 3,
+    paddingHorizontal: 5,
+    paddingVertical: 6,
+  },
+  tbtn: {
+    minWidth: 33,
+    height: 36,
+    borderRadius: 8,
+    backgroundColor: C.raised,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 6,
+  },
+  tbtnText: { color: C.text, fontSize: 16, fontWeight: "700" },
+  position: {
+    color: C.text,
+    fontSize: 15,
+    fontWeight: "700",
+    fontVariant: ["tabular-nums"],
+    minWidth: 46,
+    textAlign: "center",
+  },
+  bpm: {
+    alignItems: "center",
+    minWidth: 46,
+    paddingVertical: 2,
+    borderRadius: 8,
+    backgroundColor: "#ffffff0a",
+  },
+  bpmValue: {
+    color: C.text,
+    fontSize: 15,
+    fontWeight: "700",
+    fontVariant: ["tabular-nums"],
+  },
+  mode: {
+    height: 36,
+    borderRadius: 8,
+    backgroundColor: C.raised,
+    paddingHorizontal: 5,
+    justifyContent: "center",
+  },
+  modeText: {
+    color: C.dim,
+    fontSize: 9,
+    fontWeight: "800",
+    textAlign: "center",
+    lineHeight: 13,
+  },
   modeOn: { color: C.accent },
   bpmLabel: { color: C.dim, fontSize: 9 },
 });
