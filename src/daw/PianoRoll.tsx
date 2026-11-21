@@ -1,12 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { LayoutChangeEvent, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
+import { LayoutChangeEvent, PanResponder, StyleSheet, Text, View } from 'react-native';
 
 import { Daw, PAD_BASE_NOTE, PPQ, useEngineCacheVersion } from '../../modules/daw-engine';
 import Svg, { Path } from 'react-native-svg';
 import { C } from '../ui';
 import { activePattern, hasPads, partLength, Pattern, setPartLength, trimPart, SYNTH_NOTE_COLOR, BAR, padColor, isInstrument, MidiClip, Note, noteName, Project, Track, uid } from './model';
-import { useStore, useTransportListener } from './store';
+import { getTransportNow, useStore, useTransportListener } from './store';
 import { useHelp } from './help';
 import { PatternRuler, RULER_H } from './PatternRuler';
 import { useZoomHandler } from './zoom';
@@ -15,6 +15,8 @@ import { IconButton } from '../ui';
 import { NoteLane, NoteLaneApi } from './NoteLane';
 
 const KEYS_W = 64;
+/** Copied notes (ticks from the first one), shared by every track and pattern until the next copy. */
+let clipboard: Note[] | null = null;
 /** How far past the end the view goes: 2 beats of ghost notes. */
 const GHOST = PPQ * 2;
 
@@ -108,6 +110,33 @@ function Editor({
   /** Long-press on empty space then drag: the selection box, in pattern coordinates (ticks / rows). */
   const [box, setBox] = useState<{ t0: number; r0: number; t1: number; r1: number } | null>(null);
   const lastTap = useRef({ id: '', at: 0 });
+  const [hasClip, setHasClip] = useState(!!clipboard);
+  /** Copy the selected notes (kept for Paste, across tracks and patterns). */
+  const copySel = () => {
+    const ns = live.current.clip.notes.filter((x) => selRef.current.includes(x.id));
+    if (!ns.length) return;
+    const minT = Math.min(...ns.map((x) => x.tick));
+    clipboard = ns.map((x) => ({ ...x, tick: x.tick - minT }));
+    setHasClip(true);
+  };
+  const deleteSel = () => {
+    const ids = selRef.current;
+    if (!ids.length) return;
+    setClip((c) => ({ ...c, notes: c.notes.filter((x) => !ids.includes(x.id)) }));
+    setSel([]);
+  };
+  /** Paste: the copied notes at the playhead (on the grid), selected afterwards. */
+  const paste = () => {
+    if (!clipboard?.length) return;
+    const v = live.current;
+    const rel = getTransportNow().tick - v.clip.start;
+    const at = rel >= 0 && rel < v.clip.length ? Math.floor(rel / v.step) * v.step : 0;
+    const copies = clipboard.map((n) => ({ ...n, id: uid('n'), tick: at + n.tick })).filter((n) => n.tick < 64 * BAR);
+    if (!copies.length) return;
+    const end = Math.max(...copies.map((n) => n.tick + 1));
+    setClip((c) => ({ ...c, length: end > c.length ? Math.min(64 * BAR, Math.ceil(end / BAR) * BAR) : c.length, notes: [...c.notes, ...copies] }));
+    setSel(copies.map((n) => n.id));
+  };
   const laneApi = useRef<NoteLaneApi | null>(null);
   /** A note is being dragged: the bubble hides until it is let go. */
   const [moving, setMovingState] = useState<false | 'move' | 'len'>(false);
@@ -653,41 +682,8 @@ function Editor({
             const bottom = (Math.max(...rowsOf) + 1) * rowH - scroll.y;
             const lastBottom = (rows.indexOf(last.pitch) + 1) * rowH - scroll.y;
             const color = drum ? padColor(track, last.pitch) : SYNTH_NOTE_COLOR;
-            const bw = 4 * 44 + 3 * 6;
-            const bx = Math.max(4, Math.min(size.w - bw - 4, (left + right) / 2 - bw / 2));
-            const above = top - 50 >= 0;
-            const by = above ? top - 50 : bottom + 14;
-            const edit = (fn: (x: Note, len: number) => Partial<Note>) => setClip((c) => ({ ...c, notes: c.notes.map((x) => (ids.includes(x.id) ? { ...x, ...fn(x, c.length) } : x)) }));
             return (
               <>
-                {moving || !bubbleOpen ? null : (
-                  <View style={[styles.noteBubble, { left: bx, top: by, width: bw }]}>
-                    <NoteBtn icon="arrow-collapse-horizontal" help="Note shorter" onPress={() => edit((x) => ({ length: Math.max(step, x.length - step) }))} />
-                    <NoteBtn icon="arrow-expand-horizontal" help="Note longer" onPress={() => edit((x, len) => ({ length: Math.min(len - x.tick, x.length + step) }))} />
-                    <NoteBtn
-                      icon="content-copy"
-                      help="Note duplicate"
-                      onPress={() => {
-                        // Copies go right after the selection (as a block) and become the selection.
-                        const span = Math.max(step, last.tick + last.length - minT);
-                        const copies = ns.filter((x) => x.tick + span < clip.length).map((x) => ({ ...x, id: uid('n'), tick: x.tick + span }));
-                        if (!copies.length) return;
-                        setClip((c) => ({ ...c, notes: [...c.notes, ...copies] }));
-                        setSel(copies.map((x) => x.id));
-                      }}
-                    />
-                    <NoteBtn
-                      icon="trash-can-outline"
-                      help="Note delete"
-                      danger
-                      onPress={() => {
-                        setClip((c) => ({ ...c, notes: c.notes.filter((x) => !ids.includes(x.id)) }));
-                        setSelectedNote(null);
-                      }}
-                    />
-                    {ns.length > 1 ? <Text style={styles.selCount}>{ns.length} notes</Text> : null}
-                  </View>
-                )}
                 {moving === 'len' ? null : (
                   <View
                     ref={moveHelp as never}
@@ -742,6 +738,10 @@ function Editor({
           {/* Grid: a tap opens the choices (1/4 … 1/32) above the button. */}
           <BarMenu label="Grid" value={GRIDS[grid].label} options={GRIDS.map((g) => g.label)} onPick={setGrid} />
           <IconButton icon="format-align-justify" label="Quantize" onPress={quantize} />
+          {/* Selection: copy / paste (at the playhead) / delete. */}
+          <IconButton icon="content-copy" label="Copy" onPress={copySel} disabled={!sel.length} />
+          <IconButton icon="content-paste" label="Paste" onPress={paste} disabled={!hasClip} />
+          <IconButton icon="trash-can-outline" label="Delete notes" onPress={deleteSel} disabled={!sel.length} />
           <BarSpacer />
           <BarLength bars={Math.round(clip.length / BAR)} onChange={(n) => setLength(Math.max(1, Math.min(64, n)))} max={64} />
         </BottomBar>
@@ -778,23 +778,10 @@ function ClipPlayhead({ clipStart, clipLength, ppt, scrollX, mirrorOn }: { clipS
   );
 }
 
-function NoteBtn({ icon, help, onPress, danger }: { icon: React.ComponentProps<typeof MaterialCommunityIcons>['name']; help: string; onPress: () => void; danger?: boolean }) {
-  const ref = useHelp(help);
-  return (
-    <Pressable ref={ref as never} onPress={onPress} hitSlop={2} accessibilityRole="button" accessibilityLabel={help} style={({ pressed }) => [styles.noteBtn, danger && styles.noteBtnDanger, pressed && { opacity: 0.6 }]}>
-      <MaterialCommunityIcons name={icon} size={22} color={C.text} />
-    </Pressable>
-  );
-}
-
 const styles = StyleSheet.create({
-  noteBubble: { position: 'absolute', flexDirection: 'row', gap: 6, padding: 0 },
-  noteBtn: { width: 44, height: 36, borderRadius: 8, backgroundColor: '#3e3e48', borderWidth: 1, borderColor: '#ffffff26', alignItems: 'center', justifyContent: 'center' },
-  noteBtnDanger: { backgroundColor: '#6e2626' },
   lenStem: { position: 'absolute', width: 2, height: 14, backgroundColor: '#fff' },
   lenHandle: { position: 'absolute', width: 30, height: 30, borderRadius: 15, borderWidth: 2, borderColor: '#fff', alignItems: 'center', justifyContent: 'center' },
   selBox: { position: 'absolute', borderWidth: 1.5, borderColor: '#ffffffcc', backgroundColor: '#ffffff1f' },
-  selCount: { position: 'absolute', left: '100%', marginLeft: 8, top: 9, color: C.dim, fontSize: 13, fontWeight: '700', width: 80 },
   moveHandle: { position: 'absolute', width: 30, height: 30, borderRadius: 15, borderWidth: 2, borderColor: '#fff', alignItems: 'center', justifyContent: 'center' },
   rulerRow: { flexDirection: 'row', height: RULER_H },
   rulerCorner: { width: KEYS_W, backgroundColor: C.panel, borderBottomWidth: 1, borderBottomColor: C.line, borderRightWidth: 1, borderRightColor: C.line },

@@ -78,7 +78,7 @@ export const HELP: Record<string, { title: string; text: string }> = {
   'Velocity −': { title: 'Velocity', text: 'Lower velocity (loudness) for new notes.' },
   'Velocity +': { title: 'Velocity', text: 'Higher velocity (loudness) for new notes.' },
   More: { title: 'More', text: 'Grid size and quantize for this part.' },
-  'Note grid': { title: 'Notes', text: 'Tap to add a note; drag a note to move it, drag its right edge to stretch it; tap a note to select and play it (a handle to move it appears; long-press a note for its buttons; to change its values, start a slide in the lane below), double-tap a note to delete it; long-press empty space and drag a box to select several notes; set velocity, pan and more in the lane below. Past the end, dimmed notes show the loop start.' },
+  'Note grid': { title: 'Notes', text: 'Tap to add a note; drag a note to move it, drag its right edge to stretch it; tap a note to select and play it (a handle to move it appears; to change its values, start a slide in the lane below), double-tap a note to delete it; long-press empty space and drag a box to select several notes; set velocity, pan and more in the lane below. Past the end, dimmed notes show the loop start.' },
   'Note lane': { title: 'Note lane', text: 'One handle per note for the property picked on the left. Hold a handle and slide up or down to change it; it follows your finger until you let go; double-tap a handle to reset it. Slide outside the lane for fine adjustment (then the whole range spans the full screen height); it stays fine until you let go.' },
   'Note lane open': { title: 'Lane arrow', text: 'Closes the note lane to give the piano roll more room, or opens it again.' },
   'Note property': { title: 'Note property', text: 'What the lane shows and edits: Velocity, Release (how long the note fades after it ends), Pan, Fine pitch, Mod X (filter: down = darker, up = thinner), Mod Y (filter resonance) or Shift (nudges the note off the grid).' },
@@ -91,7 +91,9 @@ export const HELP: Record<string, { title: string; text: string }> = {
   'Note move': { title: 'Move', text: 'Drag to move the selected note: sideways in time (by grid steps), up and down in pitch.' },
   'Note shorter': { title: 'Shorter', text: 'Makes the note one grid step shorter.' },
   'Note longer': { title: 'Longer', text: 'Makes the note one grid step longer.' },
-  'Note duplicate': { title: 'Duplicate', text: 'Copies the note right after itself.' },
+  Copy: { title: 'Copy', text: 'Copies the selected notes. Paste puts them at the playhead.' },
+  'Delete notes': { title: 'Delete', text: 'Deletes the selected notes.' },
+  Paste: { title: 'Paste', text: 'Pastes the copied notes at the playhead (on the grid), into this track. Works across tracks and patterns.' },
   'Note delete': { title: 'Delete', text: 'Removes the note.' },
 
   // ---- mixer ----
