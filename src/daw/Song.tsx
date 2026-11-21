@@ -83,22 +83,15 @@ export function Song({ onEditPattern }: { onEditPattern: () => void }) {
             </Pressable>
           );
         })}
-        <HelpPressable
-          help="Add step"
-          onPress={() => setSong((s) => [...s, { id: uid('s'), patternId: activePattern(project)?.id ?? project.patterns[0].id, repeats: 1 }])}
-          style={({ pressed }) => [styles.add, pressed && { opacity: 0.6 }]}
-          accessibilityLabel="Add step"
-        >
-          <MaterialCommunityIcons name="plus" size={20} color={C.accent} />
-          <Text style={styles.addText}>Add {activePattern(project)?.name}</Text>
-        </HelpPressable>
-        {project.song.length === 0 ? <Text style={styles.hint}>The song is empty. Add patterns in the order they should play.</Text> : null}
+        {project.song.length === 0 ? <Text style={styles.hint}>The song is empty. Pick a pattern with P ▾ and add it with + in the toolbar, in the order they should play.</Text> : null}
       </ScrollView>
 
       {/* Bottom bar, same layout as on every page: pattern drop-down · tools · length. */}
       <BottomBar>
         <BarPattern />
         <BarErase label="Clear song" what="the whole song" disabled={project.song.length === 0} onConfirm={() => setSong(() => [])} />
+        {/* Add a step playing the current pattern (P1 ▾ picks which). */}
+        <IconButton icon="playlist-plus" label="Add step" onPress={() => setSong((s) => [...s, { id: uid('s'), patternId: activePattern(project)?.id ?? project.patterns[0].id, repeats: 1 }])} />
         {/* The selected step: repeats, move up / down, remove (same order as the other pages' tools). */}
         <BarMenu
           label="Repeats"
