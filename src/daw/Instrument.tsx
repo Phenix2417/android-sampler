@@ -325,8 +325,8 @@ function SamplerPanel({ track }: { track: Track }) {
       <View style={[styles.funcs, landscape && styles.funcsOneRow]}>
         <MpcButton compact={landscape} label={loading ? 'LOADING' : 'LOAD'} onPress={load} disabled={loading} />
         <MpcButton compact={landscape} label={landscape ? 'EDIT' : 'SAMPLE EDIT'} onPress={() => setEditing(true)} disabled={!hasSample} />
-        <MpcButton compact={landscape} label={pad.gate ? 'NOTE ON' : landscape ? '1 SHOT' : 'ONE SHOT'} led={pad.gate} onPress={() => setPad(selected, { gate: !pad.gate })} />
-        <MpcButton compact={landscape} label="MONO" led={pad.mono} onPress={() => setPad(selected, { mono: !pad.mono })} />
+        <MpcButton compact={landscape} label="NOTE ON" led={pad.gate} onPress={() => setPad(selected, { gate: !pad.gate })} />
+        <MpcButton compact={landscape} label="CHOKE" led={pad.mono} onPress={() => setPad(selected, { mono: !pad.mono })} />
         <MpcButton
           label="CLEAR"
           onPress={() => {
