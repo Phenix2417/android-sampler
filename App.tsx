@@ -1,5 +1,6 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { StatusBar } from "expo-status-bar";
+import { NavigationBar } from "expo-navigation-bar";
 import { ComponentProps, useEffect, useState } from "react";
 import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
@@ -71,6 +72,8 @@ function App() {
       edges={["top", "bottom", "left", "right"]}
     >
       <StatusBar style="light" />
+      {/* Android: hide the system navigation bar (swipe up from the edge to get it back). */}
+      <NavigationBar hidden />
       <EngineHost />
       <WebRecorderHost />
       {focused ? null : (

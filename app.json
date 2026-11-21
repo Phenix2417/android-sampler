@@ -20,7 +20,8 @@
       "package": "com.example.sampler"
     },
     "plugins": [
-      "expo-audio"
+      "expo-audio",
+      ["expo-navigation-bar", { "hidden": true }]
     ],
     "runtimeVersion": {
       "policy": "sdkVersion"

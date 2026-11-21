@@ -299,8 +299,8 @@ export function NoteLane(props: {
     return (
       <Pressable ref={toggleHelp as never} style={styles.closed} onPress={() => setOpen(true)} accessibilityRole="button" accessibilityLabel="Open note lane">
         <View style={[styles.closedLeft, { width: props.keysWidth }]}>
-          <View style={styles.arrow}>
-            <MaterialCommunityIcons name="chevron-up" size={24} color={C.text} />
+          <View style={styles.arrowSmall}>
+            <MaterialCommunityIcons name="chevron-up" size={18} color={C.text} />
           </View>
         </View>
         <Text style={styles.closedText}>{readout ?? attr.name}</Text>
@@ -353,9 +353,10 @@ const styles = StyleSheet.create({
   lane: { height: 130, flexDirection: 'row', backgroundColor: '#16161a', borderTopWidth: 1, borderTopColor: C.line },
   left: { alignItems: 'center', paddingVertical: 8, borderRightWidth: 1, borderRightColor: C.line },
   arrow: { width: 44, height: 32, borderRadius: 8, backgroundColor: C.raised, alignItems: 'center', justifyContent: 'center' },
-  closed: { height: 44, flexDirection: 'row', alignItems: 'center', backgroundColor: '#16161a', borderTopWidth: 1, borderTopColor: C.line },
+  closed: { height: 22, flexDirection: 'row', alignItems: 'center', backgroundColor: '#16161a', borderTopWidth: 1, borderTopColor: C.line },
+  arrowSmall: { width: 40, height: 18, borderRadius: 6, backgroundColor: C.raised, alignItems: 'center', justifyContent: 'center' },
   closedLeft: { alignItems: 'center' },
-  closedText: { color: C.dim, fontSize: 13, fontWeight: '700', marginLeft: 8 },
+  closedText: { color: C.dim, fontSize: 11, fontWeight: '700', marginLeft: 8 },
   area: { flex: 1, overflow: 'hidden' },
   vline: { position: 'absolute', top: 0, bottom: 0, width: 1, backgroundColor: '#ffffff12' },
   vbar: { backgroundColor: '#ffffff33' },
