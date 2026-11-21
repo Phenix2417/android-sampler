@@ -105,7 +105,9 @@ function Editor({
   const lastTap = useRef({ id: '', at: 0 });
   const laneApi = useRef<NoteLaneApi | null>(null);
   /** A note is being dragged: the bubble hides until it is let go. */
-  const [moving, setMoving] = useState(false);
+  const [moving, setMovingState] = useState<false | 'move' | 'len'>(false);
+  /** Which drag is on: its handle stays, the other one hides. */
+  const setMoving = (v: boolean | 'move' | 'len') => setMovingState(v === true ? 'move' : v);
   /** The bubble and move handle wait out the double-tap window, so a double-tap delete never flashes them. */
   const [bubbleFor, setBubbleFor] = useState<string | null>(null);
   const bubbleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -222,7 +224,7 @@ function Editor({
             cancelPress();
             // Scrolling keeps the selection; dragging another note drops it.
             if (selRef.current && st.id && selRef.current !== st.id) setSelectedNote(null);
-            if (st.mode === 'move' || st.mode === 'resize') setMoving(true);
+            if (st.mode === 'move' || st.mode === 'resize') setMoving(st.mode === 'resize' ? 'len' : 'move');
           }
           if (!st.moved) return;
           if (st.mode === 'scroll') {
@@ -333,7 +335,7 @@ function Editor({
           const n = v.clip.notes.find((x) => x.id === selRef.current);
           if (!n) return;
           mv.current = { id: n.id, t0: n.tick, r0: v.rows.indexOf(n.pitch) };
-          setMoving(true);
+          setMoving('move');
           beginGesture();
         },
         onPanResponderMove: (_e, gs) => {
@@ -378,7 +380,7 @@ function Editor({
           const n = live.current.clip.notes.find((x) => x.id === selRef.current);
           if (!n) return;
           ln.current = { id: n.id, len0: n.length };
-          setMoving(true);
+          setMoving('len');
           beginGesture();
         },
         onPanResponderMove: (_e, gs) => {
@@ -579,15 +581,16 @@ function Editor({
                     }}
                   />
                 </View>}
-                <View
+                {moving === 'len' ? null : <View
                   ref={moveHelp as never}
                   accessibilityLabel="Move note"
                   {...moveResponder.panHandlers}
                   style={[styles.moveHandle, { left: left + w + 12, top: top + rowH / 2 - 15, backgroundColor: drum ? padColor(track, n.pitch) : SYNTH_NOTE_COLOR }]}
                 >
                   <MaterialCommunityIcons name="cursor-move" size={18} color="#111" />
-                </View>
+                </View>}
                 {/* Length handle: hangs under the note's end. */}
+                {moving === 'move' ? null : <>
                 <View pointerEvents="none" style={[styles.lenStem, { left: left + w - 1, top: top + rowH - 1 }]} />
                 <View
                   ref={lenHelp as never}
@@ -597,6 +600,7 @@ function Editor({
                 >
                   <MaterialCommunityIcons name="arrow-left-right" size={18} color="#111" />
                 </View>
+                </>}
               </>
             );
           })()}
