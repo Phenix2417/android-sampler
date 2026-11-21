@@ -1,5 +1,6 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { LayoutChangeEvent, PanResponder, StyleSheet, Text, View } from 'react-native';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { LayoutChangeEvent, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { PPQ } from '../../modules/daw-engine';
 import { C } from '../ui';
@@ -55,6 +56,9 @@ export const NOTE_ATTRS: Attr[] = [
   },
 ];
 
+/** Open / closed is remembered while the app runs (across tracks and patterns). */
+let laneOpen = true;
+
 const PAD = 10; // space above / below the stems
 const HIT = 14; // px either side of a stem that a finger catches it
 
@@ -73,6 +77,12 @@ export function NoteLane(props: {
 }) {
   const { notes, ppt, scrollX, step, length } = props;
   const [attrIdx, setAttrIdx] = useState(0);
+  const [open, setOpenState] = useState(laneOpen);
+  const setOpen = (v: boolean) => {
+    laneOpen = v;
+    setOpenState(v);
+  };
+  const toggleHelp = useHelp('Note lane open');
   const attr = NOTE_ATTRS[attrIdx];
   const [h, setH] = useState(0);
   const [readout, setReadout] = useState<string | null>(null);
@@ -154,10 +164,26 @@ export function NoteLane(props: {
   // Selected note last, so its stem is on top.
   const shown = notes.filter((n) => n.tick < length).sort((a, b) => (a.id === props.selectedId ? 1 : b.id === props.selectedId ? -1 : a.vel - b.vel));
 
+  if (!open) {
+    return (
+      <Pressable ref={toggleHelp as never} style={styles.closed} onPress={() => setOpen(true)} accessibilityRole="button" accessibilityLabel="Open note lane">
+        <View style={[styles.closedLeft, { width: props.keysWidth }]}>
+          <View style={styles.arrow}>
+            <MaterialCommunityIcons name="chevron-up" size={24} color={C.text} />
+          </View>
+        </View>
+        <Text style={styles.closedText}>{attr.name}</Text>
+      </Pressable>
+    );
+  }
   return (
     <View style={styles.lane}>
       <View style={[styles.left, { width: props.keysWidth }]}>
         <BarMenu label="Note property" value={attr.short} current={attr.name} options={NOTE_ATTRS.map((a) => a.name)} onPick={setAttrIdx} list />
+        <View style={{ flex: 1 }} />
+        <Pressable ref={toggleHelp as never} onPress={() => setOpen(false)} hitSlop={4} accessibilityRole="button" accessibilityLabel="Close note lane" style={({ pressed }) => [styles.arrow, pressed && { opacity: 0.6 }]}>
+          <MaterialCommunityIcons name="chevron-down" size={24} color={C.text} />
+        </Pressable>
       </View>
       <View ref={help as never} style={styles.area} onLayout={(e: LayoutChangeEvent) => setH(e.nativeEvent.layout.height)} {...responder.panHandlers}>
         <View pointerEvents="none" style={StyleSheet.absoluteFill}>
@@ -188,8 +214,12 @@ export function NoteLane(props: {
 }
 
 const styles = StyleSheet.create({
-  lane: { height: 120, flexDirection: 'row', backgroundColor: '#16161a', borderTopWidth: 1, borderTopColor: C.line },
-  left: { alignItems: 'center', paddingTop: 8, borderRightWidth: 1, borderRightColor: C.line },
+  lane: { height: 130, flexDirection: 'row', backgroundColor: '#16161a', borderTopWidth: 1, borderTopColor: C.line },
+  left: { alignItems: 'center', paddingVertical: 8, borderRightWidth: 1, borderRightColor: C.line },
+  arrow: { width: 44, height: 32, borderRadius: 8, backgroundColor: C.raised, alignItems: 'center', justifyContent: 'center' },
+  closed: { height: 44, flexDirection: 'row', alignItems: 'center', backgroundColor: '#16161a', borderTopWidth: 1, borderTopColor: C.line },
+  closedLeft: { alignItems: 'center' },
+  closedText: { color: C.dim, fontSize: 13, fontWeight: '700', marginLeft: 8 },
   area: { flex: 1, overflow: 'hidden' },
   vline: { position: 'absolute', top: 0, bottom: 0, width: 1, backgroundColor: '#ffffff12' },
   vbar: { backgroundColor: '#ffffff33' },
