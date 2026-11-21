@@ -102,7 +102,7 @@ export function NoteLane(props: {
   liveH.current = h;
   // The handle grabbed when the finger went down: it alone follows the finger until release,
   // even when the finger leaves the lane. The value moves with the finger (no jump on touch).
-  // Outside the lane the finger moves the value more slowly (fine adjust), slower the farther out.
+  // Outside the lane the finger moves the value more slowly (fine adjust), at one steady speed.
   const drag = useRef<{ id: string | null; v: number; lastY: number }>({ id: null, v: 0, lastY: 0 });
   const box = useRef<{ x: number; y: number; w: number; h: number } | null>(null);
   const area = useRef<{ measureInWindow: (cb: (x: number, y: number, w: number, h: number) => void) => void } | null>(null);
@@ -127,9 +127,11 @@ export function NoteLane(props: {
     const step = y - d.lastY;
     d.lastY = y;
     const b = box.current;
-    const out = b ? Math.max(0, b.y - y, y - (b.y + b.h), b.x - x, x - (b.x + b.w)) : 0;
-    const scale = out > 0 ? Math.max(0.06, 0.3 - out / 500) : 1;
+    const out = b ? y < b.y || y > b.y + b.h || x < b.x || x > b.x + b.w : false;
     const inner = Math.max(1, liveH.current - PAD * 2);
+    // Outside the lane: one steady, finer speed - the whole range spans from the top of the
+    // screen down to the top of the lane.
+    const scale = out && b ? Math.min(1, inner / Math.max(inner, b.y)) : 1;
     d.v = Math.max(0, Math.min(1, d.v - (step * scale) / inner));
     paint();
   };
