@@ -10,7 +10,8 @@ export const RULER_H = 28;
 
 /**
  * Ruler with the pattern's selection (dimmed yellow), used by Tracks and the piano roll.
- * Drag its ends to resize it, drag its middle to move it, tap elsewhere to move the playhead.
+ * Drag its two ends to resize it; tapping or dragging anywhere else (inside it too) moves the
+ * playhead.
  * In PAT mode the selection is what loops. scrollPx: how far the view is scrolled, in pixels.
  */
 export function PatternRuler({ pattern, ppt, scrollPx }: { pattern: Pattern; ppt: number; scrollPx: number }) {
@@ -19,7 +20,7 @@ export function PatternRuler({ pattern, ppt, scrollPx }: { pattern: Pattern; ppt
   const [w, setW] = useState(0);
   const live = useRef({ pattern, ppt, scrollPx, show });
   live.current = { pattern, ppt, scrollPx, show };
-  const rg = useRef<{ mode: 'pos' | 'start' | 'end' | 'move'; x: number; s: number; e: number }>({ mode: 'pos', x: 0, s: 0, e: 0 });
+  const rg = useRef<{ mode: 'pos' | 'start' | 'end'; x: number; s: number; e: number; moved: boolean }>({ mode: 'pos', x: 0, s: 0, e: 0, moved: false });
   const unit = () => ((BAR * live.current.ppt) / 4 >= 22 ? PPQ : BAR);
   const snap = (t: number) => Math.round(t / unit()) * unit();
   // A selection reaching an edge follows the pattern when its length changes.
@@ -38,12 +39,12 @@ export function PatternRuler({ pattern, ppt, scrollPx }: { pattern: Pattern; ppt
           const { start, end } = patternLoop(v.pattern);
           const xs = start * v.ppt;
           const xe = end * v.ppt;
-          let mode: 'pos' | 'start' | 'end' | 'move' = 'pos';
-          if (!v.show) mode = 'pos';
-          else if (Math.abs(x - xe) < 20) mode = 'end';
-          else if (Math.abs(x - xs) < 20) mode = 'start';
-          else if (x > xs && x < xe) mode = 'move';
-          rg.current = { mode, x, s: start, e: end };
+          // Only the two ends of the selection can be dragged; everywhere else (inside the
+          // selection too) taps and drags move the playhead.
+          let mode: 'pos' | 'start' | 'end' = 'pos';
+          if (v.show && Math.abs(x - xe) < 20) mode = 'end';
+          else if (v.show && Math.abs(x - xs) < 20) mode = 'start';
+          rg.current = { mode, x, s: start, e: end, moved: false };
           if (mode === 'pos') Daw.setPosition(Math.max(0, Math.min(v.pattern.length, snap(x / v.ppt))));
           else beginGesture();
         },
@@ -51,21 +52,23 @@ export function PatternRuler({ pattern, ppt, scrollPx }: { pattern: Pattern; ppt
           const v = live.current;
           const r = rg.current;
           const len = v.pattern.length;
+          if (Math.abs(g.dx) > 4) r.moved = true;
           if (r.mode === 'pos') {
             Daw.setPosition(Math.max(0, Math.min(len, snap((r.x + g.dx) / v.ppt))));
             return;
           }
+          if (!r.moved) return;
           const d = snap(g.dx / v.ppt);
           const u = unit();
           if (r.mode === 'start') setLoop(Math.max(0, Math.min(r.e - u, r.s + d)), r.e);
-          else if (r.mode === 'end') setLoop(r.s, Math.min(len, Math.max(r.s + u, r.e + d)));
-          else {
-            const shift = Math.max(-r.s, Math.min(len - r.e, d));
-            setLoop(r.s + shift, r.e + shift);
-          }
+          else setLoop(r.s, Math.min(len, Math.max(r.s + u, r.e + d)));
         },
         onPanResponderRelease: () => {
-          if (rg.current.mode !== 'pos') endGesture();
+          const r = rg.current;
+          if (r.mode === 'pos') return;
+          endGesture();
+          // A tap on an end (no drag) moves the playhead like anywhere else.
+          if (!r.moved) Daw.setPosition(Math.max(0, Math.min(live.current.pattern.length, snap(r.x / live.current.ppt))));
         },
         onPanResponderTerminate: () => {
           if (rg.current.mode !== 'pos') endGesture();
