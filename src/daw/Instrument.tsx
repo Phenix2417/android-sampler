@@ -4,7 +4,7 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import React from 'react';
 import { PanResponder, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
-import { Daw, IS_EXPO_GO, Keyboard, PadGrid, useEngineCacheVersion } from '../../modules/daw-engine';
+import { Daw, IS_EXPO_GO, Keyboard, PAD_BASE_NOTE, PadGrid, useEngineCacheVersion } from '../../modules/daw-engine';
 import type { Slice } from '../chop';
 import { SampleEditor } from '../SampleEditor';
 import { Button, C, Knob, Slider, ui } from '../ui';
@@ -222,8 +222,11 @@ function SamplerPanel({ track }: { track: Track }) {
               { frame: start, color: '#4cd964', draggable: true, label: 'S' },
               { frame: end, color: C.accent, draggable: true, label: 'E' },
             ]}
-            onTap={(f) => {
-              Daw.previewRegion(track.slot, selected, f, end);
+            onTap={() => {
+              // Same as hitting the pad: plays its Start→End with its settings.
+              Daw.previewNote(track.slot, PAD_BASE_NOTE + selected, 0.9, 0, 0);
+              if (pad.gate) setTimeout(() => Daw.noteOff(track.slot, PAD_BASE_NOTE + selected), 400);
+              runPlayhead(selected);
             }}
             grabNearest
             onMarkerMove={(i, f) => {
