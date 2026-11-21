@@ -41,7 +41,6 @@ function SamplerPanel({ track }: { track: Track }) {
   const [selected, setSelected] = useState(0);
   const [loading, setLoading] = useState(false);
   const [editing, setEditing] = useState(false);
-  const [chopOn, setChopOn] = useState(false);
   const pad = track.pads[selected];
   const setPad = (i: number, patch: Partial<PadState>, record = true) =>
     updateTrack(track.id, (t) => ({ ...t, pads: t.pads.map((p, k) => (k === i ? { ...p, ...patch } : p)) }), record);
@@ -184,35 +183,6 @@ function SamplerPanel({ track }: { track: Track }) {
     tick();
   };
 
-  // CHOP (Sampler tracks): chop the selected pad's sample; slices go to pads 1…N. Coming back
-  // to the same sample resumes its chop.
-  const enterChop = () => {
-    const k = selected;
-    const src = track.pads[k];
-    if (!src.label) return;
-    const t0 = track.chop;
-    if (t0 && t0.version === track.pads[0].version && k < t0.markers.length) {
-      setChopOn(true);
-      return;
-    }
-    const inf = Daw.getSampleInfo(track.slot, k);
-    if (!inf.frames) return;
-    if (k !== 0) Daw.copyPad(track.slot, k, 0);
-    const a = Math.min(src.start, inf.frames - 1);
-    const b = src.end < 0 || src.end > inf.frames ? inf.frames : src.end;
-    updateTrack(track.id, (t) => {
-      const v = k !== 0 ? t.pads[0].version + 1 : t.pads[0].version;
-      const name = src.label.replace(/^Slice \d+$/, 'Sample');
-      return {
-        ...t,
-        chop: { name, markers: [a], end: b, type: 'manual', threshold: 50, version: v },
-        pads: t.pads.map((q, i) => (i === 0 ? { ...src, label: 'Slice 1', start: a, end: b, chop: [0], mono: true, color: q.color, version: v } : q)),
-      };
-    });
-    setSelected(0);
-    setChopOn(true);
-  };
-
   // Landscape: controls on the left, pads on the right (like an MPC on its side).
   // Everything fits on one screen: the pads take whatever space is left, as a square.
   const { width: winW, height: winH } = useWindowDimensions();
@@ -241,18 +211,8 @@ function SamplerPanel({ track }: { track: Track }) {
     />
   );
 
-  if (chopOn && track.type === 'sampler' && track.chop) {
-    return (
-      <ChopPanel
-        track={track}
-        landscape={landscape}
-        onExit={() => {
-          setChopOn(false);
-          setSelected(0);
-        }}
-      />
-    );
-  }
+  // Sampler tracks: one page for the sample and its slices (no separate chop mode).
+  if (track.type === 'sampler') return <ChopPanel track={track} landscape={landscape} />;
 
   return (
     <View style={[styles.mpc, landscape && styles.mpcLandscape]}>
@@ -412,11 +372,7 @@ function SamplerPanel({ track }: { track: Track }) {
       {/* ---- function buttons ---- */}
       <View style={[styles.funcs, landscape && styles.funcsOneRow]}>
         <MpcButton compact={landscape} label={loading ? 'LOADING' : 'LOAD'} onPress={load} disabled={loading} />
-        {track.type === 'sampler' ? (
-          <MpcButton compact={landscape} label="CHOP" led={false} onPress={enterChop} disabled={!hasSample} />
-        ) : (
-          <MpcButton compact={landscape} label={landscape ? 'EDIT' : 'SAMPLE EDIT'} onPress={() => setEditing(true)} disabled={!hasSample} />
-        )}
+        <MpcButton compact={landscape} label={landscape ? 'EDIT' : 'SAMPLE EDIT'} onPress={() => setEditing(true)} disabled={!hasSample} />
         <MpcButton compact={landscape} label="NOTE ON" led={pad.gate} onPress={() => setPad(selected, { gate: !pad.gate })} disabled={!hasSample} />
         <MpcButton compact={landscape} label="CHOKE" led={pad.mono} onPress={() => setPad(selected, { mono: !pad.mono })} disabled={!hasSample} />
         <MpcButton
@@ -447,7 +403,7 @@ function SamplerPanel({ track }: { track: Track }) {
         onChopMarkersChange={(chop) => setPad(selected, { chop })}
         onTrim={(s, e) => setPad(selected, { start: s, end: e })}
         onAssign={assignSlices}
-        canChop={track.type === 'sampler'}
+        canChop={false}
         onClose={() => setEditing(false)}
       />
     </View>
@@ -467,22 +423,67 @@ const MIN_SLICE = 64; // frames
  * Slices of the sample on pad 1, played by pads 1…N. Manual: tap pad 1 to play the sample and
  * set slice 1; while it plays, tap the next pad (only that one) to add a slice at the playhead.
  */
-function ChopPanel({ track, landscape, onExit }: { track: Track; landscape: boolean; onExit: () => void }) {
+function ChopPanel({ track, landscape }: { track: Track; landscape: boolean }) {
   const { updateTrack, beginGesture, endGesture } = useStore();
-  const chop = track.chop!;
-  const N = chop.markers.length;
+  const pad0 = track.pads[0];
   const cacheVersion = useEngineCacheVersion();
   const info0 = useMemo(() => Daw.getSampleInfo(track.slot, 0), [track.slot, track.pads[0].version, cacheVersion]);
   const lastInfo = useRef(info0);
   if (info0.frames) lastInfo.current = info0;
   const info = lastInfo.current;
-  const frames = info.frames;
+  const frames = pad0.label ? info.frames : 0;
   const sr = info.sampleRate || 48000;
+  // The chop belongs to the sample on pad 1; a new sample (or none yet) starts with one slice.
+  const valid = !!track.chop && track.chop.version === pad0.version && !!pad0.label;
+  const chop: ChopState = valid
+    ? track.chop!
+    : { name: pad0.label, markers: [Math.min(pad0.start, Math.max(0, frames - 1))], end: pad0.end < 0 || pad0.end > frames ? frames : pad0.end, type: 'manual', threshold: 50, version: pad0.version };
+  useEffect(() => {
+    if (valid || !pad0.label || !frames) return;
+    updateTrack(
+      track.id,
+      (t) => ({ ...t, chop, pads: t.pads.map((q, i) => (i === 0 ? { ...q, label: q.label.startsWith('Slice ') ? q.label : 'Slice 1', mono: true } : q)) }),
+      false,
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [valid, pad0.label, frames]);
+  const N = chop.markers.length;
+  const hasSample = !!pad0.label && frames > 0;
   const [sel, setSel] = useState(0);
   const s = Math.min(sel, N - 1);
   const sliceStart = (i: number) => chop.markers[i];
   const sliceEnd = (i: number) => (i + 1 < N ? chop.markers[i + 1] : chop.end);
-  const [focus, setFocus] = useState<'start' | 'end' | 'threshold'>('start');
+  const [focus, setFocus] = useState<'start' | 'end' | 'level' | 'tune' | 'threshold'>('start');
+  const [loading, setLoading] = useState(false);
+  const setPadAt = (i: number, patch: Partial<PadState>, record = true) =>
+    updateTrack(track.id, (t) => ({ ...t, pads: t.pads.map((q, k) => (k === i ? { ...q, ...patch } : q)) }), record);
+  // LOAD: the sample goes on pad 1 as Slice 1; the old slices are cleared.
+  const load = async () => {
+    const r = await DocumentPicker.getDocumentAsync({ type: 'audio/*', copyToCacheDirectory: true });
+    if (r.canceled) return;
+    const asset = r.assets[0];
+    setLoading(true);
+    try {
+      const res = await Daw.loadSample(track.slot, 0, asset.uri);
+      for (let i = 1; i < N; i++) Daw.clearPad(track.slot, i);
+      const name = asset.name.replace(/\.[^.]+$/, '');
+      updateTrack(track.id, (t) => {
+        const v = t.pads[0].version + 1;
+        return {
+          ...t,
+          chop: { name, markers: [0], end: res.frames, type: 'manual', threshold: 50, version: v },
+          pads: t.pads.map((q, i) =>
+            i === 0 ? { ...q, label: 'Slice 1', start: 0, end: -1, mono: true, chop: [0], version: v } : i < N ? { ...q, label: '', start: 0, end: -1, chop: [0], version: q.version + 1 } : q,
+          ),
+        };
+      });
+      setSel(0);
+    } catch (e) {
+      notify('Could not load sample', String(e));
+    } finally {
+      setLoading(false);
+    }
+  };
   const [erase, setErase] = useState(false);
   const fmt = (f: number) => {
     const ms = (f / sr) * 1000;
@@ -540,12 +541,12 @@ function ChopPanel({ track, landscape, onExit }: { track: Track; landscape: bool
   const pass = useRef(false); // manual chop pass running (pad 1 playing the whole sample)
   const [passOn, setPassOn] = useState(false);
   const head = useRef(0);
-  const pad0 = track.pads[0];
-  const run = (a: number, b: number, isPass: boolean) => {
+  const run = (a: number, b: number, isPass: boolean, pad = 0) => {
     cancelAnimationFrame(anim.current);
     pass.current = isPass;
     setPassOn(isPass);
-    const rate = sr * (pad0.timeLock ? 1 : Math.pow(2, pad0.pitch / 12));
+    const ps = track.pads[pad] ?? pad0;
+    const rate = sr * (ps.timeLock ? 1 : Math.pow(2, ps.pitch / 12)); // TIME LOCK keeps the length
     const t0 = Date.now();
     const tick = () => {
       const f = a + ((Date.now() - t0) / 1000) * rate;
@@ -589,10 +590,11 @@ function ChopPanel({ track, landscape, onExit }: { track: Track; landscape: bool
   };
   const playSlice = (i: number) => {
     Daw.noteOn(track.slot, PAD_BASE_NOTE + i, 1);
-    run(sliceStart(i), sliceEnd(i), false);
+    run(sliceStart(i), sliceEnd(i), false, i);
   };
 
   const onPadDown = (p: number) => {
+    if (!hasSample) return;
     if (erase) {
       // ERASE + pad: the slice merges into the previous one.
       if (p > 0 && p < N) commit({ type: 'manual', markers: chop.markers.filter((_, i) => i !== p) });
@@ -634,19 +636,19 @@ function ChopPanel({ track, landscape, onExit }: { track: Track; landscape: bool
 
   // ---- pad lights: slices lit in their colors (playing one bright), next pad blinks ----
   const [blink, setBlink] = useState(true);
-  const waiting = chop.type === 'manual' && !erase && (passOn ? N < MAX_SLICES : N === 1);
+  const waiting = hasSample && chop.type === 'manual' && !erase && (passOn ? N < MAX_SLICES : N === 1);
   useEffect(() => {
     if (!waiting) return;
     const id = setInterval(() => setBlink((b) => !b), 350);
     return () => clearInterval(id);
   }, [waiting]);
   const playingSlice = playhead === undefined ? -1 : chop.markers.findIndex((m, i) => playhead >= m && playhead < sliceEnd(i));
-  const lightColors = track.pads.map((q, i) => (i < N ? (q.color ?? RAINBOW[i % RAINBOW.length]) : ''));
+  const lightColors = track.pads.map((q, i) => (i < N && hasSample ? (q.color ?? RAINBOW[i % RAINBOW.length]) : ''));
   const lightModes = track.pads.map((_, i) => {
     // The next pad flashes only while the last slice is playing (that's when it can add one).
     if (passOn && i === N && N < MAX_SLICES) return playhead !== undefined && playhead >= chop.markers[N - 1] + MIN_SLICE && blink ? LIGHT_NEXT : LIGHT_OFF;
     if (!passOn && waiting && i === 0) return blink ? LIGHT_BRIGHT : LIGHT_DIM;
-    if (i < N) return i === playingSlice ? LIGHT_BRIGHT : LIGHT_DIM;
+    if (i < N && hasSample) return i === playingSlice ? LIGHT_BRIGHT : LIGHT_DIM;
     return LIGHT_OFF;
   });
 
@@ -664,7 +666,7 @@ function ChopPanel({ track, landscape, onExit }: { track: Track; landscape: bool
   };
 
   // ---- strip: slice Start / End (editing makes the chop Manual), or Threshold ----
-  const base = useRef({ a: 0, b: 0, th: 50 });
+  const base = useRef({ a: 0, b: 0, th: 50, level: 1, tune: 0 });
   const moveStart = (f: number, record: boolean) => {
     const lo = s > 0 ? sliceStart(s - 1) + MIN_SLICE : 0;
     const v = Math.round(Math.max(lo, Math.min(f, sliceEnd(s) - MIN_SLICE)));
@@ -679,16 +681,118 @@ function ChopPanel({ track, landscape, onExit }: { track: Track; landscape: bool
 
   const sel0 = sliceStart(s);
   const sel1 = sliceEnd(s);
-  const headText =
-    focus === 'threshold' ? `THRESHOLD  ${Math.round(chop.threshold)}%` : `SLICE ${s + 1}  ${focus === 'end' ? 'END ' : ''}${fmt(focus === 'end' ? sel1 : sel0)}`;
+  const sp = track.pads[s];
+  const tuneText = `${sp.pitch > 0 ? '+' : ''}${sp.pitch} st`;
+  const valueText =
+    focus === 'threshold' ? `THRESHOLD  ${Math.round(chop.threshold)}%`
+    : focus === 'level' ? `LEVEL  ${Math.round(sp.gain * 100)}%`
+    : focus === 'tune' ? `TUNE  ${tuneText}`
+    : `${focus === 'end' ? 'END' : 'START'}  ${fmt(focus === 'end' ? sel1 : sel0)}`;
+  const headText = focus === 'threshold' ? valueText : `SLICE ${s + 1}  ${valueText.replace(/^START {2}/, '')}`;
+  const [tuneX, setTuneX] = useState(132);
 
   return (
     <View style={[styles.mpc, landscape && styles.mpcLandscape]}>
       <View style={landscape ? styles.mpcLeft : styles.mpcColumn}>
-        {/* ---- tools: slice Start / End, chop type, Split, Merge, Extract, Erase ---- */}
-        <View style={styles.tools}>
-          <ToolButton icon="ray-start-arrow" pointer="S" label="Slice start" active={focus === 'start'} color="#4cd964" onPress={() => setFocus('start')} />
-          <ToolButton icon="ray-end-arrow" pointer="E" label="Slice end" active={focus === 'end'} color={C.accent} onPress={() => setFocus('end')} />
+        {/* ---- tools: Start / End of the selected slice, Level, Tune · Fit, Zoom to slice ---- */}
+        <View style={[styles.tools, !hasSample && styles.unavailable]} pointerEvents={hasSample ? 'auto' : 'none'}>
+          <ToolButton icon="ray-start-arrow" pointer="S" label="Strip: start" active={focus === 'start'} color="#4cd964" onPress={() => setFocus('start')} />
+          <ToolButton icon="ray-end-arrow" pointer="E" label="Strip: end" active={focus === 'end'} color={C.accent} onPress={() => setFocus('end')} />
+          <ToolButton icon="volume-high" label="Strip: level" active={focus === 'level'} color={track.color} onPress={() => setFocus('level')} />
+          <View onLayout={(e) => setTuneX(e.nativeEvent.layout.x)}>
+            <ToolButton icon="music-note" icon2="arrow-up-down" label="Strip: tune" active={focus === 'tune'} color={track.color} onPress={() => setFocus('tune')} />
+          </View>
+          <View style={styles.toolSep} />
+          <ToolButton icon="arrow-expand-horizontal" label="Fit whole sample" onPress={() => setView({ s: 0, e: frames })} />
+          <ToolButton icon="crop" label="Zoom to slice" onPress={() => setView({ s: sel0, e: sel1 })} />
+        </View>
+
+        {/* ---- screen: the whole sample with numbered slice markers ---- */}
+        <View style={styles.screen}>
+          <View style={styles.screenHead}>
+            <Text style={styles.screenPad}>{padName(s)}</Text>
+            <Text style={styles.screenName} numberOfLines={1}>
+              {hasSample ? chop.name : 'Empty pad'}
+            </Text>
+            {hasSample ? (
+              <FocusValue
+                text={headText}
+                color={focus === 'end' ? C.accent : focus === 'start' ? '#4cd964' : C.text}
+                onDoubleTap={() => {
+                  if (focus === 'threshold') setType('threshold');
+                  else if (focus === 'level') setPadAt(s, { gain: 1 });
+                  else if (focus === 'tune') setPadAt(s, { pitch: 0 });
+                }}
+              />
+            ) : null}
+          </View>
+          {hasSample ? (
+            <Waveform
+              slot={track.slot}
+              pad={0}
+              version={pad0.version}
+              frames={frames}
+              viewStart={vs}
+              viewEnd={ve}
+              height={landscape ? 52 : 84}
+              keep={[chop.markers[0], chop.end]}
+              highlight={[sel0, sel1]}
+              highlightColor="#4cd964"
+              cursor={playhead}
+              markers={[
+                ...chop.markers.map((m, i) => ({ frame: m, color: i === s ? '#4cd964' : '#ffffff', draggable: true, label: String(i + 1) })),
+                { frame: chop.end, color: C.accent, draggable: true, label: 'E' },
+              ]}
+              onTap={() => playSlice(s)}
+              panOnly
+              onScroll={(ns) => {
+                const span = ve - vs;
+                const s0 = Math.max(0, Math.min(frames - span, ns));
+                setView({ s: s0, e: s0 + span });
+              }}
+            />
+          ) : (
+            <Pressable onPress={load} style={[styles.screenEmpty, { height: landscape ? 52 : 84 }]}>
+              <Text style={styles.screenEmptyText}>{loading ? 'LOADING…' : 'NO SAMPLE · TAP TO LOAD'}</Text>
+            </Pressable>
+          )}
+        </View>
+
+        <View style={!hasSample && styles.unavailable} pointerEvents={hasSample ? 'auto' : 'none'}>
+          <TouchStrip
+            label={valueText}
+            onStart={() => {
+              base.current = { a: sel0, b: sel1, th: chop.threshold, level: sp.gain, tune: sp.pitch };
+              beginGesture();
+            }}
+            onEnd={endGesture}
+            onDrag={(d) => {
+              const b0 = base.current;
+              if (focus === 'threshold') {
+                const th = Math.max(0, Math.min(100, Math.round(b0.th + d * 100)));
+                if (th !== chop.threshold) commit({ threshold: th, markers: autoMarkers('threshold', th) }, false);
+              } else if (focus === 'level') setPadAt(s, { gain: Math.max(0, Math.min(2, b0.level + d * 2)) }, false);
+              // Tune: semitone steps over -24…+24 (MPC Sample); one gap between lines = 1 semitone.
+              else if (focus === 'tune') setPadAt(s, { pitch: Math.max(-24, Math.min(24, b0.tune + Math.round(d * 24))) }, false);
+              else if (focus === 'start') moveStart(b0.a + d * (ve - vs), false);
+              else moveEnd(b0.b + d * (ve - vs), false);
+            }}
+            onZoomOut={() => zoomBy(1 / 1.6)}
+            onZoomIn={() => zoomBy(1.6)}
+          />
+        </View>
+
+        {/* ---- TIME LOCK, right under the Tune icon (Tune selected) ---- */}
+        {focus === 'tune' && hasSample ? (
+          <View style={styles.params}>
+            <View style={{ marginLeft: tuneX }}>
+              <ToolButton icon="clock-outline" badge="lock" label="Time lock" active={!!sp.timeLock} color={track.color} onPress={() => setPadAt(s, { timeLock: !sp.timeLock })} />
+            </View>
+          </View>
+        ) : null}
+
+        {/* ---- chop: type (long-press in Threshold: set it on the strip), Split, Merge, Extract, Erase ---- */}
+        <View style={[styles.tools, !hasSample && styles.unavailable]} pointerEvents={hasSample ? 'auto' : 'none'}>
           <Pressable
             onPress={() => setType(CHOP_TYPES[(CHOP_TYPES.indexOf(chop.type) + 1) % CHOP_TYPES.length])}
             onLongPress={() => chop.type === 'threshold' && setFocus('threshold')}
@@ -723,75 +827,12 @@ function ChopPanel({ track, landscape, onExit }: { track: Track; landscape: bool
           <ToolButton icon="eraser" label="Erase" active={erase} color={C.accent} onPress={() => setErase((e) => !e)} />
         </View>
 
-        {/* ---- screen: the whole sample with numbered slice markers ---- */}
-        <View style={styles.screen}>
-          <View style={styles.screenHead}>
-            <Text style={styles.screenPad}>{padName(s)}</Text>
-            <Text style={styles.screenName} numberOfLines={1}>
-              {chop.name}
-            </Text>
-            <FocusValue
-              text={headText}
-              color={focus === 'end' ? C.accent : focus === 'threshold' ? C.text : '#4cd964'}
-              onDoubleTap={() => {
-                if (focus === 'threshold') setType('threshold');
-              }}
-            />
-          </View>
-          {frames ? (
-            <Waveform
-              slot={track.slot}
-              pad={0}
-              version={pad0.version}
-              frames={frames}
-              viewStart={vs}
-              viewEnd={ve}
-              height={landscape ? 52 : 84}
-              keep={[chop.markers[0], chop.end]}
-              highlight={[sel0, sel1]}
-              highlightColor="#4cd964"
-              cursor={playhead}
-              markers={[
-                ...chop.markers.map((m, i) => ({ frame: m, color: i === s ? '#4cd964' : '#ffffff', draggable: true, label: String(i + 1) })),
-                { frame: chop.end, color: C.accent, draggable: true, label: 'E' },
-              ]}
-              onTap={() => playSlice(s)}
-              panOnly
-              onScroll={(ns) => {
-                const span = ve - vs;
-                const s0 = Math.max(0, Math.min(frames - span, ns));
-                setView({ s: s0, e: s0 + span });
-              }}
-            />
-          ) : null}
-        </View>
-
-        <TouchStrip
-          label={focus === 'threshold' ? `THRESHOLD  ${Math.round(chop.threshold)}%` : `${focus === 'start' ? 'START' : 'END'}  ${fmt(focus === 'end' ? sel1 : sel0)}`}
-          onStart={() => {
-            base.current = { a: sel0, b: sel1, th: chop.threshold };
-            beginGesture();
-          }}
-          onEnd={endGesture}
-          onDrag={(d) => {
-            const b0 = base.current;
-            if (focus === 'threshold') {
-              const th = Math.max(0, Math.min(100, Math.round(b0.th + d * 100)));
-              if (th !== chop.threshold) commit({ threshold: th, markers: autoMarkers('threshold', th) }, false);
-            } else if (focus === 'start') moveStart(b0.a + d * (ve - vs), false);
-            else moveEnd(b0.b + d * (ve - vs), false);
-          }}
-          onZoomOut={() => zoomBy(1 / 1.6)}
-          onZoomIn={() => zoomBy(1.6)}
-        />
-
         {/* ---- function buttons ---- */}
-        <View style={[styles.funcs, landscape && styles.funcsOneRow]}>
-          <MpcButton compact={landscape} label="LOAD" onPress={() => {}} disabled />
-          <MpcButton compact={landscape} label="CHOP" led onPress={() => { stop(); onExit(); }} />
-          <MpcButton compact={landscape} label="NOTE ON" led={!!track.pads[s]?.gate} onPress={() => updateTrack(track.id, (t) => ({ ...t, pads: t.pads.map((q, i) => (i === s ? { ...q, gate: !q.gate } : q)) }))} />
-          <MpcButton compact={landscape} label="CHOKE" led={!!track.pads[s]?.mono} onPress={() => updateTrack(track.id, (t) => ({ ...t, pads: t.pads.map((q, i) => (i === s ? { ...q, mono: !q.mono } : q)) }))} />
-          <MpcButton compact={landscape} label="CLEAR" onPress={() => { stop(); setSel(0); commit({ type: 'manual', markers: [chop.markers[0]] }); }} />
+        <View style={[styles.funcs, styles.funcs4]}>
+          <MpcButton compact={landscape} label={loading ? 'LOADING' : 'LOAD'} onPress={load} disabled={loading} />
+          <MpcButton compact={landscape} label="NOTE ON" led={!!sp.gate} disabled={!hasSample} onPress={() => setPadAt(s, { gate: !sp.gate })} />
+          <MpcButton compact={landscape} label="CHOKE" led={!!sp.mono} disabled={!hasSample} onPress={() => setPadAt(s, { mono: !sp.mono })} />
+          <MpcButton compact={landscape} label="CLEAR" disabled={!hasSample || N < 2} onPress={() => { stop(); setSel(0); commit({ type: 'manual', markers: [chop.markers[0]] }); }} />
         </View>
       </View>
 
@@ -1199,6 +1240,7 @@ const styles = StyleSheet.create({
   ptrLetter: { color: '#000', fontSize: 7, fontWeight: '900', lineHeight: 9 },
   ptrLine: { width: 1.5, height: 14 },
   badge: { position: 'absolute', right: -7, bottom: -5 },
+  funcs4: { flexWrap: 'nowrap' },
   chopType: { width: 'auto' as never, paddingHorizontal: 8 },
   chopTypeText: { color: C.text, fontSize: 11, fontWeight: '800', letterSpacing: 0.5 },
   toolSep: { width: 1, height: 22, backgroundColor: '#3c3d44', marginHorizontal: 4 },
