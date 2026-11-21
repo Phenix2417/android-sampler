@@ -42,7 +42,7 @@ export type PadState = {
   start: number;
   end: number; // -1 = end of sample
   version: number; // bumped when the pad's audio changes
-  /** Note color, given when the pad gets a sound (unique on its track); none while empty. */
+  /** Note color: rainbow by pad position while the pad has a sound; none while empty. */
   color?: string;
   chop: number[]; // chop markers (slice start frames)
 };
@@ -94,39 +94,29 @@ export type Project = {
 
 export const COLORS = ['#ff5c33', '#3fb8ff', '#b07cff', '#4cd964', '#ffcc00', '#ff6fae', '#2ee6c8', '#ff9f43'];
 
-/** One color per sampler pad (A01..A16), used for drum notes. */
-export const PAD_COLORS = [
-  '#ff5c33', '#ffcc00', '#4cd964', '#2ee6c8', '#3fb8ff', '#7c8cff', '#b07cff', '#ff6fae',
-  '#ff9f43', '#c6e84a', '#33d3a0', '#5ad1ff', '#9aa6ff', '#d38bff', '#ff8aa8', '#e8c07a',
-];
 /** Notes on a pad with no sound are drawn in this neutral grey. */
 export const EMPTY_PAD_COLOR = '#7a7a84';
 export const hasSound = (p: PadState) => p.label !== '';
 /** Note color for a pitch on a sampler track. */
 export const padColor = (t: Track, pitch: number) => t.pads[pitch - 36]?.color ?? EMPTY_PAD_COLOR;
 
+/** Rainbow: red, orange, yellow, green, blue, indigo, violet. */
+export const RAINBOW = ['#ff3b30', '#ff9500', '#ffcc00', '#34c759', '#2f8cff', '#5856d6', '#af52de'];
+
 /**
- * Pads that have a sound get a random color no other pad on the track uses; empty pads lose
- * theirs. Returns the same project if nothing changed.
+ * Pads that have a sound are colored by position, the 7 rainbow colors repeating
+ * (A01 red ... A07 violet, A08 red again); empty pads have no color.
  */
 export function syncPadColors(p: Project): Project {
   let changed = false;
   const tracks = p.tracks.map((t) => {
     if (t.type !== 'sampler') return t;
-    const used = new Set(t.pads.filter((x) => hasSound(x) && x.color).map((x) => x.color!));
     let pads = t.pads;
     t.pads.forEach((pad, i) => {
-      const want = hasSound(pad);
-      if (want && !pad.color) {
-        const free = PAD_COLORS.filter((c) => !used.has(c));
-        const color = free.length ? free[Math.floor(Math.random() * free.length)] : PAD_COLORS[i % PAD_COLORS.length];
-        used.add(color);
-        if (pads === t.pads) pads = [...t.pads];
-        pads[i] = { ...pad, color };
-      } else if (!want && pad.color) {
-        if (pads === t.pads) pads = [...t.pads];
-        pads[i] = { ...pad, color: undefined };
-      }
+      const color = hasSound(pad) ? RAINBOW[i % RAINBOW.length] : undefined;
+      if (pad.color === color) return;
+      if (pads === t.pads) pads = [...t.pads];
+      pads[i] = { ...pad, color };
     });
     if (pads === t.pads) return t;
     changed = true;
