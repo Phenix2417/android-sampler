@@ -72,6 +72,24 @@ function Editor({
   const [size, setSize] = useState({ w: 0, h: 0 });
   const velocity = 0.8; // new notes; each note's velocity is set in its bubble
   const [more, setMore] = useState(false);
+  // The ⋯ menu opens right above the ⋯ button (positions in window coordinates).
+  type Measurable = { measureInWindow: (cb: (x: number, y: number, w: number, h: number) => void) => void };
+  const moreBtn = useRef<Measurable | null>(null);
+  const scrimRef = useRef<Measurable | null>(null);
+  const [btnAt, setBtnAt] = useState<{ x: number; y: number } | null>(null);
+  const [menuAt, setMenuAt] = useState<{ left: number; bottom: number } | null>(null);
+  const scrimBox = useRef<{ x: number; y: number; w: number; h: number } | null>(null);
+  useEffect(() => {
+    const b = scrimBox.current;
+    if (!more || !btnAt || !b) return;
+    setMenuAt({ left: Math.max(8, Math.min(b.w - 238, btnAt.x - b.x)), bottom: b.h - (btnAt.y - b.y) + 8 });
+  }, [more, btnAt]);
+  const openMore = () => {
+    scrimBox.current = null;
+    setMenuAt(null);
+    if (moreBtn.current) moreBtn.current.measureInWindow((x, y) => setBtnAt({ x, y }));
+    setMore(true);
+  };
 
   const step = GRIDS[grid].ticks;
   const live = useRef({ clip, ppt, scroll, size, step, rows, rowH, velocity, track });
@@ -275,8 +293,20 @@ function Editor({
       {focus ? null : (
         <>
       <Modal visible={more} transparent animationType="fade" onRequestClose={() => setMore(false)}>
-        <Pressable style={styles.moreScrim} onPress={() => setMore(false)}>
-          <View style={styles.moreMenu}>
+        <Pressable
+          ref={scrimRef as never}
+          style={styles.moreScrim}
+          onPress={() => setMore(false)}
+          onLayout={(e) => {
+            const h = e.nativeEvent.layout.height;
+            const w = e.nativeEvent.layout.width;
+            scrimRef.current?.measureInWindow((sx, sy) => {
+              scrimBox.current = { x: sx, y: sy, w, h };
+              if (btnAt) setMenuAt({ left: Math.max(8, Math.min(w - 238, btnAt.x - sx)), bottom: h - (btnAt.y - sy) + 8 });
+            });
+          }}
+        >
+          <View style={[styles.moreMenu, menuAt ? { position: 'absolute', left: menuAt.left, bottom: menuAt.bottom } : { opacity: 0 }]}>
             <Text style={styles.moreTitle}>Grid</Text>
             <View style={styles.moreGrid}>
               {GRIDS.map((gr, i) => (
@@ -455,8 +485,14 @@ function Editor({
       {focus ? null : (
         <BottomBar>
           <BarPattern />
-          <View ref={moreHelp as never} collapsable={false}>
-            <IconButton icon="dots-horizontal" label="More" onPress={() => setMore(true)} />
+          <View
+            ref={((n: Measurable | null) => {
+              moreBtn.current = n;
+              moreHelp(n);
+            }) as never}
+            collapsable={false}
+          >
+            <IconButton icon="dots-horizontal" label="More" onPress={openMore} />
           </View>
           <BarSpacer />
           <BarLength bars={Math.round(clip.length / BAR)} onChange={(n) => setLength(Math.max(1, Math.min(64, n)))} max={64} />
@@ -565,7 +601,7 @@ const styles = StyleSheet.create({
   rulerRow: { flexDirection: 'row', height: RULER_H },
   rulerCorner: { width: KEYS_W, backgroundColor: C.panel, borderBottomWidth: 1, borderBottomColor: C.line, borderRightWidth: 1, borderRightColor: C.line },
   moreBtn: { width: 40, height: 32, borderRadius: 8, backgroundColor: C.raised, alignItems: 'center', justifyContent: 'center' },
-  moreScrim: { flex: 1, backgroundColor: '#0006', alignItems: 'flex-end', paddingTop: 110, paddingRight: 8 },
+  moreScrim: { flex: 1, backgroundColor: '#0006' },
   moreMenu: { width: 230, backgroundColor: C.panel, borderRadius: 12, padding: 8, borderWidth: 1, borderColor: C.line, gap: 4 },
   moreTitle: { color: C.dim, fontSize: 11, fontWeight: '700', paddingHorizontal: 6, paddingTop: 2 },
   moreGrid: { flexDirection: 'row', gap: 6, padding: 4 },
