@@ -100,8 +100,11 @@ export const hasSound = (p: PadState) => p.label !== '';
 /** Note color for a pitch on a sampler track. */
 export const padColor = (t: Track, pitch: number) => t.pads[pitch - 36]?.color ?? EMPTY_PAD_COLOR;
 
-/** Rainbow: red, orange, yellow, green, blue, indigo, violet. */
-export const RAINBOW = ['#ff3b30', '#ff9500', '#ffcc00', '#34c759', '#2f8cff', '#5856d6', '#af52de'];
+/**
+ * The 7 rainbow colors, ordered so neighbours contrast (and the last wraps to the first):
+ * red, green, violet, yellow, blue, orange, indigo.
+ */
+export const RAINBOW = ['#ff3b30', '#34c759', '#af52de', '#ffcc00', '#2f8cff', '#ff9500', '#5856d6'];
 
 /**
  * Tracks are colored by position with the 7 rainbow colors repeating; so are pads that have
