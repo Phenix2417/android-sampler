@@ -398,7 +398,7 @@ const styles = StyleSheet.create({
   led: { width: 7, height: 7, borderRadius: 4, backgroundColor: '#3a2a26' },
   ledOn: { backgroundColor: '#ff5c33', shadowColor: '#ff5c33', shadowOpacity: 0.9, shadowRadius: 4 },
   empty: { color: C.dim, padding: 24, textAlign: 'center' },
-  title: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 8 },
+  title: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingRight: 50, paddingVertical: 8 },
   dot: { width: 12, height: 12, borderRadius: 6 },
   titleText: { color: C.text, fontSize: 16, fontWeight: '700' },
   body: { padding: 12, gap: 10, paddingBottom: 32 },

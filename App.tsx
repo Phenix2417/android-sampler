@@ -81,8 +81,18 @@ function App() {
         ) : (
           <InstrumentPanel />
         )}
+        {/* Enlarge / shrink: top-right corner of the page (on Arrange it sits on the ruler). */}
+        <Pressable
+          onPress={() => setFocus((f) => !f)}
+          hitSlop={8}
+          style={({ pressed }) => [styles.focusBtn, pressed && { opacity: 0.6 }]}
+          accessibilityRole="button"
+          accessibilityLabel={focused ? 'Show all controls' : 'Enlarge'}
+        >
+          <MaterialCommunityIcons name={focused ? 'fullscreen-exit' : 'fullscreen'} size={22} color={C.text} />
+        </Pressable>
       </View>
-      <Transport compact={focused} onToggleCompact={() => setFocus((f) => !f)} />
+      <Transport compact={focused} />
     </SafeAreaView>
   );
 }
@@ -91,6 +101,7 @@ function App() {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: C.bg },
   content: { flex: 1 },
+  focusBtn: { position: 'absolute', top: 0, right: 0, width: 40, height: 28, alignItems: 'center', justifyContent: 'center', backgroundColor: C.panel, borderLeftWidth: 1, borderBottomWidth: 1, borderColor: C.line, borderBottomLeftRadius: 6, zIndex: 20, elevation: 20 },
   tabs: { flexDirection: 'row', backgroundColor: C.panel, borderBottomWidth: 1, borderBottomColor: C.line },
   tab: { flex: 1, paddingVertical: 10, alignItems: 'center' },
   tabOn: { borderBottomWidth: 2, borderBottomColor: C.accent, marginBottom: -1 },

@@ -172,7 +172,7 @@ function Editor({
     <View style={styles.root}>
       {focus ? null : (
         <>
-      <View style={styles.toolbar}>
+      <View style={[styles.toolbar, { paddingRight: 46 }]}>
         {GRIDS.map((gr, i) => (
           <Button key={gr.label} small label={gr.label} active={i === grid} onPress={() => setGrid(i)} />
         ))}

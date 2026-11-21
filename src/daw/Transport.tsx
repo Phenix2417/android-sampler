@@ -1,5 +1,4 @@
 import { useMemo, useRef, useState } from 'react';
-import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Alert, PanResponder, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Daw, PPQ } from '../../modules/daw-engine';
@@ -34,7 +33,7 @@ function TButton({ label, onPress, active, color, disabled }: { label: string; o
 }
 
 /** compact: only back-to-start, play/stop and record (enlarged timeline mode). */
-export function Transport({ compact = false, onToggleCompact }: { compact?: boolean; onToggleCompact?: () => void }) {
+export function Transport({ compact = false }: { compact?: boolean }) {
   const { project, update, undo, redo, canUndo, canRedo, selectedTrackId, beginGesture, endGesture } = useStore();
   const t = useTransport();
   const busy = useRef(false);
@@ -193,18 +192,6 @@ export function Transport({ compact = false, onToggleCompact }: { compact?: bool
       <TButton label="↷" onPress={redo} disabled={!canRedo} />
         </>
       )}
-      {compact ? <View style={{ flex: 1 }} /> : null}
-      {onToggleCompact ? (
-        <Pressable
-          onPress={onToggleCompact}
-          hitSlop={4}
-          accessibilityRole="button"
-          accessibilityLabel={compact ? 'Show all controls' : 'Enlarge'}
-          style={({ pressed }) => [styles.tbtn, pressed && { opacity: 0.4 }]}
-        >
-          <MaterialCommunityIcons name={compact ? 'fullscreen-exit' : 'fullscreen'} size={22} color={C.text} />
-        </Pressable>
-      ) : null}
     </View>
   );
 }
