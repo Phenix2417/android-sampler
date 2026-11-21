@@ -10,6 +10,8 @@ import { useStore, useTransportListener } from './store';
 import { useHelp } from './help';
 import { PatternRuler, RULER_H } from './PatternRuler';
 import { useBottomInset, useZoomHandler } from './zoom';
+import { BarLength, BarPattern, BarSpacer, BottomBar } from './BottomBar';
+import { IconButton } from '../ui';
 
 const KEYS_W = 64;
 /** How far past the end the view goes: 2 beats of ghost notes. */
@@ -68,7 +70,7 @@ function Editor({
   const [ppt, setPpt] = useState(0.12); // px per tick
   const [scroll, setScroll] = useState({ x: 0, y: drum ? 0 : (96 - 72) * 20 });
   const [size, setSize] = useState({ w: 0, h: 0 });
-  const [velocity, setVelocity] = useState(0.8);
+  const velocity = 0.8; // new notes; each note's velocity is set in its bubble
   const [more, setMore] = useState(false);
 
   const step = GRIDS[grid].ticks;
@@ -272,20 +274,6 @@ function Editor({
     <View style={styles.root}>
       {focus ? null : (
         <>
-      <View style={styles.toolbar}>
-        <Text style={styles.small}>Length</Text>
-        <Button small label="−" help="Length −" onPress={() => setLength(Math.max(1, Math.round(clip.length / BAR) - 1))} />
-        <Text style={styles.value}>{Math.round(clip.length / BAR)} bar{clip.length / BAR === 1 ? '' : 's'}</Text>
-        <Button small label="+" help="Length +" onPress={() => setLength(Math.min(64, Math.round(clip.length / BAR) + 1))} />
-        <Text style={[styles.small, { marginLeft: 8 }]}>Velocity</Text>
-        <Button small label="−" help="Velocity −" onPress={() => setVelocity((v) => Math.max(0.1, Math.round((v - 0.1) * 10) / 10))} />
-        <Text style={styles.value}>{Math.round(velocity * 100)}</Text>
-        <Button small label="+" help="Velocity +" onPress={() => setVelocity((v) => Math.min(1, Math.round((v + 0.1) * 10) / 10))} />
-        <View style={{ flex: 1 }} />
-        <Pressable ref={moreHelp as never} onPress={() => setMore(true)} hitSlop={6} accessibilityRole="button" accessibilityLabel="More" style={({ pressed }) => [styles.moreBtn, pressed && { opacity: 0.6 }]}>
-          <MaterialCommunityIcons name="dots-horizontal" size={22} color={C.text} />
-        </Pressable>
-      </View>
       <Modal visible={more} transparent animationType="fade" onRequestClose={() => setMore(false)}>
         <Pressable style={styles.moreScrim} onPress={() => setMore(false)}>
           <View style={styles.moreMenu}>
@@ -464,6 +452,16 @@ function Editor({
           />
         );
       })()}
+      {focus ? null : (
+        <BottomBar>
+          <View ref={moreHelp as never} collapsable={false}>
+            <IconButton icon="dots-horizontal" label="More" onPress={() => setMore(true)} />
+          </View>
+          <BarPattern />
+          <BarSpacer />
+          <BarLength bars={Math.round(clip.length / BAR)} onChange={(n) => setLength(Math.max(1, Math.min(64, n)))} max={64} />
+        </BottomBar>
+      )}
     </View>
   );
 }

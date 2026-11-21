@@ -1,3 +1,4 @@
+import { BarLength, BarPattern, BarSpacer, BottomBar } from "./BottomBar";
 import { HelpPressable, useHelp } from "./help";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import React, { useMemo, useRef, useState } from "react";
@@ -34,7 +35,6 @@ import {
   SYNTH_NOTE_COLOR,
   patternLoop,
 } from "./model";
-import { PatternPicker } from "./Patterns";
 import { PatternRuler } from "./PatternRuler";
 import { useStore, useTransportListener } from "./store";
 import { SYNTH_DEFAULT } from "./synth";
@@ -143,9 +143,7 @@ export function Tracks({
         <View style={{ flexDirection: "row" }}>
           {/* headers */}
           <View style={styles.headers}>
-            <View style={styles.corner}>
-              <PatternPicker small />
-            </View>
+            <View style={styles.corner} />
             {project.tracks.map((t) => (
               <Header
                 key={t.id}
@@ -249,7 +247,7 @@ export function Tracks({
       </ScrollView>
 
       {focus ? null : (
-        <Toolbar>
+        <BottomBar>
           {selAudio ? (
             <IconButton
               icon="trash-can-outline"
@@ -273,23 +271,10 @@ export function Tracks({
               />
             </>
           ) : null}
-          <View style={{ flex: 1 }} />
-          <IconButton
-            icon="minus"
-            label="Shorter part"
-            onPress={() => setLength(partBars - 1)}
-            disabled={partBars <= 1}
-          />
-          <Text style={styles.len}>
-            {partBars} bar{partBars === 1 ? "" : "s"}
-          </Text>
-          <IconButton
-            icon="plus"
-            label="Longer part"
-            onPress={() => setLength(partBars + 1)}
-            disabled={partBars >= 16}
-          />
-        </Toolbar>
+          <BarPattern />
+          <BarSpacer />
+          <BarLength bars={partBars} onChange={setLength} />
+        </BottomBar>
       )}
 
       <Modal
@@ -442,14 +427,6 @@ function PartClip({
   );
 }
 
-function Toolbar({ children }: { children: React.ReactNode }) {
-  const onLayout = useBottomInset();
-  return (
-    <View style={styles.toolbar} onLayout={onLayout}>
-      {children}
-    </View>
-  );
-}
 
 /** An audio clip inside the pattern: tap to select, drag to move (snaps to beats). */
 function AudioPart({
