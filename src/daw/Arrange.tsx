@@ -6,7 +6,7 @@ import { Daw, MAX_TRACKS, PPQ, useEngineCacheVersion } from '../../modules/daw-e
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 
 import { C, IconButton } from '../ui';
-import { addPattern, AudioClip, BAR, Clip, deletePattern, MidiClip, newTrack, patternClipCount, Project, switchPattern, ticksToFrames, Track, TrackType, uid } from './model';
+import { activePattern, AudioClip, BAR, Clip, MidiClip, newPattern, newTrack, Note, Pattern, PlaylistClip, Project, ticksToFrames, Track, TrackType, uid } from './model';
 import { useStore, useTransportListener } from './store';
 import { SYNTH_DEFAULT } from './synth';
 
@@ -14,7 +14,8 @@ const HEADER_W = 96;
 const LANE_H = 60;
 const RULER_H = 28;
 
-const compatible = (clip: Clip, t: Track) => (clip.kind === 'audio' ? t.type === 'audio' : t.type !== 'audio');
+/** Playlist rows: free pattern lanes ("Track 1..") on top, then one lane per audio track. */
+type Row = { kind: 'pl'; lane: number } | { kind: 'audio'; track: Track };
 
 export function Arrange({ onOpenClip, focus = false }: { onOpenClip: (clipId: string) => void; focus?: boolean }) {
   const store = useStore();
@@ -26,21 +27,36 @@ export function Arrange({ onOpenClip, focus = false }: { onOpenClip: (clipId: st
   const [addOpen, setAddOpen] = useState(false);
   const [patOpen, setPatOpen] = useState(false);
 
-  const view = useRef({ ppt, scrollTick, scrollY, size, project, selectedClipId });
-  view.current = { ppt, scrollTick, scrollY, size, project, selectedClipId };
+  const plLanes = Math.max(4, project.playlist.reduce((m, c) => Math.max(m, c.lane + 2), 0));
+  const rows: Row[] = useMemo(
+    () => [...Array.from({ length: plLanes }, (_, lane) => ({ kind: 'pl' as const, lane })), ...project.tracks.filter((t) => t.type === 'audio').map((track) => ({ kind: 'audio' as const, track }))],
+    [plLanes, project.tracks],
+  );
+
+  const view = useRef({ ppt, scrollTick, scrollY, size, project, selectedClipId, rows });
+  view.current = { ppt, scrollTick, scrollY, size, project, selectedClipId, rows };
 
   const snapUnit = () => (view.current.ppt * PPQ >= 22 ? PPQ : BAR);
   const snap = (t: number) => Math.round(t / snapUnit()) * snapUnit();
   const lastTap = useRef({ time: 0, lane: -1, bar: -1 });
 
+  const placePattern = (lane: number, bar: number) => {
+    const pat = activePattern(view.current.project);
+    if (!pat) return;
+    const clip: PlaylistClip = { id: uid('pl'), patternId: pat.id, start: bar * BAR, length: pat.length, lane };
+    update((p) => ({ ...p, playlist: [...p.playlist, clip] }));
+    selectClip(clip.id);
+  };
+
   // ---------------- lane gestures ----------------
   type G = {
     mode: 'none' | 'move' | 'resize' | 'scroll';
+    kind: 'pl' | 'audio';
     x: number; y: number; moved: boolean;
-    clipId?: string; trackId?: string; origStart: number; origLen: number;
-    origScroll: number; origY: number; lane: number; tick: number;
+    clipId?: string; origStart: number; origLen: number;
+    origScroll: number; origY: number; row: number; tick: number;
   };
-  const g = useRef<G>({ mode: 'none', x: 0, y: 0, moved: false, origStart: 0, origLen: 0, origScroll: 0, origY: 0, lane: -1, tick: 0 });
+  const g = useRef<G>({ mode: 'none', kind: 'pl', x: 0, y: 0, moved: false, origStart: 0, origLen: 0, origScroll: 0, origY: 0, row: -1, tick: 0 });
 
   const responder = useMemo(
     () =>
@@ -53,13 +69,14 @@ export function Arrange({ onOpenClip, focus = false }: { onOpenClip: (clipId: st
           const x = e.nativeEvent.locationX;
           const y = e.nativeEvent.locationY;
           const tick = v.scrollTick + x / v.ppt;
-          const lane = Math.floor((y + v.scrollY) / LANE_H);
-          const track = v.project.tracks[lane];
-          const clip = track?.clips.find((c) => tick >= c.start && tick <= c.start + c.length);
-          g.current = { mode: 'scroll', x, y, moved: false, origStart: 0, origLen: 0, origScroll: v.scrollTick, origY: v.scrollY, lane, tick };
-          if (clip && track) {
+          const ri = Math.floor((y + v.scrollY) / LANE_H);
+          const row = v.rows[ri];
+          g.current = { mode: 'scroll', kind: 'pl', x, y, moved: false, origStart: 0, origLen: 0, origScroll: v.scrollTick, origY: v.scrollY, row: ri, tick };
+          const hit = (c: { start: number; length: number }) => tick >= c.start && tick <= c.start + c.length;
+          const clip = !row ? undefined : row.kind === 'pl' ? v.project.playlist.find((c) => c.lane === row.lane && hit(c)) : row.track.clips.find(hit);
+          if (clip && row) {
             const edge = (clip.start + clip.length - tick) * v.ppt < 16;
-            g.current = { ...g.current, mode: edge ? 'resize' : 'move', clipId: clip.id, trackId: track.id, origStart: clip.start, origLen: clip.length };
+            g.current = { ...g.current, mode: edge ? 'resize' : 'move', kind: row.kind, clipId: clip.id, origStart: clip.start, origLen: clip.length };
             beginGesture();
           }
         },
@@ -70,8 +87,23 @@ export function Arrange({ onOpenClip, focus = false }: { onOpenClip: (clipId: st
           if (!st.moved) return;
           if (st.mode === 'scroll') {
             setScrollTick(Math.max(0, st.origScroll - s.dx / v.ppt));
-            const maxY = Math.max(0, (v.project.tracks.length + 1) * LANE_H - v.size.h + 40);
+            const maxY = Math.max(0, (v.rows.length + 1) * LANE_H - v.size.h + 40);
             setScrollY(Math.max(0, Math.min(maxY, st.origY - s.dy)));
+            return;
+          }
+          const ri = Math.max(0, Math.min(v.rows.length - 1, Math.floor((st.y + s.dy + v.scrollY) / LANE_H)));
+          const target = v.rows[ri];
+          if (st.kind === 'pl') {
+            const lane = target?.kind === 'pl' ? target.lane : undefined;
+            const len = Math.max(snapUnit(), snap(st.origLen + s.dx / v.ppt));
+            const start = Math.max(0, snap(st.origStart + s.dx / v.ppt));
+            update(
+              (p) => ({
+                ...p,
+                playlist: p.playlist.map((c) => (c.id !== st.clipId ? c : st.mode === 'resize' ? { ...c, length: len } : { ...c, start, lane: lane ?? c.lane })),
+              }),
+              false,
+            );
             return;
           }
           if (st.mode === 'resize') {
@@ -79,14 +111,13 @@ export function Arrange({ onOpenClip, focus = false }: { onOpenClip: (clipId: st
             update((p) => mapClip(p, st.clipId!, (c) => (c.kind === 'audio' ? { ...c, length: Math.min(len, maxAudioLen(c, p.bpm)) } : { ...c, length: len })), false);
             return;
           }
-          // move (possibly to another lane)
+          // move an audio clip (possibly to another audio track)
           const start = Math.max(0, snap(st.origStart + s.dx / v.ppt));
-          const lane = Math.max(0, Math.min(v.project.tracks.length - 1, Math.floor((st.y + s.dy + v.scrollY) / LANE_H)));
           update((p) => {
             const from = p.tracks.find((t) => t.clips.some((c) => c.id === st.clipId));
             const clip = from?.clips.find((c) => c.id === st.clipId);
             if (!from || !clip) return p;
-            const to = p.tracks[lane] && compatible(clip, p.tracks[lane]) ? p.tracks[lane] : from;
+            const to = target?.kind === 'audio' ? (p.tracks.find((t) => t.id === target.track.id) ?? from) : from;
             const moved = { ...clip, start };
             return {
               ...p,
@@ -104,28 +135,30 @@ export function Arrange({ onOpenClip, focus = false }: { onOpenClip: (clipId: st
           const st = g.current;
           if (st.mode !== 'scroll') endGesture();
           if (st.moved) return;
-          const track = v.project.tracks[st.lane];
-          if (!track) {
+          const row = v.rows[st.row];
+          if (!row) {
             selectClip(null);
             return;
           }
-          selectTrack(track.id);
+          if (row.kind === 'audio') selectTrack(row.track.id);
           if (st.clipId) {
-            if (v.selectedClipId === st.clipId) onOpenClip(st.clipId);
-            else selectClip(st.clipId);
+            if (st.kind === 'pl') {
+              // Selecting a pattern block makes its pattern the current one (like FL's playlist).
+              const pc = v.project.playlist.find((c) => c.id === st.clipId);
+              if (pc && pc.patternId !== v.project.activePattern) update((p) => ({ ...p, activePattern: pc.patternId }), false);
+            }
+            if (v.selectedClipId === st.clipId) {
+              if (st.kind === 'pl') onOpenClip(st.clipId);
+            } else selectClip(st.clipId);
             return;
           }
           selectClip(null);
-          // Double-tap an empty spot on an instrument lane to add a one-bar clip there.
+          // Double-tap an empty spot on a pattern lane to place the current pattern there.
           const bar = Math.floor(st.tick / BAR);
           const now = Date.now();
-          const dbl = now - lastTap.current.time < 400 && lastTap.current.lane === st.lane && lastTap.current.bar === bar;
-          lastTap.current = { time: now, lane: st.lane, bar };
-          if (dbl && track.type !== 'audio') {
-            const clip: MidiClip = { id: uid('c'), kind: 'midi', start: bar * BAR, length: BAR, notes: [] };
-            updateTrack(track.id, (t) => ({ ...t, clips: [...t.clips, clip] }));
-            selectClip(clip.id);
-          }
+          const dbl = now - lastTap.current.time < 400 && lastTap.current.lane === st.row && lastTap.current.bar === bar;
+          lastTap.current = { time: now, lane: st.row, bar };
+          if (dbl && row.kind === 'pl') placePattern(row.lane, bar);
         },
         onPanResponderTerminate: () => {
           if (g.current.mode !== 'scroll') endGesture();
@@ -200,13 +233,40 @@ export function Arrange({ onOpenClip, focus = false }: { onOpenClip: (clipId: st
     });
   };
 
-  const selected = project.tracks.flatMap((t) => t.clips.map((c) => ({ t, c }))).find((x) => x.c.id === selectedClipId);
-  const patName = project.patterns.find((x) => x.id === project.activePattern)?.name ?? 'Pattern';
+  const patById = useMemo(() => new Map(project.patterns.map((x) => [x.id, x])), [project.patterns]);
+  const selPl = project.playlist.find((c) => c.id === selectedClipId);
+  const selAudio = selPl ? undefined : project.tracks.flatMap((t) => t.clips.map((c) => ({ t, c }))).find((x) => x.c.id === selectedClipId);
+  const selected = !!(selPl || selAudio);
+  const cur = activePattern(project);
+  const patName = cur?.name ?? 'Pattern';
+
   const patAction = (fn: (p: Project) => Project) => {
-    selectClip(null);
     update(fn);
     setPatOpen(false);
   };
+  const choosePattern = (id: string) => patAction((p) => ({ ...p, activePattern: id }));
+  const addNewPattern = (clone: boolean) =>
+    patAction((p) => {
+      const pat = newPattern(p, clone ? activePattern(p) : undefined);
+      return { ...p, patterns: [...p.patterns, pat], activePattern: pat.id };
+    });
+  const deletePattern = (id: string) => {
+    selectClip(null);
+    patAction((p) => {
+      const patterns = p.patterns.filter((x) => x.id !== id);
+      if (!patterns.length) return p;
+      return { ...p, patterns, playlist: p.playlist.filter((c) => c.patternId !== id), activePattern: p.activePattern === id ? patterns[0].id : p.activePattern };
+    });
+  };
+  /** FL "Make unique": the selected block gets its own copy of the pattern. */
+  const makeUnique = (clipId: string) =>
+    update((p) => {
+      const pc = p.playlist.find((c) => c.id === clipId);
+      const src = pc && p.patterns.find((x) => x.id === pc.patternId);
+      if (!pc || !src) return p;
+      const pat = newPattern(p, src);
+      return { ...p, patterns: [...p.patterns, pat], activePattern: pat.id, playlist: p.playlist.map((c) => (c.id === clipId ? { ...c, patternId: pat.id } : c)) };
+    });
 
   const visibleBars = size.w > 0 ? Math.ceil(size.w / (ppt * BAR)) + 1 : 0;
   const firstBar = Math.floor(scrollTick / BAR);
@@ -215,17 +275,23 @@ export function Arrange({ onOpenClip, focus = false }: { onOpenClip: (clipId: st
   return (
     <View style={styles.root}>
       <View style={styles.main}>
-        {/* track headers */}
+        {/* lane headers */}
         <View style={styles.headers}>
           <View style={{ height: RULER_H }} />
           <View style={styles.clip}>
-            {project.tracks.map((t, i) => (
-              <TrackHeader key={t.id} track={t} top={i * LANE_H - scrollY} selected={t.id === selectedTrackId} />
-            ))}
+            {rows.map((r, i) =>
+              r.kind === 'pl' ? (
+                <View key={`pl${r.lane}`} style={[styles.header, styles.plHeader, { top: i * LANE_H - scrollY }]}>
+                  <Text style={styles.plName}>Track {r.lane + 1}</Text>
+                </View>
+              ) : (
+                <TrackHeader key={r.track.id} track={r.track} top={i * LANE_H - scrollY} selected={r.track.id === selectedTrackId} />
+              ),
+            )}
             {project.tracks.length < MAX_TRACKS ? (
               <Pressable
                 onPress={() => setAddOpen(true)}
-                style={({ pressed }) => [styles.addRow, { top: project.tracks.length * LANE_H - scrollY }, pressed && { opacity: 0.6 }]}
+                style={({ pressed }) => [styles.addRow, { top: rows.length * LANE_H - scrollY }, pressed && { opacity: 0.6 }]}
                 accessibilityLabel="Add track"
               >
                 <Text style={styles.addPlus}>+</Text>
@@ -235,14 +301,14 @@ export function Arrange({ onOpenClip, focus = false }: { onOpenClip: (clipId: st
           </View>
         </View>
 
-        {/* timeline */}
+        {/* playlist */}
         <View style={styles.timeline} onLayout={(e: LayoutChangeEvent) => setSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height - RULER_H })}>
           <View style={styles.ruler} {...rulerResponder.panHandlers}>
             <View pointerEvents="none" style={StyleSheet.absoluteFill}>
               <View
                 style={[
                   styles.loop,
-                  { left: (project.loopStart - scrollTick) * ppt, width: (project.loopEnd - project.loopStart) * ppt, opacity: project.loopOn ? 1 : 0.35 },
+                  { left: (project.loopStart - scrollTick) * ppt, width: (project.loopEnd - project.loopStart) * ppt, opacity: project.loopOn && project.songMode ? 1 : 0.35 },
                 ]}
               />
               {Array.from({ length: visibleBars }, (_, k) => {
@@ -258,32 +324,40 @@ export function Arrange({ onOpenClip, focus = false }: { onOpenClip: (clipId: st
           </View>
           <View style={styles.lanes} {...responder.panHandlers}>
             <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-              {project.tracks.map((t, i) => (
-                <View key={t.id} style={[styles.lane, { top: i * LANE_H - scrollY }, t.id === selectedTrackId && styles.laneSel]} />
+              {rows.map((r, i) => (
+                <View key={r.kind === 'pl' ? `l${r.lane}` : r.track.id} style={[styles.lane, { top: i * LANE_H - scrollY }, r.kind === 'audio' && r.track.id === selectedTrackId && styles.laneSel]} />
               ))}
               {Array.from({ length: visibleBars }, (_, k) => {
                 const bar = firstBar + k;
                 return <View key={bar} style={[styles.gridLine, { left: (bar * BAR - scrollTick) * ppt }, bar % 4 === 0 && styles.gridStrong]} />;
               })}
-              {project.tracks.map((t, i) =>
-                t.clips.map((c) => {
-                  const left = (c.start - scrollTick) * ppt;
-                  const width = c.length * ppt;
-                  if (left > size.w || left + width < 0) return null;
-                  return (
-                    <ClipView
-                      key={c.id}
-                      clip={c}
-                      color={t.color}
-                      left={left}
-                      top={i * LANE_H - scrollY + 3}
-                      width={width}
-                      selected={c.id === selectedClipId}
-                      bpm={project.bpm}
-                      drum={t.type === 'sampler'}
-                    />
-                  );
-                }),
+              {project.playlist.map((c) => {
+                const pat = patById.get(c.patternId);
+                const left = (c.start - scrollTick) * ppt;
+                const width = c.length * ppt;
+                if (!pat || left > size.w || left + width < 0) return null;
+                return (
+                  <PatternBlock
+                    key={c.id}
+                    clip={c}
+                    pattern={pat}
+                    left={left}
+                    top={c.lane * LANE_H - scrollY + 3}
+                    width={width}
+                    selected={c.id === selectedClipId}
+                    current={pat.id === project.activePattern}
+                  />
+                );
+              })}
+              {rows.map((r, i) =>
+                r.kind !== 'audio'
+                  ? null
+                  : r.track.clips.map((c) => {
+                      const left = (c.start - scrollTick) * ppt;
+                      const width = c.length * ppt;
+                      if (left > size.w || left + width < 0) return null;
+                      return <ClipView key={c.id} clip={c} color={r.track.color} left={left} top={i * LANE_H - scrollY + 3} width={width} selected={c.id === selectedClipId} bpm={project.bpm} drum={false} />;
+                    }),
               )}
               <Playhead ppt={ppt} scrollTick={scrollTick} width={size.w} onFollow={setScrollTick} />
             </View>
@@ -300,31 +374,44 @@ export function Arrange({ onOpenClip, focus = false }: { onOpenClip: (clipId: st
           accessibilityLabel="Patterns"
           style={({ pressed }) => [styles.patBtn, selected && styles.patBtnCompact, pressed && { opacity: 0.6 }]}
         >
+          {selected ? null : <View style={[styles.patDot, { backgroundColor: cur?.color ?? C.accent }]} />}
           <Text style={styles.patText} numberOfLines={1}>
             {selected ? shortName(patName) : patName}
           </Text>
-          <MaterialCommunityIcons name="menu-down" size={18} color={C.accent} />
+          <MaterialCommunityIcons name="menu-down" size={18} color={cur?.color ?? C.accent} />
         </Pressable>
-        {selected ? (
+        {selPl ? (
           <>
-            {selected.c.kind === 'midi' ? <IconButton icon="pencil-outline" label="Edit notes" onPress={() => onOpenClip(selected.c.id)} active /> : null}
-            <IconButton icon="content-copy" label="Duplicate clip" onPress={() => update((p) => duplicateClip(p, selected.c.id))} />
-            <IconButton icon="content-cut" label="Split clip at playhead" onPress={() => update((p) => splitClip(p, selected.c.id, snap(getTick())))} />
-            <IconButton icon="repeat" label="Loop this clip" onPress={() => update((p) => ({ ...p, loopOn: true, loopStart: selected.c.start, loopEnd: selected.c.start + selected.c.length }))} />
+            <IconButton icon="pencil-outline" label="Edit pattern" onPress={() => onOpenClip(selPl.id)} active />
+            <IconButton icon="content-copy" label="Duplicate clip" onPress={() => update((p) => ({ ...p, playlist: [...p.playlist, { ...selPl, id: uid('pl'), start: selPl.start + selPl.length }] }))} />
+            <IconButton icon="star-four-points-outline" label="Make unique" onPress={() => makeUnique(selPl.id)} />
+            <IconButton icon="repeat" label="Loop this clip" onPress={() => update((p) => ({ ...p, loopOn: true, loopStart: selPl.start, loopEnd: selPl.start + selPl.length }))} />
             <IconButton
               icon="trash-can-outline"
               label="Delete clip"
               color="#ff8a80"
               onPress={() => {
-                update((p) => mapTracks(p, (t) => ({ ...t, clips: t.clips.filter((c) => c.id !== selected.c.id) })));
+                update((p) => ({ ...p, playlist: p.playlist.filter((c) => c.id !== selPl.id) }));
                 selectClip(null);
               }}
             />
           </>
-        ) : (
+        ) : selAudio ? (
           <>
+            <IconButton icon="content-copy" label="Duplicate clip" onPress={() => update((p) => duplicateClip(p, selAudio.c.id))} />
+            <IconButton icon="content-cut" label="Split clip at playhead" onPress={() => update((p) => splitClip(p, selAudio.c.id, snap(getTick())))} />
+            <IconButton icon="repeat" label="Loop this clip" onPress={() => update((p) => ({ ...p, loopOn: true, loopStart: selAudio.c.start, loopEnd: selAudio.c.start + selAudio.c.length }))} />
+            <IconButton
+              icon="trash-can-outline"
+              label="Delete clip"
+              color="#ff8a80"
+              onPress={() => {
+                update((p) => mapTracks(p, (t) => ({ ...t, clips: t.clips.filter((c) => c.id !== selAudio.c.id) })));
+                selectClip(null);
+              }}
+            />
           </>
-        )}
+        ) : null}
         <View style={{ flex: 1 }} />
         <View style={styles.zoom}>
           <IconButton icon="magnify-minus-outline" label="Zoom out" onPress={() => zoom(0.6)} />
@@ -340,18 +427,18 @@ export function Arrange({ onOpenClip, focus = false }: { onOpenClip: (clipId: st
             <ScrollView style={{ maxHeight: 340 }}>
               {project.patterns.map((pat) => {
                 const on = pat.id === project.activePattern;
-                const n = patternClipCount(project, pat);
+                const uses = project.playlist.filter((c) => c.patternId === pat.id).length;
                 return (
                   <Pressable
                     key={pat.id}
-                    onPress={() => patAction((p) => switchPattern(p, pat.id))}
-                    style={({ pressed }) => [styles.patRow, on && { backgroundColor: C.accent + '26' }, pressed && { backgroundColor: '#ffffff14' }]}
+                    onPress={() => choosePattern(pat.id)}
+                    style={({ pressed }) => [styles.patRow, on && { backgroundColor: pat.color + '26' }, pressed && { backgroundColor: '#ffffff14' }]}
                   >
-                    <MaterialCommunityIcons name={on ? 'check' : 'view-sequential-outline'} size={18} color={on ? C.accent : C.dim} />
+                    <View style={[styles.patSwatch, { backgroundColor: pat.color }]}>{on ? <MaterialCommunityIcons name="check" size={14} color="#000" /> : null}</View>
                     <Text style={[styles.menuName, { flex: 1 }]}>{pat.name}</Text>
-                    <Text style={styles.menuDesc}>{n ? `${n} clip${n === 1 ? '' : 's'}` : 'empty'}</Text>
+                    <Text style={styles.menuDesc}>{uses ? `×${uses} in playlist` : 'not placed'}</Text>
                     {project.patterns.length > 1 ? (
-                      <Pressable onPress={() => patAction((p) => deletePattern(p, pat.id))} hitSlop={8} accessibilityLabel={`Delete ${pat.name}`} style={styles.patDel}>
+                      <Pressable onPress={() => deletePattern(pat.id)} hitSlop={8} accessibilityLabel={`Delete ${pat.name}`} style={styles.patDel}>
                         <MaterialCommunityIcons name="trash-can-outline" size={18} color="#ff8a80" />
                       </Pressable>
                     ) : null}
@@ -360,14 +447,15 @@ export function Arrange({ onOpenClip, focus = false }: { onOpenClip: (clipId: st
               })}
             </ScrollView>
             <View style={styles.patSep} />
-            <Pressable onPress={() => patAction((p) => addPattern(p, false))} style={({ pressed }) => [styles.patRow, pressed && { backgroundColor: '#ffffff14' }]}>
+            <Pressable onPress={() => addNewPattern(false)} style={({ pressed }) => [styles.patRow, pressed && { backgroundColor: '#ffffff14' }]}>
               <MaterialCommunityIcons name="plus" size={18} color={C.accent} />
-              <Text style={styles.menuName}>New empty pattern</Text>
+              <Text style={styles.menuName}>New pattern</Text>
             </Pressable>
-            <Pressable onPress={() => patAction((p) => addPattern(p, true))} style={({ pressed }) => [styles.patRow, pressed && { backgroundColor: '#ffffff14' }]}>
+            <Pressable onPress={() => addNewPattern(true)} style={({ pressed }) => [styles.patRow, pressed && { backgroundColor: '#ffffff14' }]}>
               <MaterialCommunityIcons name="content-duplicate" size={18} color={C.accent} />
-              <Text style={styles.menuName}>Duplicate {patName}</Text>
+              <Text style={styles.menuName}>Clone {patName}</Text>
             </Pressable>
+            <Text style={styles.menuFoot}>Double-tap an empty lane to place the current pattern.</Text>
           </View>
         </Pressable>
       ) : null}
@@ -402,13 +490,33 @@ export function Arrange({ onOpenClip, focus = false }: { onOpenClip: (clipId: st
   );
 }
 
+const shortName = (n: string) => n.replace(/^Pattern\s*/, 'P');
+
+/** A pattern block in the playlist: name on top, every channel's notes drawn inside. */
+const PatternBlock = memo(function PatternBlock(props: { clip: PlaylistClip; pattern: Pattern; left: number; top: number; width: number; selected: boolean; current: boolean }) {
+  const { clip, pattern, left, top, width, selected } = props;
+  const notes = useMemo(() => Object.values(pattern.notes).flat() as Note[], [pattern.notes]);
+  const preview: MidiClip = { id: clip.id, kind: 'midi', start: 0, length: clip.length, notes: notes.filter((n) => n.tick < clip.length) };
+  return (
+    <View style={[styles.clipBox, { left, top, width: Math.max(4, width), borderColor: selected ? '#fff' : pattern.color, backgroundColor: pattern.color + '2e' }]}>
+      <View style={[styles.patLabel, { backgroundColor: pattern.color }]}>
+        <Text style={styles.patLabelText} numberOfLines={1}>
+          {pattern.name}
+        </Text>
+      </View>
+      <View style={{ flex: 1 }}>
+        <MidiPreview clip={preview} width={width} color="#ffffffcc" drum={false} top={2} h={LANE_H - 30} />
+      </View>
+    </View>
+  );
+});
+
 const TRACK_KINDS: { type: TrackType; name: string; icon: string; desc: string }[] = [
   { type: 'sampler', name: 'Drums · Sampler', icon: '▦', desc: '16 pads, load and chop samples' },
   { type: 'synth', name: 'Synth', icon: '∿', desc: 'Polyphonic synth played from the keyboard' },
   { type: 'audio', name: 'Audio', icon: '◉', desc: 'Record the mic or import an audio file' },
 ];
 
-const shortName = (n: string) => n.replace(/^Pattern\s*/, 'P');
 
 let tickNow = 0;
 const getTick = () => tickNow;
@@ -467,12 +575,12 @@ const ClipView = memo(function ClipView(props: { clip: Clip; color: string; left
   );
 });
 
-function MidiPreview({ clip, width, color, drum }: { clip: MidiClip; width: number; color: string; drum: boolean }) {
+function MidiPreview({ clip, width, color, drum, top = 8, h: hh }: { clip: MidiClip; width: number; color: string; drum: boolean; top?: number; h?: number }) {
   if (!clip.notes.length) return null;
   const lo = drum ? 36 : Math.min(...clip.notes.map((n) => n.pitch));
   const hi = drum ? 51 : Math.max(...clip.notes.map((n) => n.pitch));
   const range = Math.max(1, hi - lo);
-  const h = LANE_H - 18;
+  const h = hh ?? LANE_H - 18;
   return (
     <>
       {clip.notes.slice(0, 300).map((n) => (
@@ -482,8 +590,8 @@ function MidiPreview({ clip, width, color, drum }: { clip: MidiClip; width: numb
             position: 'absolute',
             left: (n.tick / clip.length) * width,
             width: Math.max(2, (n.length / clip.length) * width - 1),
-            top: 8 + (1 - (n.pitch - lo) / range) * (h - 4),
-            height: 3,
+            top: top + (1 - (n.pitch - lo) / range) * (h - 4),
+            height: 2,
             backgroundColor: color,
             borderRadius: 1,
           }}
@@ -575,12 +683,18 @@ const styles = StyleSheet.create({
   headerBtns: { flexDirection: 'row', gap: 4 },
   hb: { width: 22, height: 20, borderRadius: 4, backgroundColor: C.raised, alignItems: 'center', justifyContent: 'center' },
   hbText: { color: C.text, fontSize: 10, fontWeight: '800' },
-  patBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, height: 40, paddingLeft: 10, paddingRight: 4, borderRadius: 8, backgroundColor: C.raised, flexShrink: 1, maxWidth: 170 },
+  patBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 40, paddingLeft: 10, paddingRight: 4, borderRadius: 8, backgroundColor: C.raised, flexShrink: 1, maxWidth: 170 },
   patBtnCompact: { paddingLeft: 8, paddingRight: 0, gap: 0, flexShrink: 0 },
   patText: { color: C.text, fontSize: 13, fontWeight: '700', flexShrink: 1 },
   patRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, paddingHorizontal: 12, borderRadius: 10 },
   patDel: { padding: 4 },
   patSep: { height: 1, backgroundColor: C.line, marginVertical: 4 },
+  patDot: { width: 8, height: 8, borderRadius: 4 },
+  patSwatch: { width: 18, height: 18, borderRadius: 4, alignItems: 'center', justifyContent: 'center' },
+  patLabel: { height: 14, paddingHorizontal: 4, justifyContent: 'center' },
+  patLabelText: { color: '#000', fontSize: 10, fontWeight: '800' },
+  plHeader: { paddingLeft: 10 },
+  plName: { color: C.dim, fontSize: 11, fontWeight: '700' },
   toolbar: { flexDirection: 'row', alignItems: 'center', gap: 4, padding: 6, backgroundColor: C.panel, borderTopWidth: 1, borderTopColor: C.line, minHeight: 52 },
   zoom: { flexDirection: 'row', gap: 4, flexShrink: 0 },
   hint: { color: C.dim, fontSize: 11, flexShrink: 1 },

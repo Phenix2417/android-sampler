@@ -61,17 +61,25 @@ export type Track = {
   /** Audio tracks: record from the microphone or from what other apps play. */
   inputSource?: 'mic' | 'phone' | 'browser';
   fx: Fx;
+  /** Audio tracks only; instrument channels play patterns from the playlist. */
   clips: Clip[];
   synth: number[];
   pads: PadState[];
 };
 
-/** A composition: every track's clips plus the loop. The active one lives in tracks[].clips. */
-export type Pattern = { id: string; name: string; clips: Record<string, Clip[]>; loopStart: number; loopEnd: number };
+/**
+ * FL Studio style: a pattern holds notes for every instrument channel (track); the playlist
+ * places pattern blocks on free lanes. All blocks of a pattern play the same notes.
+ */
+export type Pattern = { id: string; name: string; color: string; length: number; notes: Record<string, Note[]> };
+export type PlaylistClip = { id: string; patternId: string; start: number; length: number; lane: number };
 
 export type Project = {
   patterns: Pattern[];
   activePattern: string;
+  playlist: PlaylistClip[];
+  /** true: play the playlist (song); false: loop the active pattern. */
+  songMode: boolean;
   bpm: number;
   loopOn: boolean;
   loopStart: number;
@@ -151,7 +159,8 @@ export function formatPosition(tick: number) {
 export const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 export const noteName = (p: number) => `${NOTE_NAMES[p % 12]}${Math.floor(p / 12) - 1}`;
 
-/** Next free "Pattern N" name. */
+export const isInstrument = (t: Track) => t.type !== 'audio';
+
 export function nextPatternName(p: Project) {
   const used = new Set(p.patterns.map((x) => x.name));
   let n = p.patterns.length + 1;
@@ -159,47 +168,27 @@ export function nextPatternName(p: Project) {
   return `Pattern ${n}`;
 }
 
-/** Saves the live clips into the active pattern's slot. */
-export function stashPattern(p: Project): Pattern[] {
-  const clips: Record<string, Clip[]> = {};
-  p.tracks.forEach((t) => (clips[t.id] = t.clips));
-  return p.patterns.map((x) => (x.id === p.activePattern ? { ...x, clips, loopStart: p.loopStart, loopEnd: p.loopEnd } : x));
+export function newPattern(p: Project, from?: Pattern): Pattern {
+  const notes: Record<string, Note[]> = {};
+  if (from) for (const k of Object.keys(from.notes)) notes[k] = from.notes[k].map((n) => ({ ...n, id: uid('n') }));
+  return { id: uid('p'), name: nextPatternName(p), color: COLORS[(p.patterns.length * 3 + 2) % COLORS.length], length: from?.length ?? BAR, notes };
 }
 
-/** Makes another pattern the live one. */
-export function switchPattern(p: Project, id: string): Project {
-  if (id === p.activePattern) return p;
-  const patterns = stashPattern(p);
-  const target = patterns.find((x) => x.id === id);
-  if (!target) return p;
-  return {
-    ...p,
-    patterns,
-    activePattern: id,
-    loopStart: target.loopStart,
-    loopEnd: target.loopEnd,
-    tracks: p.tracks.map((t) => ({ ...t, clips: target.clips[t.id] ?? [] })),
-  };
-}
+export const activePattern = (p: Project) => p.patterns.find((x) => x.id === p.activePattern) ?? p.patterns[0];
 
-/** Adds a pattern (empty, or a copy of the live one with fresh ids) and switches to it. */
-export function addPattern(p: Project, copy: boolean): Project {
-  const clips: Record<string, Clip[]> = {};
-  if (copy)
-    p.tracks.forEach(
-      (t) => (clips[t.id] = t.clips.map((c) => (c.kind === 'midi' ? { ...c, id: uid('c'), notes: c.notes.map((n) => ({ ...n, id: uid('n') })) } : { ...c, id: uid('c') }))),
-    );
-  const pat: Pattern = { id: uid('p'), name: nextPatternName(p), clips, loopStart: p.loopStart, loopEnd: p.loopEnd };
-  return switchPattern({ ...p, patterns: [...p.patterns, pat] }, pat.id);
+/** Notes the engine should play for one channel, as clips. */
+export function channelClips(p: Project, t: Track): MidiClip[] {
+  if (!p.songMode) {
+    const pat = activePattern(p);
+    return pat ? [{ id: pat.id, kind: 'midi', start: 0, length: pat.length, notes: pat.notes[t.id] ?? [] }] : [];
+  }
+  const byId = new Map(p.patterns.map((x) => [x.id, x]));
+  const out: MidiClip[] = [];
+  for (const c of p.playlist) {
+    const pat = byId.get(c.patternId);
+    const notes = pat?.notes[t.id];
+    if (!notes?.length) continue;
+    out.push({ id: c.id, kind: 'midi', start: c.start, length: c.length, notes: notes.filter((n) => n.tick < c.length) });
+  }
+  return out;
 }
-
-export function deletePattern(p: Project, id: string): Project {
-  if (p.patterns.length < 2) return p;
-  const idx = p.patterns.findIndex((x) => x.id === id);
-  const next = id === p.activePattern ? switchPattern(p, p.patterns[idx === 0 ? 1 : idx - 1].id) : p;
-  return { ...next, patterns: next.patterns.filter((x) => x.id !== id) };
-}
-
-/** Clip count of a pattern (live clips for the active one). */
-export const patternClipCount = (p: Project, pat: Pattern) =>
-  pat.id === p.activePattern ? p.tracks.reduce((n, t) => n + t.clips.length, 0) : Object.values(pat.clips).reduce((n, c) => n + c.length, 0);

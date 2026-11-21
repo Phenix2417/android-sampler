@@ -85,7 +85,7 @@ export const useStore = () => {
 };
 
 function initialProject(): Project {
-  const p: Project = { patterns: [{ id: 'p1', name: 'Pattern 1', clips: {}, loopStart: 0, loopEnd: BAR * 4 }], activePattern: 'p1', bpm: 110, loopOn: true, loopStart: 0, loopEnd: BAR * 4, masterVolume: 0.9, metronome: false, quantizeRecording: true, tracks: [] };
+  const p: Project = { patterns: [], activePattern: 'p1', playlist: [], songMode: true, bpm: 110, loopOn: true, loopStart: 0, loopEnd: BAR * 4, masterVolume: 0.9, metronome: false, quantizeRecording: true, tracks: [] };
   const drums = newTrack(p, 'sampler', SYNTH_DEFAULT)!;
   markSlotUsed(drums.slot);
   KIT_NAMES.forEach((label, i) => (drums.pads[i] = { ...drums.pads[i], label, version: 1 }));
@@ -99,23 +99,13 @@ function initialProject(): Project {
   const snare = [4, 12].map((s) => ({ s, p: 37 }));
   const hat = [0, 2, 4, 6, 8, 10, 12, 14].map((s) => ({ s, p: 38 }));
   const step = BAR / 16;
-  drums.clips.push({
-    id: 'c-drums',
-    kind: 'midi',
-    start: 0,
-    length: BAR * 2,
-    notes: [0, 1].flatMap((bar) =>
+  const drumNotes = [0, 1].flatMap((bar) =>
       [...kick, ...snare, ...hat].map((n, i) => ({ id: `d${bar}-${i}`, tick: bar * BAR + n.s * step, length: step, pitch: n.p, vel: n.p === 38 ? 0.6 : 0.95 })),
-    ),
-  });
+  );
   const bassLine = [36, 36, 48, 36, 39, 36, 43, 41];
-  synth.clips.push({
-    id: 'c-bass',
-    kind: 'midi',
-    start: 0,
-    length: BAR * 2,
-    notes: bassLine.map((pitch, i) => ({ id: `b${i}`, tick: i * BAR * 0.25, length: BAR * 0.2, pitch, vel: 0.85 })),
-  });
+  const bassNotes = bassLine.map((pitch, i) => ({ id: `b${i}`, tick: i * BAR * 0.25, length: BAR * 0.2, pitch, vel: 0.85 }));
+  p.patterns.push({ id: 'p1', name: 'Pattern 1', color: '#4cd964', length: BAR * 2, notes: { [drums.id]: drumNotes, [synth.id]: bassNotes } });
+  p.playlist.push({ id: 'pl1', patternId: 'p1', start: 0, length: BAR * 2, lane: 0 });
   return p;
 }
 

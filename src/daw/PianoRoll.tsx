@@ -1,9 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, LayoutChangeEvent, PanResponder, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, LayoutChangeEvent, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Daw, PAD_BASE_NOTE, PPQ } from '../../modules/daw-engine';
 import { Button, C, Knob } from '../ui';
-import { BAR, MidiClip, Note, noteName, Project, Track, uid } from './model';
+import { activePattern, BAR, isInstrument, MidiClip, Note, noteName, Project, Track, uid } from './model';
 import { useStore, useTransportListener } from './store';
 
 const KEYS_W = 64;
@@ -15,16 +15,48 @@ const GRIDS = [
 ];
 
 export function PianoRoll({ focus = false }: { focus?: boolean }) {
-  const { project, update, selectedClipId, beginGesture, endGesture } = useStore();
-  const found = project.tracks.flatMap((t) => t.clips.map((c) => ({ t, c }))).find((x) => x.c.id === selectedClipId && x.c.kind === 'midi');
-  if (!found) {
+  const { project, update, selectedTrackId, selectTrack, beginGesture, endGesture } = useStore();
+  const pat = activePattern(project);
+  const channels = project.tracks.filter(isInstrument);
+  const track = channels.find((t) => t.id === selectedTrackId) ?? channels[0];
+  if (!pat || !track) {
     return (
       <View style={styles.empty}>
-        <Text style={styles.emptyText}>Select a MIDI clip in Arrange (or double-tap a lane to make one), then come back here to edit its notes.</Text>
+        <Text style={styles.emptyText}>Add a sampler or synth track to write notes into a pattern.</Text>
       </View>
     );
   }
-  return <Editor focus={focus} track={found.t} clip={found.c as MidiClip} project={project} update={update} beginGesture={beginGesture} endGesture={endGesture} />;
+  // The editor works on one channel of the current pattern, presented as a clip.
+  const clip: MidiClip = { id: `${pat.id}:${track.id}`, kind: 'midi', start: 0, length: pat.length, notes: pat.notes[track.id] ?? [] };
+  return (
+    <View style={{ flex: 1 }}>
+      {focus ? null : (
+        <ScrollView horizontal style={styles.chanBar} contentContainerStyle={styles.chanRow} showsHorizontalScrollIndicator={false}>
+          <View style={[styles.patChip, { borderColor: pat.color }]}>
+            <View style={[styles.chanDot, { backgroundColor: pat.color }]} />
+            <Text style={styles.patChipText}>{pat.name}</Text>
+          </View>
+          {channels.map((t) => {
+            const on = t.id === track.id;
+            const n = pat.notes[t.id]?.length ?? 0;
+            return (
+              <Pressable
+                key={t.id}
+                onPress={() => selectTrack(t.id)}
+                accessibilityLabel={`Channel ${t.name}`}
+                style={({ pressed }) => [styles.chan, on && { backgroundColor: t.color + '33', borderColor: t.color }, pressed && { opacity: 0.6 }]}
+              >
+                <View style={[styles.chanDot, { backgroundColor: t.color }]} />
+                <Text style={[styles.chanText, on && { color: C.text }]}>{t.name}</Text>
+                {n ? <Text style={styles.chanCount}>{n}</Text> : null}
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+      )}
+      <Editor key={`${pat.id}:${track.id}`} focus={focus} track={track} clip={clip} project={project} update={update} beginGesture={beginGesture} endGesture={endGesture} />
+    </View>
+  );
 }
 
 function Editor({
@@ -56,14 +88,23 @@ function Editor({
   const live = useRef({ clip, ppt, scroll, size, step, rows, rowH, velocity, track });
   live.current = { clip, ppt, scroll, size, step, rows, rowH, velocity, track };
 
+  // Writes back into the pattern: this channel's notes, and the pattern length (shared by all channels).
   const setClip = (fn: (c: MidiClip) => MidiClip, record = true) =>
-    update(
-      (p) => ({
-        ...p,
-        tracks: p.tracks.map((t) => (t.id === track.id ? { ...t, clips: t.clips.map((c) => (c.id === clip.id && c.kind === 'midi' ? fn(c) : c)) } : t)),
-      }),
-      record,
-    );
+    update((p) => {
+      const pat = activePattern(p);
+      if (!pat) return p;
+      const cur: MidiClip = { id: clip.id, kind: 'midi', start: 0, length: pat.length, notes: pat.notes[track.id] ?? [] };
+      const next = fn(cur);
+      if (next === cur) return p;
+      let notes = { ...pat.notes, [track.id]: next.notes };
+      if (next.length !== pat.length) {
+        notes = Object.fromEntries(Object.entries(notes).map(([k, v]) => [k, k === track.id ? v : v.filter((n) => n.tick < next.length)]));
+        // Blocks that showed the whole pattern follow its new length.
+        const playlist = p.playlist.map((c) => (c.patternId === pat.id && c.length === pat.length ? { ...c, length: next.length } : c));
+        return { ...p, playlist, patterns: p.patterns.map((x) => (x.id === pat.id ? { ...x, length: next.length, notes } : x)) };
+      }
+      return { ...p, patterns: p.patterns.map((x) => (x.id === pat.id ? { ...x, notes } : x)) };
+    }, record);
 
   const [selectedNote, setSelectedNote] = useState<string | null>(null);
   const selRef = useRef<string | null>(null);
@@ -172,7 +213,7 @@ function Editor({
     <View style={styles.root}>
       {focus ? null : (
         <>
-      <View style={[styles.toolbar, { paddingRight: 46 }]}>
+      <View style={styles.toolbar}>
         {GRIDS.map((gr, i) => (
           <Button key={gr.label} small label={gr.label} active={i === grid} onPress={() => setGrid(i)} />
         ))}
@@ -364,6 +405,14 @@ function ClipPlayhead({ clipStart, clipLength, ppt, scrollX }: { clipStart: numb
 }
 
 const styles = StyleSheet.create({
+  chanBar: { flexGrow: 0, backgroundColor: C.panel, borderBottomWidth: 1, borderBottomColor: C.line },
+  chanRow: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 8, paddingVertical: 6, paddingRight: 50 },
+  patChip: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 32, paddingHorizontal: 10, borderRadius: 8, borderWidth: 1.5 },
+  patChipText: { color: C.text, fontSize: 12, fontWeight: '800' },
+  chan: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 32, paddingHorizontal: 10, borderRadius: 8, borderWidth: 1, borderColor: C.line, backgroundColor: C.raised },
+  chanDot: { width: 8, height: 8, borderRadius: 4 },
+  chanText: { color: C.dim, fontSize: 12, fontWeight: '700' },
+  chanCount: { color: C.dim, fontSize: 10 },
   root: { flex: 1 },
   empty: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 32 },
   emptyText: { color: C.dim, textAlign: 'center', lineHeight: 20 },

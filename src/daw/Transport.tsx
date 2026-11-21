@@ -3,7 +3,7 @@ import { Alert, PanResponder, Platform, Pressable, StyleSheet, Text, View } from
 
 import { Daw, PPQ } from '../../modules/daw-engine';
 import { C } from '../ui';
-import { BAR, Clip, framesToTicks, Note, uid } from './model';
+import { activePattern, BAR, Clip, framesToTicks, Note, uid } from './model';
 import { getTransportNow, useStore, useTransport, useTransportListener } from './store';
 import { openWebRecorder } from './WebRecorder';
 
@@ -148,22 +148,42 @@ export function Transport({ compact = false }: { compact?: boolean }) {
           if (!bySlot.has(slot)) bySlot.set(slot, []);
           bySlot.get(slot)!.push({ ...o, off: Math.max(endTick, o.on + 30) });
         });
-        bySlot.forEach((list, slot) => {
-          const track = tracks.find((tr) => tr.slot === slot && tr.type !== 'audio');
-          if (!track || !list.length) return;
+        // MIDI goes into the current pattern (FL style), per channel.
+        const pat0 = activePattern(p);
+        let pat = pat0;
+        let playlist = p.playlist;
+        if (pat && bySlot.size) {
+          const all = [...bySlot.values()].flat();
+          const first = Math.min(...all.map((x) => x.on), r.startTick);
+          // Song mode: relative to the block of this pattern under the take, else a new block.
+          let base = 0;
+          if (p.songMode) {
+            const under = playlist.find((c) => c.patternId === pat!.id && first >= c.start && first < c.start + c.length);
+            base = under ? under.start : Math.floor(first / BAR) * BAR;
+            if (!under) {
+              const lane = [...Array(64).keys()].find((l) => !playlist.some((c) => c.lane === l && c.start < base + pat!.length && c.start + c.length > base)) ?? 0;
+              playlist = [...playlist, { id: uid('pl'), patternId: pat.id, start: base, length: pat.length, lane }];
+            }
+          }
           const q = p.quantizeRecording ? PPQ / 4 : 1;
           const snap = (x: number) => Math.round(x / q) * q;
-          const first = Math.min(...list.map((x) => x.on));
-          const last = Math.max(...list.map((x) => x.off));
-          const start = Math.floor(Math.min(first, r.startTick) / BAR) * BAR;
-          const length = Math.max(BAR, Math.ceil((last - start) / BAR) * BAR);
-          const notes: Note[] = list.map((x) => {
-            const on = snap(x.on) - start;
-            return { id: uid('n'), tick: Math.max(0, on), length: Math.max(q === 1 ? 30 : q, snap(x.off - x.on)), pitch: x.pitch, vel: x.vel };
+          const notes = { ...pat.notes };
+          let length = pat.length;
+          bySlot.forEach((list, slot) => {
+            const track = tracks.find((tr) => tr.slot === slot && tr.type !== 'audio');
+            if (!track || !list.length) return;
+            const add: Note[] = list.map((x) => {
+              let tick = Math.max(0, snap(x.on) - base);
+              if (!p.songMode) tick %= pat!.length; // pattern mode loops the pattern
+              return { id: uid('n'), tick, length: Math.max(q === 1 ? 30 : q, snap(x.off - x.on)), pitch: x.pitch, vel: x.vel };
+            });
+            add.forEach((n) => (length = Math.max(length, Math.ceil((n.tick + 1) / BAR) * BAR)));
+            notes[track.id] = [...(notes[track.id] ?? []), ...add];
           });
-          const clip: Clip = { id: uid('c'), kind: 'midi', start, length, notes };
-          tracks = tracks.map((tr) => (tr.id === track.id ? { ...tr, clips: [...tr.clips, clip] } : tr));
-        });
+          if (length !== pat.length) playlist = playlist.map((c) => (c.patternId === pat!.id && c.length === pat!.length ? { ...c, length } : c));
+          pat = { ...pat, notes, length };
+        }
+        if (pat && pat !== pat0) return { ...p, tracks, playlist, patterns: p.patterns.map((x) => (x.id === pat!.id ? pat! : x)) };
         return tracks === p.tracks ? p : { ...p, tracks };
       });
     } catch (e) {
@@ -175,17 +195,31 @@ export function Transport({ compact = false }: { compact?: boolean }) {
 
   return (
     <View style={styles.bar}>
-      <TButton label="⏮" onPress={() => Daw.setPosition(project.loopOn ? project.loopStart : 0)} />
+      <TButton label="⏮" onPress={() => Daw.setPosition(project.songMode && project.loopOn ? project.loopStart : 0)} />
       <TButton label={t.playing ? '■' : '▶'} onPress={togglePlay} active={t.playing && !t.recording} />
       <TButton label="●" onPress={() => (t.recording ? stopRecording() : startRecording())} active={t.recording} color={C.rec} />
       {compact ? null : (
         <>
+      <Pressable
+        onPress={() => {
+          // Entering pattern mode starts the pattern from its top.
+          if (project.songMode) Daw.setPosition(0);
+          update((p) => ({ ...p, songMode: !p.songMode }));
+        }}
+        hitSlop={4}
+        accessibilityRole="button"
+        accessibilityLabel={project.songMode ? 'Song mode' : 'Pattern mode'}
+        style={({ pressed }) => [styles.mode, pressed && { opacity: 0.5 }]}
+      >
+        <Text style={[styles.modeText, !project.songMode && styles.modeOn]}>PAT</Text>
+        <Text style={[styles.modeText, project.songMode && styles.modeOn]}>SONG</Text>
+      </Pressable>
       <Position />
       <View style={styles.bpm} {...bpmResponder.panHandlers}>
         <Text style={styles.bpmValue}>{project.bpm}</Text>
         <Text style={styles.bpmLabel}>BPM ↕</Text>
       </View>
-      <TButton label="⟲" onPress={() => update((p) => ({ ...p, loopOn: !p.loopOn }))} active={project.loopOn} />
+      <TButton label="⟲" onPress={() => update((p) => ({ ...p, loopOn: !p.loopOn }))} active={project.loopOn && project.songMode} />
       <TButton label="♩" onPress={() => update((p) => ({ ...p, metronome: !p.metronome }))} active={project.metronome} />
       <View style={{ flex: 1 }} />
       <TButton label="↶" onPress={undo} disabled={!canUndo} />
@@ -197,11 +231,14 @@ export function Transport({ compact = false }: { compact?: boolean }) {
 }
 
 const styles = StyleSheet.create({
-  bar: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 6, backgroundColor: C.panel, borderTopWidth: 1, borderTopColor: C.line },
-  tbtn: { minWidth: 34, height: 36, borderRadius: 8, backgroundColor: C.raised, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
+  bar: { flexDirection: 'row', alignItems: 'center', gap: 3, paddingHorizontal: 5, paddingVertical: 6, backgroundColor: C.panel, borderTopWidth: 1, borderTopColor: C.line },
+  tbtn: { minWidth: 33, height: 36, borderRadius: 8, backgroundColor: C.raised, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
   tbtnText: { color: C.text, fontSize: 16, fontWeight: '700' },
-  position: { color: C.text, fontSize: 15, fontWeight: '700', fontVariant: ['tabular-nums'], minWidth: 54, textAlign: 'center' },
+  position: { color: C.text, fontSize: 15, fontWeight: '700', fontVariant: ['tabular-nums'], minWidth: 46, textAlign: 'center' },
   bpm: { alignItems: 'center', minWidth: 46, paddingVertical: 2, borderRadius: 8, backgroundColor: '#ffffff0a' },
   bpmValue: { color: C.text, fontSize: 15, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  mode: { height: 36, borderRadius: 8, backgroundColor: C.raised, paddingHorizontal: 5, justifyContent: 'center' },
+  modeText: { color: C.dim, fontSize: 9, fontWeight: '800', textAlign: 'center', lineHeight: 13 },
+  modeOn: { color: C.accent },
   bpmLabel: { color: C.dim, fontSize: 9 },
 });
