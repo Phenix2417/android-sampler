@@ -3,6 +3,7 @@ import { LayoutChangeEvent, PanResponder, StyleSheet, Text, View } from 'react-n
 
 import { Daw, PPQ } from '../../modules/daw-engine';
 import { C } from '../ui';
+import { useHelp } from './help';
 import { activePattern, BAR, mapPattern, Pattern, patternLoop, Project, songLayout } from './model';
 import { useStore, useTransportListener } from './store';
 
@@ -83,8 +84,9 @@ export function PatternRuler({ pattern, ppt, scrollPx }: { pattern: Pattern; ppt
   const step = barPx < 40 ? 4 : barPx < 70 ? 2 : 1;
   const first = Math.max(0, Math.floor(scrollPx / barPx));
   const count = w > 0 ? Math.ceil(w / barPx) + 2 : 0;
+  const helpRef = useHelp('Ruler');
   return (
-    <View style={styles.ruler} onLayout={(e: LayoutChangeEvent) => setW(e.nativeEvent.layout.width)} {...responder.panHandlers}>
+    <View ref={helpRef as never} style={styles.ruler} onLayout={(e: LayoutChangeEvent) => setW(e.nativeEvent.layout.width)} {...responder.panHandlers}>
       <View pointerEvents="none" style={StyleSheet.absoluteFill}>
         {show ? <View style={[styles.loop, { left: start * ppt - scrollPx, width: (end - start) * ppt }]} /> : null}
         <PlayheadHandle pattern={pattern} project={project} ppt={ppt} scrollPx={scrollPx} />

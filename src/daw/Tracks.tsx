@@ -1,3 +1,4 @@
+import { useHelp } from "./help";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import React, { useMemo, useRef, useState } from "react";
 import {
@@ -68,6 +69,7 @@ export function Tracks({
   const [zoom, setZoom] = useState(1);
   const [scrollX, setScrollX] = useState(0);
   const [addOpen, setAddOpen] = useState(false);
+  const addHelp = useHelp("Add track");
   useZoomHandler((f) => setZoom((z) => Math.max(0.4, Math.min(4, z * f))));
   if (!pat) return null;
 
@@ -157,6 +159,7 @@ export function Tracks({
             ))}
             {project.tracks.length < MAX_TRACKS ? (
               <Pressable
+                ref={addHelp as never}
                 onPress={() => setAddOpen(true)}
                 style={({ pressed }) => [
                   styles.addRow,
@@ -343,8 +346,10 @@ function Header({
   onPress: () => void;
   onToggle: (k: "mute" | "solo" | "armed") => void;
 }) {
+  const helpRef = useHelp("Track header");
   return (
     <Pressable
+      ref={helpRef as never}
       onPress={onPress}
       style={[styles.header, selected && styles.headerSel]}
     >

@@ -1,0 +1,121 @@
+// Help mode: the ? button on the floating bar turns it on; then a tap on anything shows what it
+// does (instead of using it). Elements register a ref under a help key; the overlay measures
+// them on tap and explains the smallest one under the finger.
+import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+
+import { C } from '../ui';
+import { HELP } from './helpText';
+
+type Measurable = { measureInWindow: (cb: (x: number, y: number, w: number, h: number) => void) => void };
+type Rect = { x: number; y: number; w: number; h: number };
+
+const targets = new Map<number, { key: string; node: Measurable }>();
+let nextId = 1;
+
+// ---- help mode on/off ----
+let on = false;
+const listeners = new Set<() => void>();
+export function setHelpMode(v: boolean) {
+  on = v;
+  listeners.forEach((l) => l());
+}
+export function useHelpMode() {
+  return useSyncExternalStore(
+    (l) => {
+      listeners.add(l);
+      return () => void listeners.delete(l);
+    },
+    () => on,
+  );
+}
+
+/** Attach to an element's outer view: `ref={useHelp('Split')}`. Keys are listed in helpText.ts. */
+export function useHelp(key: string) {
+  const id = useRef(0);
+  if (!id.current) id.current = nextId++;
+  const keyRef = useRef(key);
+  keyRef.current = key;
+  useEffect(() => () => void targets.delete(id.current), []);
+  return useCallback((node: unknown) => {
+    if (node && typeof (node as Measurable).measureInWindow === 'function') targets.set(id.current, { key: keyRef.current, node: node as Measurable });
+    else targets.delete(id.current);
+  }, []);
+}
+
+/** Wraps children in a measurable view (when the child has no ref of its own to give). */
+export function HelpArea({ k, style, children }: { k: string; style?: object; children: React.ReactNode }) {
+  const ref = useHelp(k);
+  return (
+    <View ref={ref as never} collapsable={false} style={style}>
+      {children}
+    </View>
+  );
+}
+
+const measure = (n: Measurable) => new Promise<Rect | null>((res) => n.measureInWindow((x, y, w, h) => res(w > 0 && h > 0 ? { x, y, w, h } : null)));
+
+/** Full-screen catcher shown in help mode (mount once, above everything). */
+export function HelpOverlay() {
+  const active = useHelpMode();
+  const [shown, setShown] = useState<{ key: string; r: Rect } | null>(null);
+  const { width: W, height: H } = useWindowDimensions();
+  useEffect(() => {
+    if (!active) setShown(null);
+  }, [active]);
+  if (!active) return null;
+
+  const tap = async (px: number, py: number) => {
+    const all = await Promise.all([...targets.values()].map(async (t) => ({ key: t.key, r: await measure(t.node) })));
+    const hits = all.filter((t) => t.r && px >= t.r.x && px <= t.r.x + t.r.w && py >= t.r.y && py <= t.r.y + t.r.h) as { key: string; r: Rect }[];
+    hits.sort((a, b) => a.r.w * a.r.h - b.r.w * b.r.h);
+    const hit = hits[0];
+    if (hit?.key === 'Help') return setHelpMode(false); // the ? button: leave help mode
+    setShown(hit ?? null);
+  };
+
+  const info = shown ? HELP[shown.key] : null;
+  // Bubble under the element, or above it when it's in the lower half.
+  const below = shown ? shown.r.y + shown.r.h / 2 < H / 2 : true;
+  return (
+    <View
+      style={[StyleSheet.absoluteFill, styles.catcher]}
+      onStartShouldSetResponder={() => true}
+      onResponderTerminationRequest={() => false}
+      onResponderRelease={(e) => {
+        const { pageX, pageY } = e.nativeEvent;
+        // measureInWindow and pageX/Y share the window's coordinates.
+        void tap(pageX, pageY);
+      }}
+    >
+      <View pointerEvents="none" style={[styles.banner, { left: W / 2 - 150 }]}>
+        <Text style={styles.bannerText}>HELP · tap anything · tap ? to finish</Text>
+      </View>
+      {shown ? (
+        <>
+          <View pointerEvents="none" style={[styles.outline, { left: shown.r.x - 3, top: shown.r.y - 3, width: shown.r.w + 6, height: shown.r.h + 6 }]} />
+          <View
+            pointerEvents="none"
+            style={[
+              styles.bubble,
+              below ? { top: Math.min(H - 160, shown.r.y + shown.r.h + 10) } : { bottom: Math.max(8, H - shown.r.y + 10) },
+            ]}
+          >
+            <Text style={styles.title}>{info?.title ?? shown.key}</Text>
+            <Text style={styles.text}>{info?.text ?? 'No help written for this yet.'}</Text>
+          </View>
+        </>
+      ) : null}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  catcher: { zIndex: 1000, elevation: 1000, backgroundColor: '#00000040' },
+  banner: { position: 'absolute', top: 6, width: 300, paddingVertical: 6, borderRadius: 16, backgroundColor: C.accent, alignItems: 'center' },
+  bannerText: { color: '#fff', fontSize: 12, fontWeight: '800', letterSpacing: 0.5 },
+  outline: { position: 'absolute', borderWidth: 2, borderColor: '#fff', borderRadius: 8 },
+  bubble: { position: 'absolute', left: 14, right: 14, backgroundColor: '#28292f', borderRadius: 10, borderWidth: 1, borderColor: '#ffffff30', padding: 14, gap: 6 },
+  title: { color: '#fff', fontSize: 15, fontWeight: '800' },
+  text: { color: '#dcdce4', fontSize: 13, lineHeight: 19 },
+});

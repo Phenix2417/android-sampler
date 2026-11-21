@@ -5,6 +5,7 @@ import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 
 import { C } from '../ui';
 import { activePattern, newPattern, Project } from './model';
 import { useStore } from './store';
+import { useHelp } from './help';
 
 /** Current-pattern drop-down (FL's pattern selector) with new / clone / delete. */
 export function PatternPicker({ style, small = false }: { style?: object; small?: boolean }) {
@@ -38,9 +39,11 @@ export function PatternPicker({ style, small = false }: { style?: object; small?
     });
   };
 
+  const helpRef = useHelp('Patterns');
   return (
     <>
       <Pressable
+        ref={helpRef as never}
         onPress={() => setOpen(true)}
         hitSlop={4}
         accessibilityRole="button"

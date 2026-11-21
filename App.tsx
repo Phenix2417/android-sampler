@@ -16,6 +16,7 @@ import { StoreProvider, useStore } from "./src/daw/store";
 import { WebRecorderHost } from "./src/daw/WebRecorder";
 import { notify, Transport } from "./src/daw/Transport";
 import { C } from "./src/ui";
+import { HelpArea, HelpOverlay, setHelpMode, useHelp, useHelpMode } from "./src/daw/help";
 
 type Tab = "song" | "tracks" | "piano" | "mixer" | "instrument";
 type IconName = ComponentProps<typeof MaterialCommunityIcons>["name"];
@@ -75,20 +76,7 @@ function App() {
       {focused ? null : (
         <View style={styles.tabs}>
           {TABS.map((t) => (
-            <Pressable
-              key={t.key}
-              onPress={() => setTab(t.key)}
-              style={[styles.tab, tab === t.key && styles.tabOn]}
-              accessibilityRole="tab"
-              accessibilityLabel={t.label}
-              accessibilityState={{ selected: tab === t.key }}
-            >
-              <MaterialCommunityIcons
-                name={t.icon}
-                size={24}
-                color={tab === t.key ? C.text : C.dim}
-              />
-            </Pressable>
+            <TabButton key={t.key} t={t} on={tab === t.key} onPress={() => setTab(t.key)} />
           ))}
         </View>
       )}
@@ -100,6 +88,8 @@ function App() {
         <View style={styles.content}>
           {/* Every page shows the pattern ruler; Tracks and the piano roll have their own. */}
           {tab !== "tracks" && tab !== "piano" ? <FitPatternRuler /> : null}
+          {/* Help mode: a tap on no particular control explains the page. */}
+          <HelpArea k={`Page ${TABS.find((x) => x.key === tab)!.label}`} style={{ flex: 1 }}>
           {tab === "song" ? (
             <Song onEditPattern={() => setTab("tracks")} />
           ) : tab === "tracks" ? (
@@ -117,6 +107,7 @@ function App() {
           ) : (
             <InstrumentPanel />
           )}
+          </HelpArea>
           <FloatingBar focused={focused} onToggle={() => setFocus((f) => !f)} />
           {opening ? (
             <View
@@ -131,7 +122,40 @@ function App() {
         </View>
         {sideBar ? null : <Transport />}
       </View>
+      <HelpOverlay />
     </SafeAreaView>
+  );
+}
+
+function TabButton({ t, on, onPress }: { t: (typeof TABS)[number]; on: boolean; onPress: () => void }) {
+  const ref = useHelp(`Tab ${t.label}`);
+  return (
+    <Pressable
+      ref={ref as never}
+      onPress={onPress}
+      style={[styles.tab, on && styles.tabOn]}
+      accessibilityRole="tab"
+      accessibilityLabel={t.label}
+      accessibilityState={{ selected: on }}
+    >
+      <MaterialCommunityIcons name={t.icon} size={24} color={on ? C.text : C.dim} />
+    </Pressable>
+  );
+}
+
+function BarButton({ icon, label, help, onPress, lit }: { icon: IconName; label: string; help: string; onPress: () => void; lit?: boolean }) {
+  const ref = useHelp(help);
+  return (
+    <Pressable
+      ref={ref as never}
+      onPress={onPress}
+      hitSlop={4}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      style={({ pressed }) => [styles.barBtn, lit && styles.barBtnLit, pressed && { opacity: 0.6, transform: [{ scale: 0.92 }] }]}
+    >
+      <MaterialCommunityIcons name={icon} size={22} color={C.text} />
+    </Pressable>
   );
 }
 
@@ -144,22 +168,13 @@ function FloatingBar({
 }) {
   const hasZoom = useHasZoom();
   const bottom = useFloatingBottom(); // height of any bottom bar / panel on the page
-  const btn = (icon: IconName, label: string, onPress: () => void) => (
-    <Pressable
-      onPress={onPress}
-      hitSlop={4}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      style={({ pressed }) => [
-        styles.barBtn,
-        pressed && { opacity: 0.6, transform: [{ scale: 0.92 }] },
-      ]}
-    >
-      <MaterialCommunityIcons name={icon} size={22} color={C.text} />
-    </Pressable>
-  );
+  const helpOn = useHelpMode();
+  const btn = (icon: IconName, label: string, onPress: () => void, help = label) => <BarButton icon={icon} label={label} help={help} onPress={onPress} />;
   return (
     <View style={[styles.bar, { bottom: bottom + 8 }]} pointerEvents="box-none">
+      {/* Help mode: then a tap on anything explains it. */}
+      <BarButton icon="help" label="Help" help="Help" lit={helpOn} onPress={() => setHelpMode(!helpOn)} />
+      <View style={styles.barSep} />
       {hasZoom ? (
         <>
           {btn("magnify-plus-outline", "Zoom in", () => zoomBy(1 / 0.7))}
@@ -172,6 +187,7 @@ function FloatingBar({
         focused ? "fullscreen-exit" : "fullscreen",
         focused ? "Show all controls" : "Enlarge",
         onToggle,
+        "Enlarge",
       )}
     </View>
   );
@@ -206,6 +222,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  barBtnLit: { backgroundColor: C.accent, borderRadius: 20 },
   barSep: { width: 24, height: 1, backgroundColor: "#ffffff22" },
   tabs: {
     flexDirection: "row",

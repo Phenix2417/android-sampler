@@ -14,6 +14,7 @@ import { LIGHT_BRIGHT, LIGHT_DIM, LIGHT_NEXT, LIGHT_OFF } from '../../modules/da
 import { getTransportNow, KIT_NAMES, useStore } from './store';
 import { SYNTH_DEFAULT, SYNTH_PARAMS, SYNTH_PRESETS, WAVE_NAMES } from './synth';
 import { notify, onTransportStop } from './Transport';
+import { useHelp } from './help';
 import { openWebRecorder } from './WebRecorder';
 
 export function InstrumentPanel() {
@@ -41,6 +42,8 @@ function SamplerPanel({ track }: { track: Track }) {
   const [selected, setSelected] = useState(0);
   const [loading, setLoading] = useState(false);
   const [editing, setEditing] = useState(false);
+  const screenHelp = useHelp('Screen');
+  const padsHelp = useHelp('Pads');
   const pad = track.pads[selected];
   const setPad = (i: number, patch: Partial<PadState>, record = true) =>
     updateTrack(track.id, (t) => ({ ...t, pads: t.pads.map((p, k) => (k === i ? { ...p, ...patch } : p)) }), record);
@@ -253,7 +256,7 @@ function SamplerPanel({ track }: { track: Track }) {
       )}
 
       {/* ---- screen ---- */}
-      <View style={styles.screen}>
+      <View ref={screenHelp as never} style={styles.screen}>
         <View style={styles.screenHead}>
           <Text style={styles.screenPad}>{padName(selected)}</Text>
           <Text style={styles.screenName} numberOfLines={1}>
@@ -389,7 +392,7 @@ function SamplerPanel({ track }: { track: Track }) {
       </View>
 
       {/* ---- pads ---- */}
-      <View style={styles.padArea} onLayout={(e) => setPadArea({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
+      <View ref={padsHelp as never} style={styles.padArea} onLayout={(e) => setPadArea({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
         {padSize > 0 ? pads : null}
       </View>
 
@@ -425,6 +428,8 @@ const MIN_SLICE = 64; // frames
  */
 function ChopPanel({ track, landscape }: { track: Track; landscape: boolean }) {
   const { updateTrack, beginGesture, endGesture } = useStore();
+  const screenHelp = useHelp('Screen');
+  const chopTypeHelp = useHelp('Chop type');
   // Each loaded sample is chopped on its own: its pad (src) is Slice 1 and its slices take the
   // pads after it. `cur` is the sample shown on the screen (the one whose pad was hit last).
   const stored = track.chops ?? (track.chop ? [{ ...track.chop, src: 0 }] : []);
@@ -771,7 +776,7 @@ function ChopPanel({ track, landscape }: { track: Track; landscape: boolean }) {
         </View>
 
         {/* ---- screen: the whole sample with numbered slice markers ---- */}
-        <View style={styles.screen}>
+        <View ref={screenHelp as never} style={styles.screen}>
           <View style={styles.screenHead}>
             <Text style={styles.screenPad}>{padName(src + s)}</Text>
             <Text style={styles.screenName} numberOfLines={1}>
@@ -857,6 +862,7 @@ function ChopPanel({ track, landscape }: { track: Track; landscape: boolean }) {
         {/* ---- chop: type (long-press in Threshold: set it on the strip), Split, Merge, Extract, Erase ---- */}
         <View style={[styles.tools, !hasSample && styles.unavailable]} pointerEvents={hasSample ? 'auto' : 'none'}>
           <Pressable
+            ref={chopTypeHelp as never}
             onPress={() => setType(CHOP_TYPES[(CHOP_TYPES.indexOf(chop.type) + 1) % CHOP_TYPES.length])}
             onLongPress={() => chop.type === 'threshold' && setFocus('threshold')}
             accessibilityLabel="Chop type"
@@ -907,9 +913,10 @@ function ChopPanel({ track, landscape }: { track: Track; landscape: boolean }) {
 
 function ChopPads(props: { track: Track; selected: number; lightColors: string[]; lightModes: number[]; onPadDown: (p: number) => void; onPadUp: (p: number) => void; landscape: boolean }) {
   const [area, setArea] = useState({ w: 0, h: 0 });
+  const padsHelp = useHelp('Pads');
   const size = Math.max(0, Math.min(area.w, area.h - (props.landscape ? 0 : 50)));
   return (
-    <View style={styles.padArea} onLayout={(e) => setArea({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
+    <View ref={padsHelp as never} style={styles.padArea} onLayout={(e) => setArea({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
       {size > 0 ? (
         <PadGrid
           slot={props.track.slot}
@@ -943,6 +950,7 @@ function TouchStrip(props: { label: string; onDrag: (d: number) => void; onZoomO
   // inside the strip on Android, which made the strip feel relative instead of absolute.
   type Measurable = { measure: (cb: (x: number, y: number, w: number, h: number, px: number, py: number) => void) => void };
   const ref = useRef<Measurable | null>(null);
+  const helpRef = useHelp('Touch strip');
   const offX = useRef(0);
   const measure = () =>
     ref.current?.measure((_x, _y, w, _h, px) => {
@@ -987,7 +995,10 @@ function TouchStrip(props: { label: string; onDrag: (d: number) => void; onZoomO
   );
   return (
     <View
-      ref={ref as never}
+      ref={((n: Measurable | null) => {
+        ref.current = n;
+        helpRef(n);
+      }) as never}
       collapsable={false}
       style={styles.strip}
       onLayout={(e) => {
@@ -1024,8 +1035,10 @@ type IconName = React.ComponentProps<typeof MaterialCommunityIcons>['name'];
 /** icon2: a second, smaller glyph beside the first (Tune = note + up/down arrow). */
 function ToolButton({ icon, icon2, badge, pointer, label, onPress, active, color = C.text }: { icon: IconName; icon2?: IconName; badge?: IconName; pointer?: 'S' | 'E'; label: string; onPress: () => void; active?: boolean; color?: string }) {
   const c = active ? color : '#d8d8de';
+  const ref = useHelp(label);
   return (
     <Pressable
+      ref={ref as never}
       onPress={onPress}
       hitSlop={3}
       accessibilityRole="button"
@@ -1083,8 +1096,9 @@ function FocusValue({ text, color, onDoubleTap }: { text: string; color: string;
 const padName = (p: number) => `A${String(p + 1).padStart(2, '0')}`;
 
 function MpcButton({ label, onPress, disabled, led, compact }: { label: string; onPress: () => void; disabled?: boolean; led?: boolean; compact?: boolean }) {
+  const ref = useHelp(label === 'LOADING' ? 'LOAD' : label);
   return (
-    <Pressable onPress={onPress} disabled={disabled} hitSlop={4} style={({ pressed }) => [styles.mpcBtn, compact && styles.mpcBtnCompact, pressed && styles.mpcBtnDown, disabled && { opacity: 0.35 }]}>
+    <Pressable ref={ref as never} onPress={onPress} disabled={disabled} hitSlop={4} style={({ pressed }) => [styles.mpcBtn, compact && styles.mpcBtnCompact, pressed && styles.mpcBtnDown, disabled && { opacity: 0.35 }]}>
       {led !== undefined ? <View style={[styles.led, led && styles.ledOn]} /> : null}
       <Text style={[styles.mpcBtnText, compact && styles.mpcBtnTextCompact]} numberOfLines={1}>
         {label}

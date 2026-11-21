@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from "react";
+import { useHelp } from "./help";
 import {
   Alert,
   PanResponder,
@@ -45,7 +46,8 @@ function Position() {
     const s = `${bar}.${beat}.${six}`;
     setText((p) => (p === s ? p : s));
   });
-  return <Text style={styles.position}>{text}</Text>;
+  const ref = useHelp("Position");
+  return <Text ref={ref as never} style={styles.position}>{text}</Text>;
 }
 
 /**
@@ -66,6 +68,7 @@ function TButton({
   color,
   disabled,
   accessibilityLabel,
+  help,
 }: {
   label: string;
   onPress: () => void;
@@ -74,9 +77,12 @@ function TButton({
   color?: string;
   disabled?: boolean;
   accessibilityLabel?: string;
+  help?: string;
 }) {
+  const ref = useHelp(help ?? accessibilityLabel ?? label);
   return (
     <Pressable
+      ref={ref as never}
       onPress={onPress}
       onLongPress={onLongPress}
       accessibilityRole="button"
@@ -320,6 +326,8 @@ export function Transport({ vertical = false }: { vertical?: boolean }) {
     }
   };
 
+  const modeRef = useHelp("Pattern / Song");
+  const bpmRef = useHelp("Tempo");
   const items = (
     <>
       <TButton label="■" onPress={stop} accessibilityLabel="Stop" />
@@ -335,8 +343,10 @@ export function Transport({ vertical = false }: { vertical?: boolean }) {
         onPress={() => (t.recording ? stopRecording() : startRecording())}
         active={t.recording}
         color={C.rec}
+        help="Record"
       />
       <Pressable
+        ref={modeRef as never}
         onPress={() => {
           // Switching between the pattern and the song starts from the top.
           Daw.setPosition(0);
@@ -355,7 +365,7 @@ export function Transport({ vertical = false }: { vertical?: boolean }) {
         </Text>
       </Pressable>
       <Position />
-      <View style={styles.bpm} {...bpmResponder.panHandlers}>
+      <View ref={bpmRef as never} style={styles.bpm} {...bpmResponder.panHandlers}>
         <Text style={styles.bpmValue}>{project.bpm}</Text>
         <Text style={styles.bpmLabel}>BPM ↕</Text>
       </View>
@@ -363,15 +373,17 @@ export function Transport({ vertical = false }: { vertical?: boolean }) {
         label="⟲"
         onPress={() => update((p) => ({ ...p, loopOn: !p.loopOn }))}
         active={project.loopOn}
+        help="Loop"
       />
       <TButton
         label="♩"
         onPress={() => update((p) => ({ ...p, metronome: !p.metronome }))}
         active={project.metronome}
+        help="Metronome"
       />
       <View style={{ flex: 1 }} />
-      <TButton label="↶" onPress={undo} disabled={!canUndo} />
-      <TButton label="↷" onPress={redo} disabled={!canRedo} />
+      <TButton label="↶" onPress={undo} disabled={!canUndo} help="Undo" />
+      <TButton label="↷" onPress={redo} disabled={!canRedo} help="Redo" />
     </>
   );
   if (vertical) {
