@@ -185,6 +185,7 @@ function SamplerPanel({ track }: { track: Track }) {
               key={key}
               icon={icon}
               icon2={key === 'tune' ? 'arrow-up-down' : undefined}
+              pointer={key === 'start' ? 'S' : key === 'end' ? 'E' : undefined}
               label={`Strip: ${key}`}
               active={focus === key}
               color={color}
@@ -440,7 +441,8 @@ function TouchStrip(props: { label: string; onDrag: (d: number) => void; onZoomO
 
 type IconName = React.ComponentProps<typeof MaterialCommunityIcons>['name'];
 /** icon2: a second, smaller glyph beside the first (Tune = note + up/down arrow). */
-function ToolButton({ icon, icon2, label, onPress, active, color = C.text }: { icon: IconName; icon2?: IconName; label: string; onPress: () => void; active?: boolean; color?: string }) {
+function ToolButton({ icon, icon2, pointer, label, onPress, active, color = C.text }: { icon: IconName; icon2?: IconName; pointer?: 'S' | 'E'; label: string; onPress: () => void; active?: boolean; color?: string }) {
+  const c = active ? color : '#d8d8de';
   return (
     <Pressable
       onPress={onPress}
@@ -449,10 +451,23 @@ function ToolButton({ icon, icon2, label, onPress, active, color = C.text }: { i
       accessibilityLabel={label}
       style={({ pressed }) => [styles.tool, active && { borderColor: color, backgroundColor: color + '2e' }, pressed && { opacity: 0.6 }]}
     >
-      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-        <MaterialCommunityIcons name={icon} size={20} color={active ? color : '#d8d8de'} />
-        {icon2 ? <MaterialCommunityIcons name={icon2} size={14} color={active ? color : '#d8d8de'} style={{ marginLeft: -2 }} /> : null}
-      </View>
+      {pointer ? (
+        // A waveform marker (head with its letter, line down) and an arrow into the sample.
+        <View style={{ flexDirection: pointer === 'S' ? 'row' : 'row-reverse', alignItems: 'center', gap: 1 }}>
+          <View style={{ alignItems: 'center' }}>
+            <View style={[styles.ptrHead, { backgroundColor: c }]}>
+              <Text style={styles.ptrLetter}>{pointer}</Text>
+            </View>
+            <View style={[styles.ptrLine, { backgroundColor: c }]} />
+          </View>
+          <MaterialCommunityIcons name={pointer === 'S' ? 'arrow-right' : 'arrow-left'} size={14} color={c} />
+        </View>
+      ) : (
+        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+          <MaterialCommunityIcons name={icon} size={20} color={c} />
+          {icon2 ? <MaterialCommunityIcons name={icon2} size={14} color={c} style={{ marginLeft: -2 }} /> : null}
+        </View>
+      )}
     </Pressable>
   );
 }
@@ -696,6 +711,9 @@ const styles = StyleSheet.create({
   params: { flexDirection: 'row', gap: 6 },
   tools: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   tool: { width: 40, height: 34, borderRadius: 6, backgroundColor: '#26272c', borderWidth: 1.5, borderColor: 'transparent', alignItems: 'center', justifyContent: 'center' },
+  ptrHead: { width: 10, height: 10, borderRadius: 2, alignItems: 'center', justifyContent: 'center' },
+  ptrLetter: { color: '#000', fontSize: 7, fontWeight: '900', lineHeight: 9 },
+  ptrLine: { width: 1.5, height: 14 },
   toolSep: { width: 1, height: 22, backgroundColor: '#3c3d44', marginHorizontal: 4 },
   chip: { flex: 1, borderRadius: 8, backgroundColor: C.panel, paddingVertical: 6, alignItems: 'center', borderWidth: 1.5, borderColor: 'transparent' },
   chipValue: { color: C.text, fontSize: 14, fontWeight: '700', fontVariant: ['tabular-nums'] },
