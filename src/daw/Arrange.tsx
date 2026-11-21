@@ -177,11 +177,15 @@ export function Arrange({ onOpenClip }: { onOpenClip: (clipId: string) => void }
     [],
   );
 
+  // Both zoom directions are anchored on the playhead: it keeps its place on screen (or is
+  // brought to the middle if it was off-screen).
   const zoom = (f: number) => {
-    const center = scrollTick + size.w / 2 / ppt;
     const next = Math.max(14 / BAR, Math.min(1600 / BAR, ppt * f));
+    const head = getTick();
+    const x = (head - scrollTick) * ppt;
+    const anchorX = x >= 0 && x <= size.w ? x : size.w / 2;
     setPpt(next);
-    setScrollTick(Math.max(0, center - size.w / 2 / next));
+    setScrollTick(Math.max(0, head - anchorX / next));
   };
 
   const addTrack = (type: TrackType) => {
