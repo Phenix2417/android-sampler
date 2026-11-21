@@ -83,7 +83,8 @@ export function NoteLane(props: {
   /** Full-screen view: its own open / closed state, closed to begin with. */
   full?: boolean;
   colorOf: (n: Note) => string;
-  selectedId: string | null;
+  /** Selected notes: highlighted; dragging one of them changes all of them together. */
+  selectedIds: string[];
   onEdit: (patches: Record<string, Partial<Note>>) => void;
   onBegin: () => void;
   onEnd: () => void;
@@ -115,7 +116,15 @@ export function NoteLane(props: {
   // The handle grabbed when the finger went down: it alone follows the finger until release,
   // even when the finger leaves the lane. The value moves with the finger (no jump on touch).
   // Outside the lane the finger moves the value more slowly (fine adjust), at one steady speed, and stays fine until release.
-  const drag = useRef<{ id: string | null; v: number; lastY: number; fine: boolean; stem?: boolean }>({ id: null, v: 0, lastY: 0, fine: false });
+  const drag = useRef<{ id: string | null; v: number; lastY: number; fine: boolean; stem?: boolean; v0?: number; group?: Record<string, number> }>({ id: null, v: 0, lastY: 0, fine: false });
+  /** The other selected notes' starting values, when the grabbed note is part of a multi-selection. */
+  const groupOf = (id: string) => {
+    const p = live.current;
+    if (p.selectedIds.length < 2 || !p.selectedIds.includes(id)) return undefined;
+    const out: Record<string, number> = {};
+    for (const n of p.notes) if (n.id !== id && p.selectedIds.includes(n.id) && n.tick < p.length) out[n.id] = liveAttr.current.get(n, p.step);
+    return out;
+  };
   const lastTap = useRef({ id: '', at: 0 });
   const box = useRef<{ x: number; y: number; w: number; h: number } | null>(null);
   const area = useRef<{ measureInWindow: (cb: (x: number, y: number, w: number, h: number) => void) => void } | null>(null);
@@ -162,6 +171,19 @@ export function NoteLane(props: {
     const patch = a.set(v, n, p.step);
     draft.current[d.id] = { ...draft.current[d.id], ...patch };
     pending.current[d.id] = { ...pending.current[d.id], ...patch };
+    // The rest of a multi-selection moves by the same amount.
+    if (d.group) {
+      const delta = d.v - (d.v0 ?? d.v);
+      for (const id in d.group) {
+        const m0 = p.notes.find((q) => q.id === id);
+        if (!m0) continue;
+        let w = Math.max(0, Math.min(1, d.group[id] + delta));
+        if (a.bipolar && Math.abs(w - 0.5) < 0.012) w = 0.5;
+        const pt = a.set(w, { ...m0, ...draft.current[id] }, p.step);
+        draft.current[id] = { ...draft.current[id], ...pt };
+        pending.current[id] = { ...pending.current[id], ...pt };
+      }
+    }
     if (!timer.current) timer.current = setTimeout(flush, 70);
     setReadout(`${a.name}: ${a.show({ ...n, ...patch }, p.step)}`);
     if (raf.current === null) {
@@ -187,7 +209,8 @@ export function NoteLane(props: {
     const p = live.current;
     const n = p.notes.find((q) => q.id === id);
     if (!n || n.tick >= p.length) return false;
-    drag.current = { id, v: liveAttr.current.get(n, p.step), lastY: pageY, fine: true };
+    const v0 = liveAttr.current.get(n, p.step);
+    drag.current = { id, v: v0, v0, lastY: pageY, fine: true, group: groupOf(id) };
     draft.current = {};
     p.onBegin();
     setGrabbed(id);
@@ -223,10 +246,10 @@ export function NoteLane(props: {
           // Away from any handle with a note selected: slide to change the selected note.
           if (!best) {
             drag.current = { id: null, v: 0, lastY: 0, fine: false };
-            if (p.selectedId) grabAt(p.selectedId, e.nativeEvent.pageY);
+            if (p.selectedIds.length) grabAt(p.selectedIds[0], e.nativeEvent.pageY);
             return;
           }
-          drag.current = { id: best.id, v: best.v, lastY: e.nativeEvent.pageY, fine: false, stem: true };
+          drag.current = { id: best.id, v: best.v, v0: best.v, lastY: e.nativeEvent.pageY, fine: false, stem: true, group: groupOf(best.id) };
           draft.current = {};
           p.onBegin();
           setGrabbed(best.id);
@@ -267,7 +290,7 @@ export function NoteLane(props: {
   if (ppt > 0) for (let t = Math.floor(scrollX / PPQ) * PPQ; (t - scrollX) * ppt < 2000; t += PPQ) beats.push(t);
   // Selected note last, so its stem is on top.
   // Grabbed, then selected note drawn last, so its stem is on top.
-  const top = (n: Note) => (n.id === grabbed ? 2 : n.id === props.selectedId ? 1 : 0);
+  const top = (n: Note) => (n.id === grabbed ? 2 : props.selectedIds.includes(n.id) ? 1 : 0);
   const shown = notes
     .map((n) => (draft.current[n.id] ? { ...n, ...draft.current[n.id] } : n))
     .filter((n) => n.tick < length).sort((a, b) => (top(a) - top(b) || a.vel - b.vel));
@@ -311,7 +334,7 @@ export function NoteLane(props: {
               if (x < -10 || x > 3000) return null;
               const y = yOf(attr.get(n, step));
               const col = props.colorOf(n);
-              const sel = n.id === props.selectedId || n.id === grabbed;
+              const sel = props.selectedIds.includes(n.id) || n.id === grabbed;
               return (
                 <React.Fragment key={n.id}>
                   <View style={[styles.stem, { left: x + 2, top: Math.min(y, base), height: Math.max(1, Math.abs(base - y)), backgroundColor: col }]} />

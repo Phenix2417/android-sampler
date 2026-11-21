@@ -100,8 +100,13 @@ function Editor({
       return !pat || t === pat ? p : { ...p, patterns: p.patterns.map((x) => (x.id === pat.id ? t! : x)) };
     }, false);
 
-  const [selectedNote, setSelectedNote] = useState<string | null>(null);
-  const selRef = useRef<string | null>(null);
+  /** Selected notes: one from a tap, several from a long-press box on empty space. */
+  const [sel, setSel] = useState<string[]>([]);
+  const selRef = useRef<string[]>([]);
+  const setSelectedNote = (id: string | null) => setSel(id ? [id] : []);
+  const selKey = sel.join(',');
+  /** Long-press on empty space then drag: the selection box, in pattern coordinates (ticks / rows). */
+  const [box, setBox] = useState<{ t0: number; r0: number; t1: number; r1: number } | null>(null);
   const lastTap = useRef({ id: '', at: 0 });
   const laneApi = useRef<NoteLaneApi | null>(null);
   /** A note is being dragged: the bubble hides until it is let go. */
@@ -113,7 +118,7 @@ function Editor({
     if (v) setBubbleOpen(false);
   };
   /** The bubble and move handle wait out the double-tap window, so a double-tap delete never flashes them. */
-  const [bubbleFor, setBubbleFor] = useState<string | null>(null);
+  const [bubbleFor, setBubbleFor] = useState<string>('');
   const bubbleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   /** Selecting a note shows its move handle; tapping the selected note shows its bubble. */
   const [bubbleOpen, setBubbleOpen] = useState(false);
@@ -127,24 +132,44 @@ function Editor({
   };
   useEffect(() => {
     if (bubbleTimer.current) clearTimeout(bubbleTimer.current);
-    if (!selectedNote) {
-      setBubbleFor(null);
+    if (!selKey) {
+      setBubbleFor('');
       setBubbleOpen(false);
       return;
     }
-    bubbleTimer.current = setTimeout(() => setBubbleFor(selectedNote), 300);
+    bubbleTimer.current = setTimeout(() => setBubbleFor(selKey), 300);
     return () => {
       if (bubbleTimer.current) clearTimeout(bubbleTimer.current);
     };
-  }, [selectedNote]);
-  selRef.current = selectedNote;
+  }, [selKey]);
+  selRef.current = sel;
+  /** Moves the given notes by whole grid steps / rows from where they started (kept inside the part). */
+  const moveGroup = (orig: Record<string, { tick: number; row: number }>, dt: number, dr: number) => {
+    const v = live.current;
+    const os = Object.values(orig);
+    if (!os.length) return;
+    const minT = Math.min(...os.map((o) => o.tick));
+    const maxT = Math.max(...os.map((o) => o.tick));
+    const minR = Math.min(...os.map((o) => o.row));
+    const maxR = Math.max(...os.map((o) => o.row));
+    const t = Math.max(-minT, Math.min(v.clip.length - v.step - maxT, dt));
+    const r = Math.max(-minR, Math.min(v.rows.length - 1 - maxR, dr));
+    setClip((c) => ({ ...c, notes: c.notes.map((x) => (orig[x.id] ? { ...x, tick: orig[x.id].tick + t, pitch: v.rows[orig[x.id].row + r] } : x)) }), false);
+    return r;
+  };
+  const origOf = (ids: string[]) => {
+    const v = live.current;
+    const o: Record<string, { tick: number; row: number }> = {};
+    for (const n of v.clip.notes) if (ids.includes(n.id)) o[n.id] = { tick: n.tick, row: v.rows.indexOf(n.pitch) };
+    return o;
+  };
 
   const preview = (pitch: number, vel = live.current.velocity, pan = 0, cents = 0) => {
     Daw.previewNote(live.current.track.slot, pitch, vel, pan, cents);
     setTimeout(() => Daw.noteOff(live.current.track.slot, pitch), 220);
   };
 
-  type G = { mode: 'scroll' | 'move' | 'resize' | 'attr' | 'none'; id?: string; x: number; y: number; moved: boolean; t0: number; len0: number; p0: number; sx: number; sy: number; tick: number; pitch: number; dx: number; dy: number; edge: number };
+  type G = { mode: 'scroll' | 'move' | 'resize' | 'attr' | 'box' | 'none'; group?: Record<string, { tick: number; row: number }>; id?: string; x: number; y: number; moved: boolean; t0: number; len0: number; p0: number; sx: number; sy: number; tick: number; pitch: number; dx: number; dy: number; edge: number };
   const g = useRef<G>({ mode: 'none', x: 0, y: 0, moved: false, t0: 0, len0: 0, p0: 0, sx: 0, sy: 0, tick: 0, pitch: 0, dx: 0, dy: 0, edge: 0 });
   const edgeTimer = useRef<ReturnType<typeof setInterval> | null>(null);
   /** The view stops 2 beats past the end of the pattern (where the ghost notes are). */
@@ -172,6 +197,11 @@ function Editor({
       return;
     }
     if (st.mode !== 'move') return;
+    if (st.group) {
+      // Dragging a note of a multi-selection moves the whole selection.
+      moveGroup(st.group, snap(st.t0 + shift) - st.t0, Math.floor((st.y + st.dy + v.scroll.y) / v.rowH) - Math.floor((st.y + st.sy) / v.rowH));
+      return;
+    }
     const tick = Math.max(0, Math.min(64 * BAR - v.step, v.clip.length + GHOST - v.step, snap(st.t0 + shift)));
     const rowIdx = Math.max(0, Math.min(v.rows.length - 1, Math.floor((st.y + st.dy + v.scroll.y) / v.rowH)));
     const pitch = v.rows[rowIdx];
@@ -198,6 +228,16 @@ function Editor({
           g.current = { mode: 'scroll', x, y, moved: false, t0: 0, len0: 0, p0: pitch, sx: v.scroll.x, sy: v.scroll.y, tick, pitch, dx: 0, dy: 0, edge: 0 };
           longPressed.current = false;
           cancelPress();
+          if (!note) {
+            // Long-press empty space: start a selection box from here.
+            pressTimer.current = setTimeout(() => {
+              pressTimer.current = null;
+              if (g.current.moved) return;
+              g.current.mode = 'box';
+              const r = Math.floor((y + v.scroll.y) / v.rowH);
+              setBox({ t0: tick, r0: r, t1: tick, r1: r });
+            }, 450);
+          }
           if (note) {
             const id = note.id;
             pressTimer.current = setTimeout(() => {
@@ -211,13 +251,21 @@ function Editor({
           }
           if (note) {
             const edge = (note.tick + note.length - tick) * v.ppt < 12;
-            g.current = { ...g.current, mode: edge ? 'resize' : 'move', id: note.id, t0: note.tick, len0: note.length, p0: note.pitch };
+            const inGroup = !edge && selRef.current.length > 1 && selRef.current.includes(note.id);
+            g.current = { ...g.current, mode: edge ? 'resize' : 'move', id: note.id, t0: note.tick, len0: note.length, p0: note.pitch, group: inGroup ? origOf(selRef.current) : undefined };
             beginGesture();
           }
         },
         onPanResponderMove: (_e, s) => {
           const v = live.current;
           const st = g.current;
+          if (st.mode === 'box') {
+            st.moved = true;
+            const t1 = v.scroll.x + (st.x + s.dx) / v.ppt;
+            const r1 = Math.floor((st.y + s.dy + v.scroll.y) / v.rowH);
+            setBox((b) => (b ? { ...b, t1, r1 } : b));
+            return;
+          }
           if (st.mode === 'attr') {
             if (!st.moved && (Math.abs(s.dx) > 4 || Math.abs(s.dy) > 4)) st.moved = true;
             if (st.moved) laneApi.current?.move(s.moveX, s.moveY);
@@ -227,7 +275,7 @@ function Editor({
             st.moved = true;
             cancelPress();
             // Scrolling keeps the selection; dragging another note drops it.
-            if (selRef.current && st.id && selRef.current !== st.id) setSelectedNote(null);
+            if (selRef.current.length && st.id && !selRef.current.includes(st.id)) setSelectedNote(null);
             if (st.mode === 'move' || st.mode === 'resize') setMoving(st.mode === 'resize' ? 'len' : 'move');
           }
           if (!st.moved) return;
@@ -263,6 +311,28 @@ function Editor({
           cancelPress();
           const v = live.current;
           const st = g.current;
+          if (st.mode === 'box') {
+            // Select every note the box touches, and show the bubble for them.
+            setBox((b) => {
+              if (b) {
+                const ta = Math.min(b.t0, b.t1), tb = Math.max(b.t0, b.t1);
+                const ra = Math.min(b.r0, b.r1), rb = Math.max(b.r0, b.r1);
+                const ids = v.clip.notes
+                  .filter((n) => {
+                    const r = v.rows.indexOf(n.pitch);
+                    return n.tick < v.clip.length && r >= ra && r <= rb && n.tick < tb && n.tick + n.length > ta;
+                  })
+                  .map((n) => n.id);
+                setSel(ids);
+                if (ids.length) {
+                  setBubbleFor(ids.join(','));
+                  setBubbleOpen(true);
+                }
+              }
+              return null;
+            });
+            return;
+          }
           if (st.mode === 'attr') {
             laneApi.current?.release();
             if (st.moved) return;
@@ -295,12 +365,12 @@ function Editor({
             }
             lastTap.current = { id: st.id, at: now };
             const n = v.clip.notes.find((x) => x.id === st.id);
-            if (selRef.current !== st.id) setBubbleOpen(false);
+            if (!(selRef.current.length === 1 && selRef.current[0] === st.id)) setBubbleOpen(false);
             setSelectedNote(st.id);
             if (n) preview(n.pitch, n.vel, n.pan ?? 0, n.cents ?? 0);
             return;
           }
-          if (selRef.current) {
+          if (selRef.current.length) {
             // With a note selected, a tap elsewhere only deselects it (no new note).
             setSelectedNote(null);
             return;
@@ -318,6 +388,7 @@ function Editor({
           setMoving(false);
           cancelPress();
           if (g.current.mode === 'attr') laneApi.current?.release();
+          if (g.current.mode === 'box') setBox(null);
           if (g.current.mode === 'move' || g.current.mode === 'resize') endGesture();
         },
       }),
@@ -326,7 +397,7 @@ function Editor({
   );
 
   // The move handle after the selected note: drags it in time (by grid steps) and pitch (by rows).
-  const mv = useRef({ id: '', t0: 0, r0: 0 });
+  const mv = useRef<{ id: string; orig: Record<string, { tick: number; row: number }>; dt: number; dr: number }>({ id: '', orig: {}, dt: 0, dr: 0 });
   const moveHelp = useHelp('Note move');
   const moveResponder = useMemo(
     () =>
@@ -335,10 +406,9 @@ function Editor({
         onMoveShouldSetPanResponder: () => true,
         onPanResponderTerminationRequest: () => false,
         onPanResponderGrant: () => {
-          const v = live.current;
-          const n = v.clip.notes.find((x) => x.id === selRef.current);
-          if (!n) return;
-          mv.current = { id: n.id, t0: n.tick, r0: v.rows.indexOf(n.pitch) };
+          const orig = origOf(selRef.current);
+          if (!Object.keys(orig).length) return;
+          mv.current = { id: 'group', orig, dt: 0, dr: 0 };
           setMoving('move');
           beginGesture();
         },
@@ -346,12 +416,19 @@ function Editor({
           const v = live.current;
           const m = mv.current;
           if (!m.id) return;
-          const tick = Math.max(0, Math.min(v.clip.length - v.step, Math.round((m.t0 + gs.dx / v.ppt) / v.step) * v.step));
-          const pitch = v.rows[Math.max(0, Math.min(v.rows.length - 1, m.r0 + Math.round(gs.dy / v.rowH)))];
-          const cur = v.clip.notes.find((x) => x.id === m.id);
-          if (!cur || (cur.tick === tick && cur.pitch === pitch)) return;
-          if (cur.pitch !== pitch) preview(pitch, cur.vel, cur.pan ?? 0, cur.cents ?? 0);
-          setClip((c) => ({ ...c, notes: c.notes.map((x) => (x.id === m.id ? { ...x, tick, pitch } : x)) }), false);
+          const dt = Math.round(gs.dx / v.ppt / v.step) * v.step;
+          const dr = Math.round(gs.dy / v.rowH);
+          if (dt === m.dt && dr === m.dr) return;
+          const rowMoved = dr !== m.dr;
+          m.dt = dt;
+          m.dr = dr;
+          const r = moveGroup(m.orig, dt, dr);
+          // One note: play it at its new pitch.
+          const ids = Object.keys(m.orig);
+          if (rowMoved && ids.length === 1 && r !== undefined) {
+            const n = v.clip.notes.find((x) => x.id === ids[0]);
+            if (n) preview(v.rows[m.orig[ids[0]].row + r], n.vel, n.pan ?? 0, n.cents ?? 0);
+          }
         },
         onPanResponderRelease: () => {
           if (!mv.current.id) return;
@@ -372,7 +449,7 @@ function Editor({
   );
 
   // The length handle under the selected note's end: drags its length by grid steps.
-  const ln = useRef({ id: '', len0: 0 });
+  const ln = useRef<{ id: string; len0: Record<string, number> }>({ id: '', len0: {} });
   const lenHelp = useHelp('Note length');
   const lenResponder = useMemo(
     () =>
@@ -381,9 +458,10 @@ function Editor({
         onMoveShouldSetPanResponder: () => true,
         onPanResponderTerminationRequest: () => false,
         onPanResponderGrant: () => {
-          const n = live.current.clip.notes.find((x) => x.id === selRef.current);
-          if (!n) return;
-          ln.current = { id: n.id, len0: n.length };
+          const len0: Record<string, number> = {};
+          for (const n of live.current.clip.notes) if (selRef.current.includes(n.id)) len0[n.id] = n.length;
+          if (!Object.keys(len0).length) return;
+          ln.current = { id: 'group', len0 };
           setMoving('len');
           beginGesture();
         },
@@ -391,11 +469,8 @@ function Editor({
           const v = live.current;
           const l = ln.current;
           if (!l.id) return;
-          const cur = v.clip.notes.find((x) => x.id === l.id);
-          if (!cur) return;
-          const len = Math.max(v.step, Math.min(v.clip.length - cur.tick, Math.round((l.len0 + gs.dx / v.ppt) / v.step) * v.step));
-          if (len === cur.length) return;
-          setClip((c) => ({ ...c, notes: c.notes.map((x) => (x.id === l.id ? { ...x, length: len } : x)) }), false);
+          const d = Math.round(gs.dx / v.ppt / v.step) * v.step;
+          setClip((c) => ({ ...c, notes: c.notes.map((x) => (l.len0[x.id] !== undefined ? { ...x, length: Math.max(v.step, Math.min(c.length - x.tick, l.len0[x.id] + d)) } : x)) }), false);
         },
         onPanResponderRelease: () => {
           if (!ln.current.id) return;
@@ -529,7 +604,7 @@ function Editor({
                     style={[
                       styles.note,
                       { left: (n.tick - scroll.x) * ppt, top: row * rowH - scroll.y + 1, width: w, height: h, backgroundColor: col + '38', borderColor: col, opacity: 0.55 + n.vel * 0.45 },
-                      n.id === selectedNote && styles.noteSel,
+                      sel.includes(n.id) && styles.noteSel,
                     ]}
                   >
                     <NoteWave track={track} pad={n.pitch - PAD_BASE_NOTE} ticks={n.length} width={w} height={h} bpm={project.bpm} color={col} />
@@ -542,69 +617,101 @@ function Editor({
                   style={[
                     styles.note,
                     { left: (n.tick - scroll.x) * ppt, top: row * rowH - scroll.y + 1, width: w, height: h, backgroundColor: SYNTH_NOTE_COLOR, opacity: 0.45 + n.vel * 0.55 },
-                    n.id === selectedNote && styles.noteSel,
+                    sel.includes(n.id) && styles.noteSel,
                   ]}
                 />
               );
             })}
             <ClipPlayhead clipStart={clip.start} clipLength={clip.length} ppt={ppt} scrollX={scroll.x} mirrorOn={!hideGhost} />
           </View>
+          {box ? (
+            <View
+              pointerEvents="none"
+              style={[
+                styles.selBox,
+                {
+                  left: (Math.min(box.t0, box.t1) - scroll.x) * ppt,
+                  top: Math.min(box.r0, box.r1) * rowH - scroll.y,
+                  width: Math.abs(box.t1 - box.t0) * ppt,
+                  height: (Math.abs(box.r1 - box.r0) + 1) * rowH,
+                },
+              ]}
+            />
+          ) : null}
           {(() => {
-            // Selected note: a bubble of actions above it and a move handle right after it.
-            const n = clip.notes.find((x) => x.id === selectedNote);
-            const row = n ? rows.indexOf(n.pitch) : -1;
-            if (!n || row < 0 || n.tick >= clip.length || bubbleFor !== n.id) return null;
-            const left = (n.tick - scroll.x) * ppt;
-            const w = Math.max(4, n.length * ppt - 1);
-            const top = row * rowH - scroll.y;
+            // Selected notes: a bubble of actions above them, a move handle after them and a
+            // length handle under the end of the last one.
+            const ns = clip.notes.filter((x) => sel.includes(x.id) && x.tick < clip.length && rows.includes(x.pitch));
+            if (!ns.length || bubbleFor !== selKey) return null;
+            const ids = ns.map((x) => x.id);
+            const rowsOf = ns.map((x) => rows.indexOf(x.pitch));
+            const minT = Math.min(...ns.map((x) => x.tick));
+            const last = ns.reduce((a, x) => (x.tick + x.length > a.tick + a.length ? x : a), ns[0]);
+            const left = (minT - scroll.x) * ppt;
+            const right = (last.tick + last.length - scroll.x) * ppt - 1;
+            const top = Math.min(...rowsOf) * rowH - scroll.y;
+            const bottom = (Math.max(...rowsOf) + 1) * rowH - scroll.y;
+            const lastBottom = (rows.indexOf(last.pitch) + 1) * rowH - scroll.y;
+            const color = drum ? padColor(track, last.pitch) : SYNTH_NOTE_COLOR;
             const bw = 4 * 44 + 3 * 6;
-            const bx = Math.max(4, Math.min(size.w - bw - 4, left + w / 2 - bw / 2));
+            const bx = Math.max(4, Math.min(size.w - bw - 4, (left + right) / 2 - bw / 2));
             const above = top - 50 >= 0;
-            const by = above ? top - 50 : top + rowH + 14;
+            const by = above ? top - 50 : bottom + 14;
+            const edit = (fn: (x: Note, len: number) => Partial<Note>) => setClip((c) => ({ ...c, notes: c.notes.map((x) => (ids.includes(x.id) ? { ...x, ...fn(x, c.length) } : x)) }));
             return (
               <>
-                {moving || !bubbleOpen ? null : <View style={[styles.noteBubble, { left: bx, top: by, width: bw }]}>
-                  <NoteBtn icon="arrow-collapse-horizontal" help="Note shorter" onPress={() => setClip((c) => ({ ...c, notes: c.notes.map((x) => (x.id === n.id ? { ...x, length: Math.max(step, x.length - step) } : x)) }))} />
-                  <NoteBtn icon="arrow-expand-horizontal" help="Note longer" onPress={() => setClip((c) => ({ ...c, notes: c.notes.map((x) => (x.id === n.id ? { ...x, length: Math.min(c.length - x.tick, x.length + step) } : x)) }))} />
-                  <NoteBtn
-                    icon="content-copy"
-                    help="Note duplicate"
-                    onPress={() => {
-                      const copy = { ...n, id: uid('n'), tick: Math.min(clip.length - step, n.tick + n.length) };
-                      setClip((c) => ({ ...c, notes: [...c.notes, copy] }));
-                      setSelectedNote(copy.id);
-                    }}
-                  />
-                  <NoteBtn
-                    icon="trash-can-outline"
-                    help="Note delete"
-                    danger
-                    onPress={() => {
-                      setClip((c) => ({ ...c, notes: c.notes.filter((x) => x.id !== n.id) }));
-                      setSelectedNote(null);
-                    }}
-                  />
-                </View>}
-                {moving === 'len' ? null : <View
-                  ref={moveHelp as never}
-                  accessibilityLabel="Move note"
-                  {...moveResponder.panHandlers}
-                  style={[styles.moveHandle, { left: left + w + 12, top: top + rowH / 2 - 15, backgroundColor: drum ? padColor(track, n.pitch) : SYNTH_NOTE_COLOR }]}
-                >
-                  <MaterialCommunityIcons name="cursor-move" size={18} color="#111" />
-                </View>}
-                {/* Length handle: hangs under the note's end. */}
-                {moving === 'move' ? null : <>
-                <View pointerEvents="none" style={[styles.lenStem, { left: left + w - 1, top: top + rowH - 1 }]} />
-                <View
-                  ref={lenHelp as never}
-                  accessibilityLabel="Note length"
-                  {...lenResponder.panHandlers}
-                  style={[styles.lenHandle, { left: left + w - 15, top: top + rowH + 12, backgroundColor: drum ? padColor(track, n.pitch) : SYNTH_NOTE_COLOR }]}
-                >
-                  <MaterialCommunityIcons name="arrow-left-right" size={18} color="#111" />
-                </View>
-                </>}
+                {moving || !bubbleOpen ? null : (
+                  <View style={[styles.noteBubble, { left: bx, top: by, width: bw }]}>
+                    <NoteBtn icon="arrow-collapse-horizontal" help="Note shorter" onPress={() => edit((x) => ({ length: Math.max(step, x.length - step) }))} />
+                    <NoteBtn icon="arrow-expand-horizontal" help="Note longer" onPress={() => edit((x, len) => ({ length: Math.min(len - x.tick, x.length + step) }))} />
+                    <NoteBtn
+                      icon="content-copy"
+                      help="Note duplicate"
+                      onPress={() => {
+                        // Copies go right after the selection (as a block) and become the selection.
+                        const span = Math.max(step, last.tick + last.length - minT);
+                        const copies = ns.filter((x) => x.tick + span < clip.length).map((x) => ({ ...x, id: uid('n'), tick: x.tick + span }));
+                        if (!copies.length) return;
+                        setClip((c) => ({ ...c, notes: [...c.notes, ...copies] }));
+                        setSel(copies.map((x) => x.id));
+                      }}
+                    />
+                    <NoteBtn
+                      icon="trash-can-outline"
+                      help="Note delete"
+                      danger
+                      onPress={() => {
+                        setClip((c) => ({ ...c, notes: c.notes.filter((x) => !ids.includes(x.id)) }));
+                        setSelectedNote(null);
+                      }}
+                    />
+                    {ns.length > 1 ? <Text style={styles.selCount}>{ns.length} notes</Text> : null}
+                  </View>
+                )}
+                {moving === 'len' ? null : (
+                  <View
+                    ref={moveHelp as never}
+                    accessibilityLabel="Move note"
+                    {...moveResponder.panHandlers}
+                    style={[styles.moveHandle, { left: right + 12, top: (top + bottom) / 2 - 15, backgroundColor: color }]}
+                  >
+                    <MaterialCommunityIcons name="cursor-move" size={18} color="#111" />
+                  </View>
+                )}
+                {/* Length handle: hangs under the end of the last note. */}
+                {moving === 'move' ? null : (
+                  <>
+                    <View pointerEvents="none" style={[styles.lenStem, { left: right, top: lastBottom - 1, height: bottom - lastBottom + 14 }]} />
+                    <View
+                      ref={lenHelp as never}
+                      accessibilityLabel="Note length"
+                      {...lenResponder.panHandlers}
+                      style={[styles.lenHandle, { left: right - 14, top: bottom + 12, backgroundColor: color }]}
+                    >
+                      <MaterialCommunityIcons name="arrow-left-right" size={18} color="#111" />
+                    </View>
+                  </>
+                )}
               </>
             );
           })()}
@@ -621,7 +728,7 @@ function Editor({
         step={step}
         keysWidth={KEYS_W}
         colorOf={(x) => (drum ? padColor(track, x.pitch) : SYNTH_NOTE_COLOR)}
-        selectedId={selectedNote}
+        selectedIds={sel}
         onEdit={(patches) => setClip((c) => ({ ...c, notes: c.notes.map((x) => (patches[x.id] ? { ...x, ...patches[x.id] } : x)) }), false)}
         onBegin={beginGesture}
         onEnd={endGesture}
@@ -686,6 +793,8 @@ const styles = StyleSheet.create({
   noteBtnDanger: { backgroundColor: '#6e2626' },
   lenStem: { position: 'absolute', width: 2, height: 14, backgroundColor: '#fff' },
   lenHandle: { position: 'absolute', width: 30, height: 30, borderRadius: 15, borderWidth: 2, borderColor: '#fff', alignItems: 'center', justifyContent: 'center' },
+  selBox: { position: 'absolute', borderWidth: 1.5, borderColor: '#ffffffcc', backgroundColor: '#ffffff1f' },
+  selCount: { position: 'absolute', left: '100%', marginLeft: 8, top: 9, color: C.dim, fontSize: 13, fontWeight: '700', width: 80 },
   moveHandle: { position: 'absolute', width: 30, height: 30, borderRadius: 15, borderWidth: 2, borderColor: '#fff', alignItems: 'center', justifyContent: 'center' },
   rulerRow: { flexDirection: 'row', height: RULER_H },
   rulerCorner: { width: KEYS_W, backgroundColor: C.panel, borderBottomWidth: 1, borderBottomColor: C.line, borderRightWidth: 1, borderRightColor: C.line },
