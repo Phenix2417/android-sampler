@@ -107,13 +107,14 @@ function SamplerPanel({ track }: { track: Track }) {
   useEffect(() => setView({ s: 0, e: frames }), [selected, pad.version, frames]);
   const vs = Math.max(0, Math.min(view.s, frames));
   const ve = view.e > vs ? Math.min(view.e, frames) : frames;
-  const zoomBy = (f: number, from = { s: vs, e: ve }) => {
+  const zoomBy = (f: number, from?: { s: number; e: number }) => {
     if (!frames) return;
     // Zoom around the marker being edited (End when End is focused, else Start).
     const anchor = focus === 'end' ? end : start;
-    const [vs, ve] = [from.s, from.e];
-    const span = Math.max(256, Math.min(frames, (ve - vs) / f));
-    let s0 = anchor - ((anchor - vs) / (ve - vs)) * span;
+    const v0 = from ? from.s : vs;
+    const v1 = from ? from.e : ve;
+    const span = Math.max(256, Math.min(frames, (v1 - v0) / f));
+    let s0 = anchor - ((anchor - v0) / (v1 - v0)) * span;
     s0 = Math.max(0, Math.min(frames - span, s0));
     setView({ s: s0, e: s0 + span });
   };
@@ -234,7 +235,13 @@ function SamplerPanel({ track }: { track: Track }) {
               if (pad.gate) setTimeout(() => Daw.noteOff(track.slot, PAD_BASE_NOTE + selected), 400);
               runPlayhead(selected);
             }}
-            noDrag
+            panOnly
+            onScroll={(ns) => {
+              // Slide to move the whole waveform inside the frame (zoom level kept).
+              const span = ve - vs;
+              const s0 = Math.max(0, Math.min(frames - span, ns));
+              setView({ s: s0, e: s0 + span });
+            }}
             onMarkerMove={(i, f) => {
               setFocus(i === 0 ? 'start' : 'end'); // the strip follows the marker being moved
               if (i === 0) setPad(selected, { start: Math.max(0, Math.min(f, end - 64)) }, false);

@@ -28,6 +28,8 @@ type Props = {
   grabNearest?: boolean;
   /** Sliding on the waveform does nothing (taps still work). */
   noDrag?: boolean;
+  /** Sliding anywhere scrolls the view (markers are never grabbed); taps still work. */
+  panOnly?: boolean;
   onTap?: (frame: number) => void;
   onMarkerMove?: (index: number, frame: number) => void;
   onScroll?: (newViewStart: number) => void;
@@ -83,7 +85,7 @@ export function Waveform(props: Props) {
           let best = -1;
           let bestDist = p.grabNearest ? Infinity : HANDLE_SLOP;
           p.markers.forEach((m, i) => {
-            if (!m.draggable) return;
+            if (!m.draggable || p.panOnly) return;
             const d = Math.abs(((m.frame - p.viewStart) / s) * w - x);
             if (d <= bestDist) {
               best = i;
