@@ -21,6 +21,11 @@ type Props = {
   /** Highlight [start, end) (selected slice). */
   highlight?: [number, number];
   cursor?: number;
+  /**
+   * Slide anywhere: the nearest draggable marker moves by how far the finger slides (relative,
+   * like a trackpad), instead of only grabbing a marker under the finger.
+   */
+  grabNearest?: boolean;
   onTap?: (frame: number) => void;
   onMarkerMove?: (index: number, frame: number) => void;
   onScroll?: (newViewStart: number) => void;
@@ -56,8 +61,9 @@ export function Waveform(props: Props) {
   const live = useRef({ props, width, span });
   live.current = { props, width, span };
 
-  const gesture = useRef<{ marker: number; startX: number; startView: number; moved: boolean }>({
+  const gesture = useRef<{ marker: number; markerFrame: number; startX: number; startView: number; moved: boolean }>({
     marker: -1,
+    markerFrame: 0,
     startX: 0,
     startView: 0,
     moved: false,
@@ -73,7 +79,7 @@ export function Waveform(props: Props) {
           const { props: p, width: w, span: s } = live.current;
           const x = e.nativeEvent.locationX;
           let best = -1;
-          let bestDist = HANDLE_SLOP;
+          let bestDist = p.grabNearest ? Infinity : HANDLE_SLOP;
           p.markers.forEach((m, i) => {
             if (!m.draggable) return;
             const d = Math.abs(((m.frame - p.viewStart) / s) * w - x);
@@ -82,7 +88,7 @@ export function Waveform(props: Props) {
               bestDist = d;
             }
           });
-          gesture.current = { marker: best, startX: x, startView: p.viewStart, moved: false };
+          gesture.current = { marker: best, markerFrame: best >= 0 ? p.markers[best].frame : 0, startX: x, startView: p.viewStart, moved: false };
         },
         onPanResponderMove: (_e, g) => {
           const { props: p, width: w, span: s } = live.current;
@@ -90,7 +96,10 @@ export function Waveform(props: Props) {
           if (w <= 0) return;
           const framesPerPx = s / w;
           if (gesture.current.marker >= 0) {
-            const frame = p.viewStart + (gesture.current.startX + g.dx) * framesPerPx;
+            if (p.grabNearest && !gesture.current.moved) return; // a tap must not nudge it
+            const frame = p.grabNearest
+              ? gesture.current.markerFrame + g.dx * framesPerPx
+              : p.viewStart + (gesture.current.startX + g.dx) * framesPerPx;
             p.onMarkerMove?.(gesture.current.marker, Math.round(frame));
           } else if (gesture.current.moved) {
             p.onScroll?.(gesture.current.startView - g.dx * framesPerPx);

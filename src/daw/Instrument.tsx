@@ -225,7 +225,9 @@ function SamplerPanel({ track }: { track: Track }) {
             onTap={(f) => {
               Daw.previewRegion(track.slot, selected, f, end);
             }}
+            grabNearest
             onMarkerMove={(i, f) => {
+              setFocus(i === 0 ? 'start' : 'end'); // the strip follows the marker being moved
               if (i === 0) setPad(selected, { start: Math.max(0, Math.min(f, end - 64)) }, false);
               else {
                 const e = Math.max(start + 64, Math.min(f, frames));
