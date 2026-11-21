@@ -183,9 +183,9 @@ export function Tracks({
                       styles.loop,
                       {
                         width: pat.length * ppt,
-                        // Same as the old Arrange loop bar: accent color, not the pattern's.
-                        backgroundColor: C.accent + "66",
-                        borderColor: C.accent,
+                        // Dimmed yellow, the usual DAW selection / loop color.
+                        backgroundColor: "#ffcc0040",
+                        borderColor: "#d9ad00",
                       },
                     ]}
                   />
