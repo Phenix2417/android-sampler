@@ -1,7 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 
 import { Daw, TransportState } from '../../modules/daw-engine';
-import { BAR, markSlotUsed, newTrack, Project, Track, TYPE_CODE } from './model';
+import { BAR, markSlotUsed, newTrack, Project, syncPatterns, Track, TYPE_CODE } from './model';
 import { serialize } from './serialize';
 import { SYNTH_DEFAULT, SYNTH_PRESETS } from './synth';
 
@@ -116,7 +116,7 @@ function initialProject(): Project {
     length: BAR * 2,
     notes: bassLine.map((pitch, i) => ({ id: `b${i}`, tick: i * BAR * 0.25, length: BAR * 0.2, pitch, vel: 0.85 })),
   });
-  return p;
+  return syncPatterns(null, p);
 }
 
 export function StoreProvider({ children }: { children: React.ReactNode }) {
@@ -137,8 +137,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const update = useCallback(
     (fn: (p: Project) => Project, record = true) => {
       const prev = projectRef.current;
-      const next = fn(prev);
-      if (next === prev) return;
+      const raw = fn(prev);
+      if (raw === prev) return;
+      const next = syncPatterns(prev, raw);
       if (record && !gestureStart.current) {
         past.current.push(prev);
         if (past.current.length > 100) past.current.shift();
