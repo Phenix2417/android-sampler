@@ -102,24 +102,10 @@ function SamplerPanel({ track }: { track: Track }) {
   // Touch strip (MPC style): it sets whichever knob you touched last; with ZOOM on, it zooms
   // the waveform instead. The waveform view is kept per pad and reset when the sample changes.
   const [focus, setFocus] = useState<'level' | 'tune' | 'start' | 'end'>('start');
-  const [zoomMode, setZoomMode] = useState(false);
   const [view, setView] = useState<{ s: number; e: number }>({ s: 0, e: 0 });
   useEffect(() => setView({ s: 0, e: frames }), [selected, pad.version, frames]);
   const vs = Math.max(0, Math.min(view.s, frames));
   const ve = view.e > vs ? Math.min(view.e, frames) : frames;
-  // The strip's end buttons nudge the focused parameter by one small step.
-  const nudge = (d: number) => {
-    if (focus === 'level') setPad(selected, { gain: Math.max(0, Math.min(2, Math.round((pad.gain + d * 0.01) * 100) / 100)) });
-    else if (focus === 'tune') setPad(selected, { pitch: Math.max(-24, Math.min(24, pad.pitch + d)) });
-    else {
-      const step = Math.max(1, Math.round((ve - vs) / 200));
-      if (focus === 'start') setPad(selected, { start: Math.max(0, Math.min(start + d * step, end - 64)) });
-      else {
-        const e = Math.max(start + 64, Math.min(end + d * step, frames));
-        setPad(selected, { end: e >= frames ? -1 : e });
-      }
-    }
-  };
   const zoomBy = (f: number) => {
     if (!frames) return;
     // Zoom around the marker being edited (End when End is focused, else Start).
@@ -225,26 +211,14 @@ function SamplerPanel({ track }: { track: Track }) {
         )}
       </View>
 
-      {/* ---- touch strip + zoom ---- */}
+      {/* ---- touch strip: one piece, as wide as the waveform; its ends zoom ---- */}
       {frames ? (
         <TouchStrip
-          zoomMode={zoomMode}
-          color={zoomMode ? '#ffffff' : focus === 'start' ? '#4cd964' : focus === 'end' ? C.accent : track.color}
-          label={zoomMode ? 'ZOOM' : focus.toUpperCase()}
-          position={
-            zoomMode
-              ? (vs + ve) / 2 / frames
-              : focus === 'level'
-                ? pad.gain / 2
-                : focus === 'tune'
-                  ? (pad.pitch + 24) / 48
-                  : ((focus === 'start' ? start : end) - vs) / Math.max(1, ve - vs)
-          }
+          label={focus.toUpperCase()}
           onStart={beginGesture}
           onEnd={endGesture}
-          onSlide={(n, dn) => {
-            if (zoomMode) return zoomBy(Math.exp(dn * 3));
-            // Start / End follow the finger along the waveform above (the strip is as wide).
+          onSet={(n) => {
+            // Same scale as the waveform above: Start / End land where the finger is.
             if (focus === 'level') setPad(selected, { gain: Math.max(0, Math.min(2, n * 2)) }, false);
             else if (focus === 'tune') setPad(selected, { pitch: Math.round(n * 48 - 24) }, false);
             else {
@@ -256,23 +230,9 @@ function SamplerPanel({ track }: { track: Track }) {
               }
             }
           }}
-          onLeft={() => {
-            if (zoomMode) return zoomBy(1 / 1.6);
-            nudge(-1);
-          }}
-          onRight={() => {
-            if (zoomMode) return zoomBy(1.6);
-            nudge(1);
-          }}
-          leftIcon={zoomMode ? 'magnify-minus-outline' : 'minus'}
-          rightIcon={zoomMode ? 'magnify-plus-outline' : 'plus'}
+          onZoomOut={() => zoomBy(1 / 1.6)}
+          onZoomIn={() => zoomBy(1.6)}
         />
-      ) : null}
-      {frames ? (
-        <View style={styles.zoomRow}>
-          <MpcButton compact label={zoomMode ? 'ZOOM ON' : 'ZOOM'} led={zoomMode} onPress={() => setZoomMode((z) => !z)} />
-          {vs > 0 || ve < frames ? <MpcButton compact label="FULL VIEW" onPress={() => setView({ s: 0, e: frames })} /> : null}
-        </View>
       ) : null}
 
       {/* ---- parameters: tap one to put it on the touch strip, double-tap to reset ---- */}
@@ -290,11 +250,8 @@ function SamplerPanel({ track }: { track: Track }) {
             label={label}
             value={value}
             color={color}
-            active={!zoomMode && focus === key}
-            onPress={() => {
-              setZoomMode(false);
-              setFocus(key);
-            }}
+            active={focus === key}
+            onPress={() => setFocus(key)}
             onDoubleTap={reset}
           />
         ))}
@@ -340,28 +297,20 @@ function SamplerPanel({ track }: { track: Track }) {
   );
 }
 
+const STRIP_END = 40; // width of the − / + ends
+
 /**
- * Touch strip under the waveform, as wide as it. Slide on it to set the value (its position
- * matches the waveform for Start / End); the buttons at its ends step down / up. In zoom mode
- * sliding zooms (right = in) and the buttons zoom out / in.
+ * Touch strip under the waveform: one piece, exactly as wide as the waveform, with no
+ * indicator. Sliding anywhere on it (ends included) sets the value at the finger, on the
+ * waveform's scale. A tap on an end zooms the waveform out (−) or in (+); a tap elsewhere sets
+ * the value there.
  */
-function TouchStrip(props: {
-  zoomMode: boolean;
-  color: string;
-  label: string;
-  position: number;
-  onSlide: (n: number, dn: number) => void;
-  onLeft: () => void;
-  onRight: () => void;
-  leftIcon: React.ComponentProps<typeof MaterialCommunityIcons>['name'];
-  rightIcon: React.ComponentProps<typeof MaterialCommunityIcons>['name'];
-  onStart: () => void;
-  onEnd: () => void;
-}) {
+function TouchStrip(props: { label: string; onSet: (n: number) => void; onZoomOut: () => void; onZoomIn: () => void; onStart: () => void; onEnd: () => void }) {
   const live = useRef(props);
   live.current = props;
-  const [w, setW] = useState(0);
-  const g = useRef({ x: 0, last: 0, w: 1 });
+  const wRef = useRef(1);
+  const g = useRef({ x: 0, moved: false });
+  const at = (x: number) => Math.max(0, Math.min(1, x / Math.max(1, wRef.current)));
   const responder = useMemo(
     () =>
       PanResponder.create({
@@ -369,42 +318,42 @@ function TouchStrip(props: {
         onMoveShouldSetPanResponder: () => true,
         onPanResponderTerminationRequest: () => false,
         onPanResponderGrant: (e) => {
-          const p = live.current;
-          const x = e.nativeEvent.locationX;
-          g.current = { x, last: x, w: Math.max(1, wRef.current) };
-          p.onStart();
-          if (!p.zoomMode) p.onSlide(Math.max(0, Math.min(1, x / g.current.w)), 0);
+          g.current = { x: e.nativeEvent.locationX, moved: false };
+          live.current.onStart();
         },
         onPanResponderMove: (_e, s) => {
-          const x = g.current.x + s.dx;
-          const dn = (x - g.current.last) / g.current.w;
-          g.current.last = x;
-          live.current.onSlide(Math.max(0, Math.min(1, x / g.current.w)), dn);
+          if (!g.current.moved && Math.abs(s.dx) < 4) return;
+          g.current.moved = true;
+          live.current.onSet(at(g.current.x + s.dx));
         },
-        onPanResponderRelease: () => live.current.onEnd(),
+        onPanResponderRelease: () => {
+          const p = live.current;
+          const { x, moved } = g.current;
+          if (!moved) {
+            if (x < STRIP_END) p.onZoomOut();
+            else if (x > wRef.current - STRIP_END) p.onZoomIn();
+            else p.onSet(at(x));
+          }
+          p.onEnd();
+        },
         onPanResponderTerminate: () => live.current.onEnd(),
       }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
   );
-  const wRef = useRef(0);
-  wRef.current = w;
-  const pos = Math.max(0, Math.min(1, props.position));
   return (
-    <View style={styles.stripRow}>
-      <View style={styles.strip} onLayout={(e) => setW(e.nativeEvent.layout.width)} {...responder.panHandlers}>
-        <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-          {props.zoomMode ? null : <View style={[styles.stripFill, { width: pos * w, backgroundColor: props.color + '33' }]} />}
-          <View style={[styles.stripThumb, { left: pos * w - 2, backgroundColor: props.color }]} />
-          <Text selectable={false} style={styles.stripLabel}>{props.label}</Text>
+    <View style={styles.strip} onLayout={(e) => (wRef.current = e.nativeEvent.layout.width)} {...responder.panHandlers} accessibilityLabel="Touch strip">
+      <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+        <View style={[styles.stripEnd, { left: 0 }]}>
+          <Text selectable={false} style={styles.stripEndText}>−</Text>
         </View>
+        <View style={[styles.stripEnd, styles.stripEndRight]}>
+          <Text selectable={false} style={styles.stripEndText}>+</Text>
+        </View>
+        <Text selectable={false} style={styles.stripLabel}>
+          {props.label}
+        </Text>
       </View>
-      {/* The two buttons sit on the strip's ends, so the strip itself lines up with the waveform. */}
-      <Pressable onPress={props.onLeft} hitSlop={4} style={({ pressed }) => [styles.stripBtn, { left: 0 }, pressed && styles.stripBtnDown]} accessibilityLabel={props.zoomMode ? 'Zoom out' : 'Step down'}>
-        <MaterialCommunityIcons name={props.leftIcon} size={18} color={C.text} />
-      </Pressable>
-      <Pressable onPress={props.onRight} hitSlop={4} style={({ pressed }) => [styles.stripBtn, { right: 0 }, pressed && styles.stripBtnDown]} accessibilityLabel={props.zoomMode ? 'Zoom in' : 'Step up'}>
-        <MaterialCommunityIcons name={props.rightIcon} size={18} color={C.text} />
-      </Pressable>
     </View>
   );
 }
@@ -637,15 +586,12 @@ const styles = StyleSheet.create({
   funcsOneRow: { flexWrap: 'nowrap' },
   mpcBtn: { flexGrow: 1, flexBasis: '30%', flexShrink: 1, minHeight: 32, borderRadius: 6, backgroundColor: '#26272c', borderBottomWidth: 3, borderBottomColor: '#141518', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: 6 },
   // The strip spans the waveform's width; its end buttons sit just outside it.
-  // Same inset as the waveform inside the screen (padding 6 + border 2), so they line up.
-  stripRow: { height: 34, marginHorizontal: 8 },
-  strip: { flex: 1, borderRadius: 6, backgroundColor: '#0b0c0e', borderWidth: 1, borderColor: '#2a2b30', overflow: 'hidden', justifyContent: 'center' },
-  stripFill: { position: 'absolute', left: 0, top: 0, bottom: 0 },
-  stripThumb: { position: 'absolute', top: 2, bottom: 2, width: 4, borderRadius: 2 },
-  stripLabel: { position: 'absolute', alignSelf: 'center', top: 7, color: '#ffffff88', fontSize: 10, fontWeight: '800', letterSpacing: 1 },
-  stripBtn: { position: 'absolute', top: 0, bottom: 0, width: 38, borderRadius: 6, backgroundColor: '#26272c', borderBottomWidth: 2, borderBottomColor: '#141518', alignItems: 'center', justifyContent: 'center' },
-  stripBtnDown: { borderBottomWidth: 0, backgroundColor: '#1f2024' },
-  zoomRow: { flexDirection: 'row', gap: 6 },
+  // One piece, with the same inset as the waveform inside the screen (padding 6 + border 2).
+  strip: { height: 34, marginHorizontal: 8, borderRadius: 6, backgroundColor: '#0b0c0e', borderWidth: 1, borderColor: '#2a2b30', overflow: 'hidden' },
+  stripEnd: { position: 'absolute', top: 0, bottom: 0, width: STRIP_END, backgroundColor: '#18191d', borderRightWidth: 1, borderRightColor: '#3c3d44', alignItems: 'center', justifyContent: 'center' },
+  stripEndRight: { left: undefined, right: 0, borderRightWidth: 0, borderLeftWidth: 1, borderLeftColor: '#3c3d44' },
+  stripEndText: { color: '#c8c8d0', fontSize: 18, fontWeight: '600' },
+  stripLabel: { position: 'absolute', alignSelf: 'center', top: 9, color: '#ffffff88', fontSize: 10, fontWeight: '800', letterSpacing: 1 },
   params: { flexDirection: 'row', gap: 6 },
   chip: { flex: 1, borderRadius: 8, backgroundColor: C.panel, paddingVertical: 6, alignItems: 'center', borderWidth: 1.5, borderColor: 'transparent' },
   chipValue: { color: C.text, fontSize: 14, fontWeight: '700', fontVariant: ['tabular-nums'] },
