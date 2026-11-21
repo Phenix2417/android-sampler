@@ -227,7 +227,16 @@ function Editor({
 
   const quantize = () => setClip((c) => ({ ...c, notes: c.notes.map((n) => ({ ...n, tick: Math.min(c.length - step, Math.round(n.tick / step) * step), length: Math.max(step, Math.round(n.length / step) * step) })) }));
   const setLength = (bars: number) => setClip((c) => ({ ...c, length: bars * BAR, notes: c.notes.filter((n) => n.tick < bars * BAR) }));
-  useZoomHandler((f) => setPpt((p) => Math.max(0.02, Math.min(0.8, p * f))));
+  // Zooming out stops once the whole pattern fits on screen.
+  const minPpt = (len = live.current.clip.length, w = live.current.size.w) => (w > 0 ? Math.min(0.8, w / len) : 0.02);
+  useZoomHandler((f) => setPpt((p) => Math.max(minPpt(), Math.min(0.8, p * f))));
+  useEffect(() => {
+    const m = minPpt(clip.length, size.w);
+    if (ppt < m) setPpt(m);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [clip.length, size.w, ppt]);
+  // While the first 2 beats are fully on screen, their ghost copies past the end are hidden.
+  const hideGhost = scroll.x < 1 && size.w / ppt >= GHOST;
   // Keep the view inside [0, end + 2 beats] after zooming, resizing or a shorter pattern.
   useEffect(() => {
     const m = Math.max(0, clip.length + GHOST - size.w / ppt);
@@ -338,7 +347,7 @@ function Editor({
             <View style={[styles.outside, { left: (clip.length - scroll.x) * ppt }]} />
             <View style={[styles.beyond, { left: (clip.length + GHOST - scroll.x) * ppt }]} />
             {/* Ghost notes: past the end, the pattern's start shown again (it loops). Tap there to extend. */}
-            {(() => {
+            {hideGhost ? null : (() => {
               // Only the first 2 beats of the loop are shown past the end.
               const out: React.ReactNode[] = [];
               {
@@ -372,7 +381,7 @@ function Editor({
                 />
               );
             })}
-            <ClipPlayhead clipStart={clip.start} clipLength={clip.length} ppt={ppt} scrollX={scroll.x} />
+            <ClipPlayhead clipStart={clip.start} clipLength={clip.length} ppt={ppt} scrollX={scroll.x} mirrorOn={!hideGhost} />
           </View>
         </View>
       </View>
@@ -480,7 +489,7 @@ function NotePanel(props: {
   );
 }
 
-function ClipPlayhead({ clipStart, clipLength, ppt, scrollX }: { clipStart: number; clipLength: number; ppt: number; scrollX: number }) {
+function ClipPlayhead({ clipStart, clipLength, ppt, scrollX, mirrorOn }: { clipStart: number; clipLength: number; ppt: number; scrollX: number; mirrorOn: boolean }) {
   const [pos, setPos] = useState<{ x: number; mirror: number | null } | null>(null);
   const live = useRef({ clipStart, clipLength, ppt, scrollX });
   live.current = { clipStart, clipLength, ppt, scrollX };
@@ -503,7 +512,7 @@ function ClipPlayhead({ clipStart, clipLength, ppt, scrollX }: { clipStart: numb
   return (
     <>
       <View style={[styles.playhead, { left: pos.x }]} />
-      {pos.mirror !== null ? <View style={[styles.playhead, styles.playheadMirror, { left: pos.mirror }]} /> : null}
+      {pos.mirror !== null && mirrorOn ? <View style={[styles.playhead, styles.playheadMirror, { left: pos.mirror }]} /> : null}
     </>
   );
 }
