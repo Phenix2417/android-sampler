@@ -1,6 +1,6 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import React, { useMemo, useState } from 'react';
-import { LayoutChangeEvent, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { LayoutChangeEvent, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Daw } from '../../modules/daw-engine';
 import { C, IconButton } from '../ui';
@@ -22,7 +22,6 @@ export function Song({ onEditPattern }: { onEditPattern: () => void }) {
   const { project, update } = useStore();
   const layout = useMemo(() => songLayout(project), [project]);
   const total = layout.reduce((n, s) => n + s.length, 0);
-  const [choose, setChoose] = useState<string | null>(null); // step id whose pattern is being picked
   const [playing, setPlaying] = useState(-1); // index of the playing step
   /** The step the toolbar's repeats / move / delete buttons work on (tap a step to pick it). */
   const [selId, setSelId] = useState<string | null>(null);
@@ -69,7 +68,7 @@ export function Song({ onEditPattern }: { onEditPattern: () => void }) {
               <HelpPressable help="Song step number" onPress={() => jump(i)} style={styles.num} accessibilityLabel={`Play from step ${i + 1}`}>
                 {on ? <MaterialCommunityIcons name="play" size={16} color={pat.color} /> : <Text style={styles.numText}>{i + 1}</Text>}
               </HelpPressable>
-              <HelpPressable help="Song step pattern" onPress={() => setChoose(step.id)} style={({ pressed }) => [styles.patName, pressed && { opacity: 0.6 }]} accessibilityLabel={`Step ${i + 1} pattern`}>
+              <View style={styles.patName}>
                 <View style={[styles.swatch, { backgroundColor: pat.color }]} />
                 <View style={{ flex: 1 }}>
                   <Text style={styles.name} numberOfLines={1}>
@@ -79,8 +78,7 @@ export function Song({ onEditPattern }: { onEditPattern: () => void }) {
                     {bars} bar{bars === 1 ? '' : 's'} × {step.repeats} = {bars * step.repeats}
                   </Text>
                 </View>
-                <MaterialCommunityIcons name="menu-down" size={18} color={C.dim} />
-              </HelpPressable>
+              </View>
               <Text style={styles.rep}>×{step.repeats}</Text>
             </Pressable>
           );
@@ -140,46 +138,6 @@ export function Song({ onEditPattern }: { onEditPattern: () => void }) {
         </Text>
       </BottomBar>
 
-      <Modal visible={!!choose} transparent animationType="fade" onRequestClose={() => setChoose(null)}>
-        <Pressable style={styles.scrim} onPress={() => setChoose(null)}>
-          <View style={styles.menu}>
-            <Text style={styles.menuTitle}>Play which pattern?</Text>
-            <ScrollView style={{ maxHeight: 360 }}>
-              {project.patterns.map((pat) => {
-                const cur = project.song.find((s) => s.id === choose)?.patternId === pat.id;
-                return (
-                  <Pressable
-                    key={pat.id}
-                    onPress={() => {
-                      setSong((s) => s.map((x) => (x.id === choose ? { ...x, patternId: pat.id } : x)));
-                      setChoose(null);
-                    }}
-                    style={({ pressed }) => [styles.menuRow, cur && { backgroundColor: pat.color + '26' }, pressed && { backgroundColor: '#ffffff14' }]}
-                  >
-                    <View style={[styles.swatch, { backgroundColor: pat.color }]} />
-                    <Text style={[styles.name, { flex: 1 }]}>{pat.name}</Text>
-                    <Text style={styles.small}>{Math.round(pat.length / BAR)} bars</Text>
-                  </Pressable>
-                );
-              })}
-            </ScrollView>
-            <Pressable
-              onPress={() => {
-                const step = project.song.find((s) => s.id === choose);
-                setChoose(null);
-                if (step) {
-                  update((p) => ({ ...p, activePattern: step.patternId }));
-                  onEditPattern();
-                }
-              }}
-              style={({ pressed }) => [styles.menuRow, pressed && { backgroundColor: '#ffffff14' }]}
-            >
-              <MaterialCommunityIcons name="pencil-outline" size={18} color={C.accent} />
-              <Text style={styles.name}>Edit this pattern</Text>
-            </Pressable>
-          </View>
-        </Pressable>
-      </Modal>
     </View>
   );
 }
