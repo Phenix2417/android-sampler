@@ -109,10 +109,14 @@ function Editor({
   /** The bubble and move handle wait out the double-tap window, so a double-tap delete never flashes them. */
   const [bubbleFor, setBubbleFor] = useState<string | null>(null);
   const bubbleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** Selecting a note shows its move handle; tapping the selected note shows its bubble. */
+  const [bubbleOpen, setBubbleOpen] = useState(false);
+  const toggleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
     if (bubbleTimer.current) clearTimeout(bubbleTimer.current);
     if (!selectedNote) {
       setBubbleFor(null);
+      setBubbleOpen(false);
       return;
     }
     bubbleTimer.current = setTimeout(() => setBubbleFor(selectedNote), 300);
@@ -254,12 +258,18 @@ function Editor({
             if (lastTap.current.id === st.id && now - lastTap.current.at < 300) {
               const id = st.id;
               lastTap.current = { id: '', at: 0 };
+              if (toggleTimer.current) clearTimeout(toggleTimer.current);
               setClip((c) => ({ ...c, notes: c.notes.filter((x) => x.id !== id) }));
               setSelectedNote(null);
               return;
             }
             lastTap.current = { id: st.id, at: now };
             const n = v.clip.notes.find((x) => x.id === st.id);
+            if (selRef.current === st.id) {
+              // Tap the selected note: show / hide its bubble (after the double-tap window).
+              if (toggleTimer.current) clearTimeout(toggleTimer.current);
+              toggleTimer.current = setTimeout(() => setBubbleOpen((o) => !o), 300);
+            } else setBubbleOpen(false);
             setSelectedNote(st.id);
             if (n) preview(n.pitch, n.vel, n.pan ?? 0, n.cents ?? 0);
             return;
@@ -483,7 +493,7 @@ function Editor({
             const by = above ? top - 50 : top + rowH + 14;
             return (
               <>
-                {moving ? null : <View style={[styles.noteBubble, { left: bx, top: by, width: bw }]}>
+                {moving || !bubbleOpen ? null : <View style={[styles.noteBubble, { left: bx, top: by, width: bw }]}>
                   <NoteBtn icon="arrow-collapse-horizontal" help="Note shorter" onPress={() => setClip((c) => ({ ...c, notes: c.notes.map((x) => (x.id === n.id ? { ...x, length: Math.max(step, x.length - step) } : x)) }))} />
                   <NoteBtn icon="arrow-expand-horizontal" help="Note longer" onPress={() => setClip((c) => ({ ...c, notes: c.notes.map((x) => (x.id === n.id ? { ...x, length: Math.min(c.length - x.tick, x.length + step) } : x)) }))} />
                   <NoteBtn
