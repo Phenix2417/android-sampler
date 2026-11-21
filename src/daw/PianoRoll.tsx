@@ -112,6 +112,13 @@ function Editor({
   /** Selecting a note shows its move handle; tapping the selected note shows its bubble. */
   const [bubbleOpen, setBubbleOpen] = useState(false);
   const toggleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** Long press on a note: select it and open its bubble at once. */
+  const pressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const longPressed = useRef(false);
+  const cancelPress = () => {
+    if (pressTimer.current) clearTimeout(pressTimer.current);
+    pressTimer.current = null;
+  };
   useEffect(() => {
     if (bubbleTimer.current) clearTimeout(bubbleTimer.current);
     if (!selectedNote) {
@@ -183,6 +190,21 @@ function Editor({
           // Notes past the part's end are kept but hidden, so they can't be touched either.
           const note = v.clip.notes.find((n) => n.tick < v.clip.length && n.pitch === pitch && tick >= n.tick && tick <= n.tick + n.length);
           g.current = { mode: 'scroll', x, y, moved: false, t0: 0, len0: 0, p0: pitch, sx: v.scroll.x, sy: v.scroll.y, tick, pitch, dx: 0, dy: 0, edge: 0 };
+          longPressed.current = false;
+          cancelPress();
+          if (note) {
+            const id = note.id;
+            pressTimer.current = setTimeout(() => {
+              pressTimer.current = null;
+              if (g.current.moved || g.current.id !== id) return;
+              longPressed.current = true;
+              setSelectedNote(id);
+              setBubbleFor(id);
+              setBubbleOpen(true);
+              const n = live.current.clip.notes.find((x) => x.id === id);
+              if (n) preview(n.pitch, n.vel, n.pan ?? 0, n.cents ?? 0);
+            }, 450);
+          }
           if (note) {
             const edge = (note.tick + note.length - tick) * v.ppt < 12;
             g.current = { ...g.current, mode: edge ? 'resize' : 'move', id: note.id, t0: note.tick, len0: note.length, p0: note.pitch };
@@ -199,6 +221,7 @@ function Editor({
           }
           if (!st.moved && (Math.abs(s.dx) > 4 || Math.abs(s.dy) > 4)) {
             st.moved = true;
+            cancelPress();
             // Scrolling keeps the selection; dragging another note drops it.
             if (selRef.current && st.id && selRef.current !== st.id) setSelectedNote(null);
             if (st.mode === 'move' || st.mode === 'resize') setMoving(true);
@@ -233,6 +256,7 @@ function Editor({
         onPanResponderRelease: () => {
           stopEdge();
           setMoving(false);
+          cancelPress();
           const v = live.current;
           const st = g.current;
           if (st.mode === 'attr') {
@@ -250,6 +274,10 @@ function Editor({
             }
             return;
           }
+          if (st.id && longPressed.current) {
+            longPressed.current = false;
+            return;
+          }
           if (st.id) {
             // Double-tap a note: delete it. Single tap: select it (its lane handle lights up) and play it.
             const now = Date.now();
@@ -263,11 +291,7 @@ function Editor({
             }
             lastTap.current = { id: st.id, at: now };
             const n = v.clip.notes.find((x) => x.id === st.id);
-            if (selRef.current === st.id) {
-              // Tap the selected note: show / hide its bubble (after the double-tap window).
-              if (toggleTimer.current) clearTimeout(toggleTimer.current);
-              toggleTimer.current = setTimeout(() => setBubbleOpen((o) => !o), 300);
-            } else setBubbleOpen(false);
+            if (selRef.current !== st.id) setBubbleOpen(false);
             setSelectedNote(st.id);
             if (n) preview(n.pitch, n.vel, n.pan ?? 0, n.cents ?? 0);
             return;
@@ -288,6 +312,7 @@ function Editor({
         onPanResponderTerminate: () => {
           stopEdge();
           setMoving(false);
+          cancelPress();
           if (g.current.mode === 'attr') laneApi.current?.release();
           if (g.current.mode === 'move' || g.current.mode === 'resize') endGesture();
         },
