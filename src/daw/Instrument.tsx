@@ -14,7 +14,7 @@ import { LIGHT_BRIGHT, LIGHT_DIM, LIGHT_NEXT, LIGHT_OFF } from '../../modules/da
 import { getTransportNow, KIT_NAMES, useStore } from './store';
 import { SYNTH_DEFAULT, SYNTH_PARAMS, SYNTH_PRESETS, WAVE_NAMES } from './synth';
 import { notify, onTransportStop } from './Transport';
-import { useHelp } from './help';
+import { HelpArea, HelpPressable, useHelp } from './help';
 import { openWebRecorder } from './WebRecorder';
 
 export function InstrumentPanel() {
@@ -1134,6 +1134,7 @@ function SynthPanel({ track }: { track: Track }) {
       <View key={d.key} style={styles.synthKnob}>
         <Knob
           label={label ?? d.label}
+          help={`Synth ${d.key}`}
           value={v[i]}
           min={d.min}
           max={d.max}
@@ -1155,7 +1156,7 @@ function SynthPanel({ track }: { track: Track }) {
     <View style={styles.waveRow}>
       <Text style={styles.waveLabel}>{SYNTH_PARAMS[i].label}</Text>
       {WAVE_SHORT.map((w, k) => (
-        <Button key={w} small label={w} active={(v[i] | 0) === k} onPress={() => setParam(i, k)} />
+        <Button key={w} small label={w} help={`Synth ${SYNTH_PARAMS[i].key}`} active={(v[i] | 0) === k} onPress={() => setParam(i, k)} />
       ))}
     </View>
   );
@@ -1167,7 +1168,7 @@ function SynthPanel({ track }: { track: Track }) {
     <View style={styles.synth}>
       <View style={[styles.synthTop, landscape && { flexWrap: 'nowrap' }]}>
         {SYNTH_PRESETS.map((p) => (
-          <Button key={p.name} small label={p.name} onPress={() => updateTrack(track.id, (t) => ({ ...t, synth: [...p.values] }))} />
+          <Button key={p.name} small label={p.name} help="Synth preset" onPress={() => updateTrack(track.id, (t) => ({ ...t, synth: [...p.values] }))} />
         ))}
         {landscape ? (
           <>
@@ -1190,15 +1191,17 @@ function SynthPanel({ track }: { track: Track }) {
       ))}
       {/* Octave arrows beside the keyboard, so the keyboard gets all the height that is left. */}
       <View style={styles.keysRow}>
-        <Pressable onPress={() => setOctave((o) => Math.max(0, o - 1))} style={({ pressed }) => [styles.octBtn, pressed && { opacity: 0.6 }]} accessibilityLabel="Octave down">
+        <HelpPressable help="Octave down" onPress={() => setOctave((o) => Math.max(0, o - 1))} style={({ pressed }) => [styles.octBtn, pressed && { opacity: 0.6 }]} accessibilityLabel="Octave down">
           <Text style={styles.octArrow}>◀</Text>
           <Text style={styles.octText}>C{octave}</Text>
-        </Pressable>
-        <Keyboard slot={track.slot} baseNote={(octave + 1) * 12} octaves={2} style={{ flex: 1 }} />
-        <Pressable onPress={() => setOctave((o) => Math.min(7, o + 1))} style={({ pressed }) => [styles.octBtn, pressed && { opacity: 0.6 }]} accessibilityLabel="Octave up">
+        </HelpPressable>
+        <HelpArea k="Keyboard" style={{ flex: 1 }}>
+          <Keyboard slot={track.slot} baseNote={(octave + 1) * 12} octaves={2} style={{ flex: 1 }} />
+        </HelpArea>
+        <HelpPressable help="Octave up" onPress={() => setOctave((o) => Math.min(7, o + 1))} style={({ pressed }) => [styles.octBtn, pressed && { opacity: 0.6 }]} accessibilityLabel="Octave up">
           <Text style={styles.octArrow}>▶</Text>
           <Text style={styles.octText}>C{octave + 2}</Text>
-        </Pressable>
+        </HelpPressable>
       </View>
     </View>
   );
@@ -1242,14 +1245,15 @@ function AudioPanel({ track }: { track: Track }) {
   return (
     <View style={styles.body}>
       <View style={ui.row}>
-        <Button label={track.armed ? '● Armed for recording' : 'Arm for recording'} active={track.armed} color={track.armed ? C.rec : undefined} onPress={() => updateTrack(track.id, (t) => ({ ...t, armed: !t.armed }))} />
-        <Button label={busy ? 'Importing…' : 'Import audio file'} onPress={importFile} disabled={busy} />
+        <Button help="Audio arm" label={track.armed ? '● Armed for recording' : 'Arm for recording'} active={track.armed} color={track.armed ? C.rec : undefined} onPress={() => updateTrack(track.id, (t) => ({ ...t, armed: !t.armed }))} />
+        <Button help="Audio import" label={busy ? 'Importing…' : 'Import audio file'} onPress={importFile} disabled={busy} />
       </View>
       <Text style={ui.section}>Record from</Text>
       <View style={ui.row}>
-        <Button label="Microphone" active={source === 'mic'} onPress={() => updateTrack(track.id, (t) => ({ ...t, inputSource: 'mic' }))} />
-        <Button label="Web browser" active={source === 'browser'} onPress={() => updateTrack(track.id, (t) => ({ ...t, inputSource: 'browser', armed: true }))} />
+        <Button help="Audio mic" label="Microphone" active={source === 'mic'} onPress={() => updateTrack(track.id, (t) => ({ ...t, inputSource: 'mic' }))} />
+        <Button help="Audio browser" label="Web browser" active={source === 'browser'} onPress={() => updateTrack(track.id, (t) => ({ ...t, inputSource: 'browser', armed: true }))} />
         <Button
+          help="Audio phone"
           label={IS_EXPO_GO ? 'Phone audio (app only)' : 'Phone audio'}
           active={source === 'phone'}
           disabled={IS_EXPO_GO}
@@ -1258,7 +1262,7 @@ function AudioPanel({ track }: { track: Track }) {
       </View>
       {source === 'browser' ? (
         <>
-          <Button label="🌐 Open browser" active onPress={() => openWebRecorder(track.id)} />
+          <Button help="Audio open browser" label="🌐 Open browser" active onPress={() => openWebRecorder(track.id)} />
           <Text style={styles.help}>
             Opens a browser inside the app. Find a video or song (YouTube, SoundCloud…), play it, and press ● at the bottom to record what the page plays. Press ■ to stop: the take is added to this track at the playhead.{'\n'}
             Only audio from the page itself is recorded. Some sites block it (for example music behind DRM, or players inside other sites&apos; frames).

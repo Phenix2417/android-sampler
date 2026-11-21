@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import { LayoutChangeEvent, PanResponder, Pressable, StyleSheet, Text, View, ViewStyle } from 'react-native';
+import { useHelp } from './daw/help';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import type { ComponentProps } from 'react';
@@ -25,6 +26,7 @@ export function Button({
   small,
   color,
   style,
+  help,
 }: {
   label: string;
   onPress: () => void;
@@ -34,9 +36,13 @@ export function Button({
   small?: boolean;
   color?: string;
   style?: ViewStyle;
+  /** Help-mode key (defaults to the label). */
+  help?: string;
 }) {
+  const ref = useHelp(help ?? label);
   return (
     <Pressable
+      ref={ref as never}
       onPress={onPress}
       disabled={disabled}
       hitSlop={6}
@@ -75,8 +81,10 @@ export function IconButton({
   disabled?: boolean;
   color?: string;
 }) {
+  const ref = useHelp(label);
   return (
     <Pressable
+      ref={ref as never}
       onPress={onPress}
       disabled={disabled}
       hitSlop={4}
@@ -90,9 +98,10 @@ export function IconButton({
   );
 }
 
-export function Stepper(props: { label: string; value: string; onMinus: () => void; onPlus: () => void }) {
+export function Stepper(props: { label: string; value: string; onMinus: () => void; onPlus: () => void; help?: string }) {
+  const ref = useHelp(props.help ?? props.label);
   return (
-    <View style={ui.stepper}>
+    <View ref={ref as never} style={ui.stepper}>
       <Text style={ui.stepLabel}>{props.label}</Text>
       <Pressable onPress={props.onMinus} style={({ pressed }) => [ui.stepButton, pressed && ui.pressed]}>
         <Text style={ui.buttonText}>−</Text>
@@ -113,6 +122,7 @@ const fromNorm = (n: number, min: number, max: number, log?: boolean) =>
 /** Horizontal slider. Drag anywhere on it; onChange fires continuously, onEnd once. */
 export function Slider(props: {
   label: string;
+  help?: string;
   value: number;
   min: number;
   max: number;
@@ -128,6 +138,7 @@ export function Slider(props: {
   defaultValue?: number;
 }) {
   const { label, value, min, max, log, format, color = C.accent, compact } = props;
+  const helpRef = useHelp(props.help ?? label);
   const [width, setWidth] = useState(0);
   const live = useRef({ props, width });
   live.current = { props, width };
@@ -174,7 +185,7 @@ export function Slider(props: {
 
   const n = Math.max(0, Math.min(1, toNorm(value, min, max, log)));
   return (
-    <View style={compact ? ui.sliderCompact : ui.sliderWrap}>
+    <View ref={helpRef as never} style={compact ? ui.sliderCompact : ui.sliderWrap}>
       <View style={ui.sliderHead}>
         <Text style={ui.sliderLabel}>{label}</Text>
         <Text style={ui.sliderValue}>{format(value)}</Text>
@@ -196,8 +207,10 @@ export function Fader(props: {
   height?: number;
   /** Double-tap resets to this. */
   defaultValue?: number;
+  help?: string;
 }) {
   const { value, color = C.accent, height = 160 } = props;
+  const helpRef = useHelp(props.help ?? 'Fader');
   const live = useRef(props);
   live.current = props;
   const start = useRef(0);
@@ -228,7 +241,7 @@ export function Fader(props: {
     [],
   );
   return (
-    <View style={[ui.fader, { height }]} {...responder.panHandlers}>
+    <View ref={helpRef as never} style={[ui.fader, { height }]} {...responder.panHandlers}>
       <View pointerEvents="none" style={[ui.faderFill, { height: `${value * 100}%`, backgroundColor: color }]} />
       <View pointerEvents="none" style={[ui.faderCap, { bottom: `${value * 100}%` }]} />
     </View>
@@ -241,6 +254,7 @@ export function Fader(props: {
  */
 export function Knob(props: {
   label: string;
+  help?: string;
   value: number;
   min: number;
   max: number;
@@ -261,6 +275,7 @@ export function Knob(props: {
   color?: string;
 }) {
   const { label, value, min, max, bipolar, log, size = 58, format, color = C.accent } = props;
+  const helpRef = useHelp(props.help ?? `Knob ${label}`);
   const live = useRef(props);
   live.current = props;
   const start = useRef(0);
@@ -337,7 +352,7 @@ export function Knob(props: {
   const ia = ((angle - 90) * Math.PI) / 180;
 
   return (
-    <View style={[ui.knobWrap, active && ui.knobWrapActive]}>
+    <View ref={helpRef as never} style={[ui.knobWrap, active && ui.knobWrapActive]}>
       {active ? (
         <View pointerEvents="none" style={[ui.knobBubble, { bottom: size + 34 }]}>
           <Text style={ui.knobBubbleLabel}>{label}</Text>

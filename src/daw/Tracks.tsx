@@ -1,4 +1,4 @@
-import { useHelp } from "./help";
+import { HelpPressable, useHelp } from "./help";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import React, { useMemo, useRef, useState } from "react";
 import {
@@ -359,25 +359,28 @@ function Header({
           {track.name}
         </Text>
         <View style={styles.btns}>
-          <Pressable
+          <HelpPressable
+            help="Mute"
             onPress={() => onToggle("mute")}
             style={[styles.hb, track.mute && { backgroundColor: "#3a6dff" }]}
           >
             <Text style={styles.hbText}>M</Text>
-          </Pressable>
-          <Pressable
+          </HelpPressable>
+          <HelpPressable
+            help="Solo"
             onPress={() => onToggle("solo")}
             style={[styles.hb, track.solo && { backgroundColor: "#e0b300" }]}
           >
             <Text style={styles.hbText}>S</Text>
-          </Pressable>
+          </HelpPressable>
           {track.type === "audio" ? (
-            <Pressable
+            <HelpPressable
+              help="Arm"
               onPress={() => onToggle("armed")}
               style={[styles.hb, track.armed && { backgroundColor: C.rec }]}
             >
               <Text style={styles.hbText}>R</Text>
-            </Pressable>
+            </HelpPressable>
           ) : null}
         </View>
       </View>
@@ -418,7 +421,8 @@ function PartClip({
   );
   return (
     <>
-      <Pressable
+      <HelpPressable
+        help="Part"
         onPress={onPress}
         accessibilityLabel={`${track.name} part`}
         style={[
@@ -433,7 +437,7 @@ function PartClip({
       >
         <View style={[styles.clipTop, { backgroundColor: track.color }]} />
         {preview(width)}
-      </Pressable>
+      </HelpPressable>
     </>
   );
 }

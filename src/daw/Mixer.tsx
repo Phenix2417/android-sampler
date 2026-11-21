@@ -6,6 +6,7 @@ import { defaultFx, Fx, Track } from './model';
 
 const D = defaultFx();
 import { useStore } from './store';
+import { useHelp } from './help';
 
 const DELAY_TIMES = [
   { label: '1/16', beats: 0.25 },
@@ -36,7 +37,7 @@ export function Mixer() {
         <View style={[styles.strip, styles.master]}>
           <Text style={styles.name}>Master</Text>
           <Text style={styles.small}>{Math.round(project.masterVolume * 100)}%</Text>
-          <Fader height={faderH} value={project.masterVolume} defaultValue={0.9} onStart={beginGesture} onEnd={endGesture} onChange={(v) => update((p) => ({ ...p, masterVolume: v }), false)} color="#ffffff" />
+          <Fader help="Volume fader" height={faderH} value={project.masterVolume} defaultValue={0.9} onStart={beginGesture} onEnd={endGesture} onChange={(v) => update((p) => ({ ...p, masterVolume: v }), false)} color="#ffffff" />
         </View>
       </ScrollView>
 
@@ -70,9 +71,12 @@ export function Mixer() {
 
 function Strip({ track, selected, onSelect, faderH }: { track: Track; selected: boolean; onSelect: () => void; faderH: number }) {
   const { updateTrack, beginGesture, endGesture } = useStore();
+  const muteHelp = useHelp('Mute');
+  const soloHelp = useHelp('Solo');
+  const stripHelp = useHelp('Mixer strip');
   const fxOn = [track.fx.filterOn && 'F', track.fx.delayOn && 'D', track.fx.reverbOn && 'R'].filter(Boolean).join(' ');
   return (
-    <Pressable onPress={onSelect} style={[styles.strip, selected && styles.stripSel]}>
+    <Pressable ref={stripHelp as never} onPress={onSelect} style={[styles.strip, selected && styles.stripSel]}>
       <View style={[styles.colorTop, { backgroundColor: track.color }]} />
       <Text style={styles.name} numberOfLines={1}>
         {track.name}
@@ -81,10 +85,10 @@ function Strip({ track, selected, onSelect, faderH }: { track: Track; selected: 
       <Fader height={faderH} value={track.volume} defaultValue={0.8} color={track.color} onStart={beginGesture} onEnd={endGesture} onChange={(v) => updateTrack(track.id, (t) => ({ ...t, volume: v }), false)} />
       <PanKnob value={track.pan} onStart={beginGesture} onEnd={endGesture} onChange={(pan) => updateTrack(track.id, (t) => ({ ...t, pan }), false)} />
       <View style={styles.ms}>
-        <Pressable onPress={() => updateTrack(track.id, (t) => ({ ...t, mute: !t.mute }))} style={[styles.msb, track.mute && { backgroundColor: '#3a6dff' }]}>
+        <Pressable ref={muteHelp as never} onPress={() => updateTrack(track.id, (t) => ({ ...t, mute: !t.mute }))} style={[styles.msb, track.mute && { backgroundColor: '#3a6dff' }]}>
           <Text style={styles.msText}>M</Text>
         </Pressable>
-        <Pressable onPress={() => updateTrack(track.id, (t) => ({ ...t, solo: !t.solo }))} style={[styles.msb, track.solo && { backgroundColor: '#e0b300' }]}>
+        <Pressable ref={soloHelp as never} onPress={() => updateTrack(track.id, (t) => ({ ...t, solo: !t.solo }))} style={[styles.msb, track.solo && { backgroundColor: '#e0b300' }]}>
           <Text style={styles.msText}>S</Text>
         </Pressable>
       </View>
@@ -97,7 +101,7 @@ function PanKnob({ value, onChange, onStart, onEnd }: { value: number; onChange:
   const label = Math.abs(value) < 0.02 ? 'C' : value < 0 ? `L${Math.round(-value * 100)}` : `R${Math.round(value * 100)}`;
   return (
     <View style={{ width: 76 }}>
-      <Slider compact label="Pan" value={value} min={-1} max={1} defaultValue={0} format={() => label} onChange={(v) => onChange(Math.abs(v) < 0.04 ? 0 : v)} onStart={onStart} onEnd={onEnd} color="#8a8a93" />
+      <Slider compact label="Pan" help="Pan" value={value} min={-1} max={1} defaultValue={0} format={() => label} onChange={(v) => onChange(Math.abs(v) < 0.04 ? 0 : v)} onStart={onStart} onEnd={onEnd} color="#8a8a93" />
     </View>
   );
 }
@@ -115,23 +119,24 @@ function FxEditor({ track, landscape }: { track: Track; landscape: boolean }) {
     <View style={{ gap: 6 }}>
       <View style={styles.fxBox}>
         <View style={styles.fxHead}>
-          <Button small label="Filter" active={fx.filterOn} onPress={() => set({ filterOn: !fx.filterOn })} />
+          <Button small label="Filter" help="FX Filter" active={fx.filterOn} onPress={() => set({ filterOn: !fx.filterOn })} />
           {FILTERS.map((l, i) => (
-            <Button key={l} small label={l} active={fx.filterOn && fx.filterType === i} onPress={() => set({ filterType: i as 0 | 1 | 2, filterOn: true })} />
+            <Button key={l} small label={l} help="FX Filter type" active={fx.filterOn && fx.filterType === i} onPress={() => set({ filterType: i as 0 | 1 | 2, filterOn: true })} />
           ))}
         </View>
         <View style={styles.fxKnobs}>
-          <Knob label="Cutoff" value={fx.cutoff} min={40} max={18000} log defaultValue={D.cutoff} format={hz} onChange={(v) => set({ cutoff: v }, false)} {...k} />
-          <Knob label="Resonance" value={fx.resonance} min={0} max={1} defaultValue={D.resonance} format={pct} onChange={(v) => set({ resonance: v }, false)} {...k} />
+          <Knob label="Cutoff" help="FX Cutoff" value={fx.cutoff} min={40} max={18000} log defaultValue={D.cutoff} format={hz} onChange={(v) => set({ cutoff: v }, false)} {...k} />
+          <Knob label="Resonance" help="FX Resonance" value={fx.resonance} min={0} max={1} defaultValue={D.resonance} format={pct} onChange={(v) => set({ resonance: v }, false)} {...k} />
         </View>
       </View>
 
       <View style={styles.fxBox}>
         <View style={styles.fxHead}>
-          <Button small label="Delay" active={fx.delayOn} onPress={() => set({ delayOn: !fx.delayOn })} />
+          <Button small label="Delay" help="FX Delay" active={fx.delayOn} onPress={() => set({ delayOn: !fx.delayOn })} />
         </View>
         <View style={styles.fxKnobs}>
           <Knob
+            help="FX Delay time"
             label="Time"
             value={delayIdx}
             min={0}
@@ -142,18 +147,18 @@ function FxEditor({ track, landscape }: { track: Track; landscape: boolean }) {
             onChange={(v) => set({ delayBeats: DELAY_TIMES[Math.round(v)].beats }, false)}
             {...k}
           />
-          <Knob label="Feedback" value={fx.delayFeedback} min={0} max={0.9} defaultValue={D.delayFeedback} format={pct} onChange={(v) => set({ delayFeedback: v }, false)} {...k} />
-          <Knob label="Mix" value={fx.delayMix} min={0} max={1} defaultValue={D.delayMix} format={pct} onChange={(v) => set({ delayMix: v }, false)} {...k} />
+          <Knob label="Feedback" help="FX Feedback" value={fx.delayFeedback} min={0} max={0.9} defaultValue={D.delayFeedback} format={pct} onChange={(v) => set({ delayFeedback: v }, false)} {...k} />
+          <Knob label="Mix" help="FX Delay mix" value={fx.delayMix} min={0} max={1} defaultValue={D.delayMix} format={pct} onChange={(v) => set({ delayMix: v }, false)} {...k} />
         </View>
       </View>
 
       <View style={styles.fxBox}>
         <View style={styles.fxHead}>
-          <Button small label="Reverb" active={fx.reverbOn} onPress={() => set({ reverbOn: !fx.reverbOn })} />
+          <Button small label="Reverb" help="FX Reverb" active={fx.reverbOn} onPress={() => set({ reverbOn: !fx.reverbOn })} />
         </View>
         <View style={styles.fxKnobs}>
-          <Knob label="Size" value={fx.reverbSize} min={0} max={1} defaultValue={D.reverbSize} format={pct} onChange={(v) => set({ reverbSize: v }, false)} {...k} />
-          <Knob label="Mix" value={fx.reverbMix} min={0} max={1} defaultValue={D.reverbMix} format={pct} onChange={(v) => set({ reverbMix: v }, false)} {...k} />
+          <Knob label="Size" help="FX Size" value={fx.reverbSize} min={0} max={1} defaultValue={D.reverbSize} format={pct} onChange={(v) => set({ reverbSize: v }, false)} {...k} />
+          <Knob label="Mix" help="FX Reverb mix" value={fx.reverbMix} min={0} max={1} defaultValue={D.reverbMix} format={pct} onChange={(v) => set({ reverbMix: v }, false)} {...k} />
         </View>
       </View>
     </View>

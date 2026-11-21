@@ -2,9 +2,8 @@
 // does (instead of using it). Elements register a ref under a help key; the overlay measures
 // them on tap and explains the smallest one under the finger.
 import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Pressable, PressableProps, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
-import { C } from '../ui';
 import { HELP } from './helpText';
 
 type Measurable = { measureInWindow: (cb: (x: number, y: number, w: number, h: number) => void) => void };
@@ -51,6 +50,12 @@ export function HelpArea({ k, style, children }: { k: string; style?: object; ch
       {children}
     </View>
   );
+}
+
+/** A Pressable with a help key. */
+export function HelpPressable({ help, ...props }: PressableProps & { help: string }) {
+  const ref = useHelp(help);
+  return <Pressable ref={ref as never} {...props} />;
 }
 
 const measure = (n: Measurable) => new Promise<Rect | null>((res) => n.measureInWindow((x, y, w, h) => res(w > 0 && h > 0 ? { x, y, w, h } : null)));
@@ -112,7 +117,7 @@ export function HelpOverlay() {
 
 const styles = StyleSheet.create({
   catcher: { zIndex: 1000, elevation: 1000, backgroundColor: '#00000040' },
-  banner: { position: 'absolute', top: 6, width: 300, paddingVertical: 6, borderRadius: 16, backgroundColor: C.accent, alignItems: 'center' },
+  banner: { position: 'absolute', top: 6, width: 300, paddingVertical: 6, borderRadius: 16, backgroundColor: '#ff5c33', alignItems: 'center' },
   bannerText: { color: '#fff', fontSize: 12, fontWeight: '800', letterSpacing: 0.5 },
   outline: { position: 'absolute', borderWidth: 2, borderColor: '#fff', borderRadius: 8 },
   bubble: { position: 'absolute', left: 14, right: 14, backgroundColor: '#28292f', borderRadius: 10, borderWidth: 1, borderColor: '#ffffff30', padding: 14, gap: 6 },

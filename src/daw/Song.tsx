@@ -6,6 +6,7 @@ import { Daw } from '../../modules/daw-engine';
 import { C } from '../ui';
 import { activePattern, BAR, Project, songLayout, uid } from './model';
 import { useStore, useTransportListener } from './store';
+import { HelpPressable } from './help';
 
 const fmtTime = (ticks: number, bpm: number) => {
   const sec = Math.round((ticks / BAR) * 4 * (60 / bpm));
@@ -51,7 +52,8 @@ export function Song({ onEditPattern }: { onEditPattern: () => void }) {
           {Math.round(total / BAR)} bars · {fmtTime(total, project.bpm)}
         </Text>
         <View style={{ flex: 1 }} />
-        <Pressable
+        <HelpPressable
+          help="Song mode"
           onPress={() => {
             Daw.setPosition(0);
             update((p) => ({ ...p, songMode: !p.songMode }));
@@ -61,7 +63,7 @@ export function Song({ onEditPattern }: { onEditPattern: () => void }) {
         >
           <MaterialCommunityIcons name="playlist-play" size={18} color={project.songMode ? '#000' : C.text} />
           <Text style={[styles.modeText, project.songMode && { color: '#000' }]}>{project.songMode ? 'Song mode' : 'Song mode off'}</Text>
-        </Pressable>
+        </HelpPressable>
       </View>
 
       <SongStrip layout={layout} total={total} onJump={jump} />
@@ -74,10 +76,10 @@ export function Song({ onEditPattern }: { onEditPattern: () => void }) {
           const on = i === playing;
           return (
             <View key={step.id} style={[styles.step, { borderLeftColor: pat.color }, on && { backgroundColor: pat.color + '22', borderColor: pat.color }]}>
-              <Pressable onPress={() => jump(i)} style={styles.num} accessibilityLabel={`Play from step ${i + 1}`}>
+              <HelpPressable help="Song step number" onPress={() => jump(i)} style={styles.num} accessibilityLabel={`Play from step ${i + 1}`}>
                 {on ? <MaterialCommunityIcons name="play" size={16} color={pat.color} /> : <Text style={styles.numText}>{i + 1}</Text>}
-              </Pressable>
-              <Pressable onPress={() => setChoose(step.id)} style={({ pressed }) => [styles.patName, pressed && { opacity: 0.6 }]} accessibilityLabel={`Step ${i + 1} pattern`}>
+              </HelpPressable>
+              <HelpPressable help="Song step pattern" onPress={() => setChoose(step.id)} style={({ pressed }) => [styles.patName, pressed && { opacity: 0.6 }]} accessibilityLabel={`Step ${i + 1} pattern`}>
                 <View style={[styles.swatch, { backgroundColor: pat.color }]} />
                 <View style={{ flex: 1 }}>
                   <Text style={styles.name} numberOfLines={1}>
@@ -88,7 +90,7 @@ export function Song({ onEditPattern }: { onEditPattern: () => void }) {
                   </Text>
                 </View>
                 <MaterialCommunityIcons name="menu-down" size={18} color={C.dim} />
-              </Pressable>
+              </HelpPressable>
               <Small icon="minus" label="Fewer repeats" onPress={() => setSong((s) => s.map((x) => (x.id === step.id ? { ...x, repeats: Math.max(1, x.repeats - 1) } : x)))} disabled={step.repeats <= 1} />
               <Text style={styles.rep}>×{step.repeats}</Text>
               <Small icon="plus" label="More repeats" onPress={() => setSong((s) => s.map((x) => (x.id === step.id ? { ...x, repeats: Math.min(64, x.repeats + 1) } : x)))} />
@@ -99,14 +101,15 @@ export function Song({ onEditPattern }: { onEditPattern: () => void }) {
             </View>
           );
         })}
-        <Pressable
+        <HelpPressable
+          help="Add step"
           onPress={() => setSong((s) => [...s, { id: uid('s'), patternId: activePattern(project)?.id ?? project.patterns[0].id, repeats: 1 }])}
           style={({ pressed }) => [styles.add, pressed && { opacity: 0.6 }]}
           accessibilityLabel="Add step"
         >
           <MaterialCommunityIcons name="plus" size={20} color={C.accent} />
           <Text style={styles.addText}>Add {activePattern(project)?.name}</Text>
-        </Pressable>
+        </HelpPressable>
         {project.song.length === 0 ? <Text style={styles.hint}>The song is empty. Add patterns in the order they should play.</Text> : null}
       </ScrollView>
 
@@ -156,9 +159,9 @@ export function Song({ onEditPattern }: { onEditPattern: () => void }) {
 
 function Small({ icon, label, onPress, disabled, color }: { icon: React.ComponentProps<typeof MaterialCommunityIcons>['name']; label: string; onPress: () => void; disabled?: boolean; color?: string }) {
   return (
-    <Pressable onPress={onPress} disabled={disabled} hitSlop={4} accessibilityLabel={label} style={({ pressed }) => [styles.smallBtn, (pressed || disabled) && { opacity: 0.35 }]}>
+    <HelpPressable help={label} onPress={onPress} disabled={disabled} hitSlop={4} accessibilityLabel={label} style={({ pressed }) => [styles.smallBtn, (pressed || disabled) && { opacity: 0.35 }]}>
       <MaterialCommunityIcons name={icon} size={18} color={color ?? C.text} />
-    </Pressable>
+    </HelpPressable>
   );
 }
 

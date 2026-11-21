@@ -7,6 +7,7 @@ import Svg, { Path } from 'react-native-svg';
 import { Button, C, Knob } from '../ui';
 import { activePattern, hasPads, partLength, Pattern, setPartLength, trimPart, SYNTH_NOTE_COLOR, BAR, padColor, isInstrument, MidiClip, Note, noteName, Project, Track, uid } from './model';
 import { useStore, useTransportListener } from './store';
+import { useHelp } from './help';
 import { PatternRuler, RULER_H } from './PatternRuler';
 import { useBottomInset, useZoomHandler } from './zoom';
 
@@ -264,21 +265,24 @@ function Editor({
   const firstStep = Math.floor(scroll.x / step);
   const label = (pitch: number) => (drum ? track.pads[pitch - PAD_BASE_NOTE]?.label || `Pad ${pitch - PAD_BASE_NOTE + 1}` : noteName(pitch));
 
+  const moreHelp = useHelp('More');
+  const gridHelp = useHelp('Note grid');
+  const keysHelp = useHelp('Note rows');
   return (
     <View style={styles.root}>
       {focus ? null : (
         <>
       <View style={styles.toolbar}>
         <Text style={styles.small}>Length</Text>
-        <Button small label="−" onPress={() => setLength(Math.max(1, Math.round(clip.length / BAR) - 1))} />
+        <Button small label="−" help="Length −" onPress={() => setLength(Math.max(1, Math.round(clip.length / BAR) - 1))} />
         <Text style={styles.value}>{Math.round(clip.length / BAR)} bar{clip.length / BAR === 1 ? '' : 's'}</Text>
-        <Button small label="+" onPress={() => setLength(Math.min(64, Math.round(clip.length / BAR) + 1))} />
+        <Button small label="+" help="Length +" onPress={() => setLength(Math.min(64, Math.round(clip.length / BAR) + 1))} />
         <Text style={[styles.small, { marginLeft: 8 }]}>Velocity</Text>
-        <Button small label="−" onPress={() => setVelocity((v) => Math.max(0.1, Math.round((v - 0.1) * 10) / 10))} />
+        <Button small label="−" help="Velocity −" onPress={() => setVelocity((v) => Math.max(0.1, Math.round((v - 0.1) * 10) / 10))} />
         <Text style={styles.value}>{Math.round(velocity * 100)}</Text>
-        <Button small label="+" onPress={() => setVelocity((v) => Math.min(1, Math.round((v + 0.1) * 10) / 10))} />
+        <Button small label="+" help="Velocity +" onPress={() => setVelocity((v) => Math.min(1, Math.round((v + 0.1) * 10) / 10))} />
         <View style={{ flex: 1 }} />
-        <Pressable onPress={() => setMore(true)} hitSlop={6} accessibilityRole="button" accessibilityLabel="More" style={({ pressed }) => [styles.moreBtn, pressed && { opacity: 0.6 }]}>
+        <Pressable ref={moreHelp as never} onPress={() => setMore(true)} hitSlop={6} accessibilityRole="button" accessibilityLabel="More" style={({ pressed }) => [styles.moreBtn, pressed && { opacity: 0.6 }]}>
           <MaterialCommunityIcons name="dots-horizontal" size={22} color={C.text} />
         </Pressable>
       </View>
@@ -338,7 +342,7 @@ function Editor({
         </View>
       ) : null}
       <View style={styles.body}>
-        <View style={styles.keys}>
+        <View ref={keysHelp as never} style={styles.keys}>
           {rows.slice(firstRow, lastRow + 1).map((pitch, k) => {
             const i = firstRow + k;
             const black = !drum && [1, 3, 6, 8, 10].includes(pitch % 12);
@@ -356,7 +360,7 @@ function Editor({
             );
           })}
         </View>
-        <View style={styles.grid} onLayout={(e: LayoutChangeEvent) => setSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })} {...responder.panHandlers}>
+        <View ref={gridHelp as never} style={styles.grid} onLayout={(e: LayoutChangeEvent) => setSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })} {...responder.panHandlers}>
           <View pointerEvents="none" style={StyleSheet.absoluteFill}>
             {rows.slice(firstRow, lastRow + 1).map((pitch, k) => {
               const i = firstRow + k;
@@ -499,13 +503,13 @@ function NotePanel(props: {
         <Text style={styles.bubbleTitle} numberOfLines={1}>
           {props.name} <Text style={styles.bubbleSub}>at {pos} · {sixteenths} sixteenth{sixteenths === 1 ? '' : 's'}</Text>
         </Text>
-        <Button small label="▶" onPress={props.onPlay} />
+        <Button small label="▶" help="Note play" onPress={props.onPlay} />
         <Pressable onPress={props.onClose} style={styles.bubbleClose} hitSlop={6} accessibilityLabel="Close">
           <Text style={{ color: C.text, fontWeight: '700' }}>✕</Text>
         </Pressable>
       </View>
       <View style={styles.panelKnobs}>
-        <Knob label="Velocity" value={n.vel} min={0.01} max={1} defaultValue={0.8} format={(v) => `${Math.round(v * 127)}`} onChange={(v) => props.onChange({ vel: v }, false)} {...turn} />
+        <Knob label="Velocity" help="Note velocity" value={n.vel} min={0.01} max={1} defaultValue={0.8} format={(v) => `${Math.round(v * 127)}`} onChange={(v) => props.onChange({ vel: v }, false)} {...turn} />
         <Knob
           label="Pan"
           value={pan}
@@ -517,15 +521,15 @@ function NotePanel(props: {
           onChange={(v) => props.onChange({ pan: Math.abs(v) < 0.04 ? 0 : v }, false)}
           {...turn}
         />
-        <Knob label="Tune" value={cents} min={-50} max={50} step={1} bipolar defaultValue={0} format={(v) => `${v > 0 ? '+' : ''}${Math.round(v)} ct`} onChange={(v) => props.onChange({ cents: v }, false)} {...turn} />
+        <Knob label="Tune" help="Note tune" value={cents} min={-50} max={50} step={1} bipolar defaultValue={0} format={(v) => `${v > 0 ? '+' : ''}${Math.round(v)} ct`} onChange={(v) => props.onChange({ cents: v }, false)} {...turn} />
       </View>
       <View style={styles.panelRow}>
         <Text style={styles.small}>Length</Text>
-        <Button small label="−" onPress={() => props.onChange({ length: Math.max(step, n.length - step) }, true)} />
-        <Button small label="+" onPress={() => props.onChange({ length: Math.min(props.clipLength - n.tick, n.length + step) }, true)} />
+        <Button small label="−" help="Note shorter" onPress={() => props.onChange({ length: Math.max(step, n.length - step) }, true)} />
+        <Button small label="+" help="Note longer" onPress={() => props.onChange({ length: Math.min(props.clipLength - n.tick, n.length + step) }, true)} />
         <View style={{ flex: 1 }} />
-        <Button small label="Duplicate" onPress={props.onDuplicate} />
-        <Button small label="Delete" onPress={props.onDelete} color="#5a2626" />
+        <Button small label="Duplicate" help="Note duplicate" onPress={props.onDuplicate} />
+        <Button small label="Delete" help="Note delete" onPress={props.onDelete} color="#5a2626" />
       </View>
     </Animated.View>
   );
