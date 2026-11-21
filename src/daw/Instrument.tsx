@@ -252,7 +252,9 @@ function SamplerPanel({ track }: { track: Track }) {
           onDrag={(d) => {
             const b0 = base.current;
             if (focus === 'level') setPad(selected, { gain: Math.max(0, Math.min(2, b0.level + d * 2)) }, false);
-            else if (focus === 'tune') setPad(selected, { pitch: Math.max(-24, Math.min(24, Math.round(b0.tune + d * 48))) }, false);
+            // Tune: semitone steps over -24…+24 (as on MPC Sample); one gap between the strip's
+            // lines = one semitone (24 gaps across the strip).
+            else if (focus === 'tune') setPad(selected, { pitch: Math.max(-24, Math.min(24, b0.tune + Math.round(d * 24))) }, false);
             else {
               const df = d * (ve - vs); // same scale as the waveform on screen
               if (focus === 'start') setPad(selected, { start: Math.round(Math.max(0, Math.min(b0.start + df, end - 64))) }, false);
