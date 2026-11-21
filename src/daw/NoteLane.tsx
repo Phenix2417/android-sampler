@@ -96,11 +96,25 @@ export function NoteLane(props: {
   liveH.current = h;
   // Stem x positions are taken when the finger goes down, so Shift moving notes doesn't shuffle them.
   const drag = useRef<{ xs: { id: string; x: number }[]; lastX: number }>({ xs: [], lastX: 0 });
+  // While dragging, values are drawn from a local draft at once (smooth), and written to the
+  // project (and so the engine) a few times a second, plus once on release.
+  const draft = useRef<Record<string, Partial<Note>>>({});
+  const pending = useRef<Record<string, Partial<Note>>>({});
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [, redraw] = useState(0);
+  const raf = useRef<number | null>(null);
+  const flush = () => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = null;
+    const p = pending.current;
+    pending.current = {};
+    if (Object.keys(p).length) live.current.onEdit(p);
+  };
 
   const valueAt = (y: number) => {
     const inner = Math.max(1, liveH.current - PAD * 2);
     let v = Math.max(0, Math.min(1, 1 - (y - PAD) / inner));
-    if (liveAttr.current.bipolar && Math.abs(v - 0.5) < 0.03) v = 0.5;
+    if (liveAttr.current.bipolar && Math.abs(v - 0.5) < 0.012) v = 0.5;
     return v;
   };
   const paint = (x: number, y: number) => {
@@ -117,13 +131,31 @@ export function NoteLane(props: {
     const patches: Record<string, Partial<Note>> = {};
     let shown: string | null = null;
     for (const s of hit) {
-      const n = p.notes.find((q) => q.id === s.id);
-      if (!n) continue;
+      const n0 = p.notes.find((q) => q.id === s.id);
+      if (!n0) continue;
+      const n = { ...n0, ...draft.current[s.id] };
       patches[n.id] = a.set(v, n, p.step);
       shown = a.show({ ...n, ...patches[n.id] }, p.step);
     }
-    p.onEdit(patches);
+    for (const id in patches) {
+      draft.current[id] = { ...draft.current[id], ...patches[id] };
+      pending.current[id] = { ...pending.current[id], ...patches[id] };
+    }
+    if (!timer.current) timer.current = setTimeout(flush, 70);
     if (shown !== null) setReadout(`${a.name}: ${shown}`);
+    if (raf.current === null) {
+      raf.current = requestAnimationFrame(() => {
+        raf.current = null;
+        redraw((k) => k + 1);
+      });
+    }
+  };
+
+  const end = () => {
+    flush();
+    draft.current = {};
+    setReadout(null);
+    live.current.onEnd();
   };
 
   const responder = useMemo(
@@ -139,18 +171,13 @@ export function NoteLane(props: {
             xs: p.notes.filter((n) => n.tick < p.length).map((n) => ({ id: n.id, x: (n.tick - p.scrollX) * p.ppt })),
             lastX: x,
           };
+          draft.current = {};
           p.onBegin();
           paint(x, e.nativeEvent.locationY);
         },
         onPanResponderMove: (e) => paint(e.nativeEvent.locationX, e.nativeEvent.locationY),
-        onPanResponderRelease: () => {
-          setReadout(null);
-          live.current.onEnd();
-        },
-        onPanResponderTerminate: () => {
-          setReadout(null);
-          live.current.onEnd();
-        },
+        onPanResponderRelease: () => end(),
+        onPanResponderTerminate: () => end(),
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
@@ -162,7 +189,9 @@ export function NoteLane(props: {
   const beats: number[] = [];
   if (ppt > 0) for (let t = Math.floor(scrollX / PPQ) * PPQ; (t - scrollX) * ppt < 2000; t += PPQ) beats.push(t);
   // Selected note last, so its stem is on top.
-  const shown = notes.filter((n) => n.tick < length).sort((a, b) => (a.id === props.selectedId ? 1 : b.id === props.selectedId ? -1 : a.vel - b.vel));
+  const shown = notes
+    .map((n) => (draft.current[n.id] ? { ...n, ...draft.current[n.id] } : n))
+    .filter((n) => n.tick < length).sort((a, b) => (a.id === props.selectedId ? 1 : b.id === props.selectedId ? -1 : a.vel - b.vel));
 
   if (!open) {
     return (
@@ -228,5 +257,5 @@ const styles = StyleSheet.create({
   stem: { position: 'absolute', width: 3, borderRadius: 1.5 },
   head: { position: 'absolute', width: 11, height: 11, borderRadius: 6, borderWidth: 1, borderColor: '#ffffff80' },
   headSel: { borderColor: '#fff', borderWidth: 2 },
-  readout: { position: 'absolute', top: 4, right: 8, color: C.text, fontSize: 12, fontWeight: '800', backgroundColor: '#000a', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6, overflow: 'hidden' },
+  readout: { position: 'absolute', top: 4, left: 8, color: C.text, fontSize: 12, fontWeight: '800', backgroundColor: '#000a', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6, overflow: 'hidden' },
 });
