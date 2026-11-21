@@ -61,24 +61,24 @@ export type Track = {
   /** Audio tracks: record from the microphone or from what other apps play. */
   inputSource?: 'mic' | 'phone' | 'browser';
   fx: Fx;
-  /** Audio tracks only; instrument channels play patterns from the playlist. */
+  /** Unused: parts live in patterns. Kept for older saved data. */
   clips: Clip[];
   synth: number[];
   pads: PadState[];
 };
 
 /**
- * FL Studio style: a pattern holds notes for every instrument channel (track); the playlist
- * places pattern blocks on free lanes. All blocks of a pattern play the same notes.
+ * A pattern holds a part for every track: notes for instrument tracks, audio clips (starting
+ * inside the pattern) for audio tracks. The song plays patterns in order (MPC style).
  */
-export type Pattern = { id: string; name: string; color: string; length: number; notes: Record<string, Note[]> };
-export type PlaylistClip = { id: string; patternId: string; start: number; length: number; lane: number };
+export type Pattern = { id: string; name: string; color: string; length: number; notes: Record<string, Note[]>; audio?: Record<string, AudioClip[]> };
+export type SongStep = { id: string; patternId: string; repeats: number };
 
 export type Project = {
   patterns: Pattern[];
   activePattern: string;
-  playlist: PlaylistClip[];
-  /** true: play the playlist (song); false: loop the active pattern. */
+  song: SongStep[];
+  /** true: play the song (patterns in order); false: loop the current pattern. */
   songMode: boolean;
   bpm: number;
   loopOn: boolean;
@@ -170,25 +170,89 @@ export function nextPatternName(p: Project) {
 
 export function newPattern(p: Project, from?: Pattern): Pattern {
   const notes: Record<string, Note[]> = {};
-  if (from) for (const k of Object.keys(from.notes)) notes[k] = from.notes[k].map((n) => ({ ...n, id: uid('n') }));
-  return { id: uid('p'), name: nextPatternName(p), color: COLORS[(p.patterns.length * 3 + 2) % COLORS.length], length: from?.length ?? BAR, notes };
+  const audio: Record<string, AudioClip[]> = {};
+  if (from) {
+    for (const k of Object.keys(from.notes)) notes[k] = from.notes[k].map((n) => ({ ...n, id: uid('n') }));
+    for (const k of Object.keys(from.audio ?? {})) audio[k] = from.audio![k].map((c) => ({ ...c, id: uid('c') }));
+  }
+  return { id: uid('p'), name: nextPatternName(p), color: COLORS[(p.patterns.length * 3 + 2) % COLORS.length], length: from?.length ?? BAR, notes, audio };
 }
 
 export const activePattern = (p: Project) => p.patterns.find((x) => x.id === p.activePattern) ?? p.patterns[0];
 
-/** Notes the engine should play for one channel, as clips. */
-export function channelClips(p: Project, t: Track): MidiClip[] {
+/** The song unrolled: every repeat of every step, with its start tick. */
+export type SongSlot = { step: SongStep; index: number; repeat: number; pattern: Pattern; start: number; length: number };
+export function songLayout(p: Project): SongSlot[] {
+  const byId = new Map(p.patterns.map((x) => [x.id, x]));
+  const out: SongSlot[] = [];
+  let t = 0;
+  p.song.forEach((step, index) => {
+    const pattern = byId.get(step.patternId);
+    if (!pattern) return;
+    for (let r = 0; r < step.repeats; r++) {
+      out.push({ step, index, repeat: r, pattern, start: t, length: pattern.length });
+      t += pattern.length;
+    }
+  });
+  return out;
+}
+export const songLength = (p: Project) => songLayout(p).reduce((n, s) => n + s.length, 0);
+
+/** Where pattern parts sit on the engine timeline: the current pattern at 0, or the song. */
+function placements(p: Project): { pattern: Pattern; start: number; length: number; key: string }[] {
   if (!p.songMode) {
     const pat = activePattern(p);
-    return pat ? [{ id: pat.id, kind: 'midi', start: 0, length: pat.length, notes: pat.notes[t.id] ?? [] }] : [];
+    return pat ? [{ pattern: pat, start: 0, length: pat.length, key: pat.id }] : [];
   }
-  const byId = new Map(p.patterns.map((x) => [x.id, x]));
+  return songLayout(p).map((s) => ({ pattern: s.pattern, start: s.start, length: s.length, key: `${s.step.id}:${s.repeat}` }));
+}
+
+/** Notes the engine should play for one instrument track, as clips. */
+export function channelClips(p: Project, t: Track): MidiClip[] {
   const out: MidiClip[] = [];
-  for (const c of p.playlist) {
-    const pat = byId.get(c.patternId);
-    const notes = pat?.notes[t.id];
-    if (!notes?.length) continue;
-    out.push({ id: c.id, kind: 'midi', start: c.start, length: c.length, notes: notes.filter((n) => n.tick < c.length) });
+  for (const pl of placements(p)) {
+    const notes = pl.pattern.notes[t.id];
+    if (notes?.length) out.push({ id: pl.key, kind: 'midi', start: pl.start, length: pl.length, notes: notes.filter((n) => n.tick < pl.length) });
   }
   return out;
+}
+
+/** Audio clips the engine should play for one audio track (cut at the pattern's end). */
+export function audioClips(p: Project, t: Track): AudioClip[] {
+  const out: AudioClip[] = [];
+  for (const pl of placements(p)) {
+    for (const c of pl.pattern.audio?.[t.id] ?? []) {
+      if (c.start >= pl.length) continue;
+      out.push({ ...c, start: pl.start + c.start, length: Math.min(c.length, pl.length - c.start) });
+    }
+  }
+  return out;
+}
+
+/** The pattern playing at an absolute tick, and where in it. */
+export function patternAt(p: Project, tick: number): { pattern: Pattern; offset: number } | null {
+  if (!p.songMode) {
+    const pat = activePattern(p);
+    return pat ? { pattern: pat, offset: Math.max(0, tick) % pat.length } : null;
+  }
+  const slot = songLayout(p).find((s) => tick >= s.start && tick < s.start + s.length);
+  if (slot) return { pattern: slot.pattern, offset: tick - slot.start };
+  const pat = activePattern(p);
+  return pat ? { pattern: pat, offset: 0 } : null;
+}
+
+export function mapPattern(p: Project, id: string, fn: (x: Pattern) => Pattern): Project {
+  return { ...p, patterns: p.patterns.map((x) => (x.id === id ? fn(x) : x)) };
+}
+
+/** Puts a new audio clip into the pattern playing at `tick`, growing the pattern to fit it. */
+export function addAudioClip(p: Project, trackId: string, clip: AudioClip, tick: number): Project {
+  const at = patternAt(p, tick);
+  if (!at) return p;
+  const c = { ...clip, start: Math.round(at.offset) };
+  return mapPattern(p, at.pattern.id, (x) => ({
+    ...x,
+    length: Math.min(64 * BAR, Math.max(x.length, Math.ceil((c.start + c.length) / BAR) * BAR)),
+    audio: { ...(x.audio ?? {}), [trackId]: [...(x.audio?.[trackId] ?? []), c] },
+  }));
 }

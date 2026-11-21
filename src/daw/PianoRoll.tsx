@@ -99,9 +99,7 @@ function Editor({
       let notes = { ...pat.notes, [track.id]: next.notes };
       if (next.length !== pat.length) {
         notes = Object.fromEntries(Object.entries(notes).map(([k, v]) => [k, k === track.id ? v : v.filter((n) => n.tick < next.length)]));
-        // Blocks that showed the whole pattern follow its new length.
-        const playlist = p.playlist.map((c) => (c.patternId === pat.id && c.length === pat.length ? { ...c, length: next.length } : c));
-        return { ...p, playlist, patterns: p.patterns.map((x) => (x.id === pat.id ? { ...x, length: next.length, notes } : x)) };
+        return { ...p, patterns: p.patterns.map((x) => (x.id === pat.id ? { ...x, length: next.length, notes } : x)) };
       }
       return { ...p, patterns: p.patterns.map((x) => (x.id === pat.id ? { ...x, notes } : x)) };
     }, record);

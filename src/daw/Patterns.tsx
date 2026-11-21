@@ -26,7 +26,7 @@ export function PatternPicker({ style, small = false }: { style?: object; small?
     act((p) => {
       const patterns = p.patterns.filter((x) => x.id !== id);
       if (!patterns.length) return p;
-      return { ...p, patterns, playlist: p.playlist.filter((c) => c.patternId !== id), activePattern: p.activePattern === id ? patterns[0].id : p.activePattern };
+      return { ...p, patterns, song: p.song.filter((c) => c.patternId !== id), activePattern: p.activePattern === id ? patterns[0].id : p.activePattern };
     });
   };
 
@@ -52,7 +52,7 @@ export function PatternPicker({ style, small = false }: { style?: object; small?
             <ScrollView style={{ maxHeight: 340 }}>
               {project.patterns.map((pat) => {
                 const on = pat.id === project.activePattern;
-                const uses = project.playlist.filter((c) => c.patternId === pat.id).length;
+                const uses = project.song.filter((c) => c.patternId === pat.id).reduce((n, c) => n + c.repeats, 0);
                 return (
                   <Pressable
                     key={pat.id}
@@ -61,7 +61,7 @@ export function PatternPicker({ style, small = false }: { style?: object; small?
                   >
                     <View style={[styles.swatch, { backgroundColor: pat.color }]}>{on ? <MaterialCommunityIcons name="check" size={14} color="#000" /> : null}</View>
                     <Text style={[styles.name, { flex: 1 }]}>{pat.name}</Text>
-                    <Text style={styles.desc}>{uses ? `×${uses} in playlist` : 'not placed'}</Text>
+                    <Text style={styles.desc}>{uses ? `×${uses} in song` : 'not in song'}</Text>
                     {project.patterns.length > 1 ? (
                       <Pressable onPress={() => remove(pat.id)} hitSlop={8} accessibilityLabel={`Delete ${pat.name}`} style={{ padding: 4 }}>
                         <MaterialCommunityIcons name="trash-can-outline" size={18} color="#ff8a80" />
@@ -80,7 +80,7 @@ export function PatternPicker({ style, small = false }: { style?: object; small?
               <MaterialCommunityIcons name="content-duplicate" size={18} color={C.accent} />
               <Text style={styles.name}>Clone {cur?.name}</Text>
             </Pressable>
-            <Text style={styles.foot}>Double-tap an empty playlist lane to place the current pattern.</Text>
+            <Text style={styles.foot}>Add patterns to the song on the Song tab.</Text>
           </View>
         </Pressable>
       </Modal>

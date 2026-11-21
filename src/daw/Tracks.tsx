@@ -1,11 +1,11 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import React, { useState } from 'react';
-import { LayoutChangeEvent, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useMemo, useRef, useState } from 'react';
+import { LayoutChangeEvent, Modal, PanResponder, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { MAX_TRACKS } from '../../modules/daw-engine';
+import { MAX_TRACKS, PPQ } from '../../modules/daw-engine';
 import { C, IconButton } from '../ui';
-import { MidiPreview } from './Arrange';
-import { activePattern, BAR, MidiClip, newTrack, Pattern, Project, Track, TrackType } from './model';
+import { AudioPreview, MidiPreview } from './ClipViews';
+import { activePattern, AudioClip, BAR, mapPattern, MidiClip, newTrack, Pattern, Project, songLayout, Track, TrackType } from './model';
 import { PatternPicker } from './Patterns';
 import { useStore, useTransportListener } from './store';
 import { SYNTH_DEFAULT } from './synth';
@@ -19,7 +19,7 @@ const RULER_H = 28;
  * shows its part of the pattern as one clip; tap it to select, tap again to edit its notes.
  */
 export function Tracks({ onOpenPianoRoll, focus = false }: { onOpenPianoRoll: (trackId: string) => void; focus?: boolean }) {
-  const { project, update, updateTrack, selectedTrackId, selectTrack } = useStore();
+  const { project, update, updateTrack, selectedTrackId, selectTrack, selectedClipId, selectClip } = useStore();
   const pat = activePattern(project);
   const [w, setW] = useState(0);
   const [zoom, setZoom] = useState(1);
@@ -32,6 +32,11 @@ export function Tracks({ onOpenPianoRoll, focus = false }: { onOpenPianoRoll: (t
   const contentW = Math.max(w, (bars + 1) * barW);
   const ppt = barW / BAR;
   const sel = project.tracks.find((t) => t.id === selectedTrackId);
+  const selAudio = Object.entries(pat.audio ?? {}).flatMap(([tid, cs]) => cs.map((c) => ({ tid, c }))).find((x) => x.c.id === selectedClipId);
+  const deleteAudio = (tid: string, id: string) => {
+    selectClip(null);
+    update((p) => mapPattern(p, pat.id, (x) => ({ ...x, audio: { ...(x.audio ?? {}), [tid]: (x.audio?.[tid] ?? []).filter((c) => c.id !== id) } })));
+  };
 
   const setLength = (n: number) =>
     update((p) => {
@@ -43,7 +48,6 @@ export function Tracks({ onOpenPianoRoll, focus = false }: { onOpenPianoRoll: (t
       return {
         ...p,
         patterns: p.patterns.map((x) => (x.id === cur.id ? { ...x, length, notes } : x)),
-        playlist: p.playlist.map((c) => (c.patternId === cur.id && c.length === cur.length ? { ...c, length } : c)),
       };
     });
 
@@ -100,7 +104,25 @@ export function Tracks({ onOpenPianoRoll, focus = false }: { onOpenPianoRoll: (t
                         <View key={b} style={[styles.gridLine, { left: b * barW }]} />
                       ))}
                       {t.type === 'audio' ? (
-                        <Text style={styles.audioNote}>Audio · placed in the playlist</Text>
+                        (pat.audio?.[t.id] ?? []).length ? (
+                          (pat.audio?.[t.id] ?? []).map((c) => (
+                            <AudioPart
+                              key={c.id}
+                              clip={c}
+                              track={t}
+                              pattern={pat}
+                              ppt={ppt}
+                              bpm={project.bpm}
+                              selected={c.id === selectedClipId}
+                              onSelect={() => {
+                                selectTrack(t.id);
+                                selectClip(c.id);
+                              }}
+                            />
+                          ))
+                        ) : (
+                          <Text style={styles.audioNote}>Arm R and press ● to record into this pattern</Text>
+                        )
                       ) : (
                         <PartClip
                           track={t}
@@ -122,7 +144,9 @@ export function Tracks({ onOpenPianoRoll, focus = false }: { onOpenPianoRoll: (t
 
       {focus ? null : (
         <View style={styles.toolbar}>
-          {sel && sel.type !== 'audio' ? (
+          {selAudio ? (
+            <IconButton icon="trash-can-outline" label="Delete audio clip" color="#ff8a80" onPress={() => deleteAudio(selAudio.tid, selAudio.c.id)} />
+          ) : sel && sel.type !== 'audio' ? (
             <>
               <IconButton icon="pencil-outline" label="Edit notes" onPress={() => onOpenPianoRoll(sel.id)} active />
               <IconButton icon="eraser" label="Clear this track's notes" color="#ff8a80" onPress={() => clearTrack(sel.id)} />
@@ -209,14 +233,66 @@ function PartClip({ track, pattern, width, selected, onPress }: { track: Track; 
   );
 }
 
+/** An audio clip inside the pattern: tap to select, drag to move (snaps to beats). */
+function AudioPart({ clip, track, pattern, ppt, bpm, selected, onSelect }: { clip: AudioClip; track: Track; pattern: Pattern; ppt: number; bpm: number; selected: boolean; onSelect: () => void }) {
+  const { update, beginGesture, endGesture } = useStore();
+  const live = useRef({ clip, ppt, pattern, onSelect });
+  live.current = { clip, ppt, pattern, onSelect };
+  const g = useRef({ start: 0, moved: false });
+  const responder = useMemo(
+    () =>
+      PanResponder.create({
+        onStartShouldSetPanResponder: () => true,
+        onMoveShouldSetPanResponder: () => true,
+        onPanResponderTerminationRequest: () => false,
+        onPanResponderGrant: () => {
+          g.current = { start: live.current.clip.start, moved: false };
+          beginGesture();
+        },
+        onPanResponderMove: (_e, s) => {
+          if (Math.abs(s.dx) > 4) g.current.moved = true;
+          if (!g.current.moved) return;
+          const v = live.current;
+          const start = Math.max(0, Math.round((g.current.start + s.dx / v.ppt) / PPQ) * PPQ);
+          update(
+            (p) =>
+              mapPattern(p, v.pattern.id, (x) => ({
+                ...x,
+                audio: { ...(x.audio ?? {}), [track.id]: (x.audio?.[track.id] ?? []).map((c) => (c.id === v.clip.id ? { ...c, start: Math.min(start, x.length - PPQ) } : c)) },
+              })),
+            false,
+          );
+        },
+        onPanResponderRelease: () => {
+          endGesture();
+          if (!g.current.moved) live.current.onSelect();
+        },
+        onPanResponderTerminate: () => endGesture(),
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
+  const width = Math.min(clip.length, pattern.length - clip.start) * ppt;
+  return (
+    <View
+      {...responder.panHandlers}
+      style={[styles.clipBox, { left: clip.start * ppt, width: Math.max(6, width), borderColor: selected ? '#fff' : track.color, backgroundColor: track.color + '33', opacity: track.mute ? 0.45 : 1 }]}
+    >
+      <View style={[styles.clipTop, { backgroundColor: track.color }]} />
+      <AudioPreview clip={{ ...clip, length: width / ppt }} width={width} bpm={bpm} color={track.color} />
+    </View>
+  );
+}
+
 /** Where the current pattern is playing (pattern mode, or a block of it in song mode). */
 function Playhead({ pattern, project, ppt }: { pattern: Pattern; project: Project; ppt: number }) {
   const [x, setX] = useState(0);
+  const layout = useMemo(() => songLayout(project), [project]);
   useTransportListener((t) => {
     let rel = 0;
     if (!project.songMode) rel = t.tick % pattern.length;
     else {
-      const c = project.playlist.find((b) => b.patternId === pattern.id && t.tick >= b.start && t.tick < b.start + b.length);
+      const c = layout.find((b) => b.pattern.id === pattern.id && t.tick >= b.start && t.tick < b.start + b.length);
       rel = c ? t.tick - c.start : 0;
     }
     const px = rel * ppt;

@@ -85,7 +85,7 @@ export const useStore = () => {
 };
 
 function initialProject(): Project {
-  const p: Project = { patterns: [], activePattern: 'p1', playlist: [], songMode: true, bpm: 110, loopOn: true, loopStart: 0, loopEnd: BAR * 4, masterVolume: 0.9, metronome: false, quantizeRecording: true, tracks: [] };
+  const p: Project = { patterns: [], activePattern: 'p1', song: [{ id: 's1', patternId: 'p1', repeats: 1 }], songMode: false, bpm: 110, loopOn: true, loopStart: 0, loopEnd: BAR * 4, masterVolume: 0.9, metronome: false, quantizeRecording: true, tracks: [] };
   const drums = newTrack(p, 'sampler', SYNTH_DEFAULT)!;
   markSlotUsed(drums.slot);
   KIT_NAMES.forEach((label, i) => (drums.pads[i] = { ...drums.pads[i], label, version: 1 }));
@@ -105,7 +105,6 @@ function initialProject(): Project {
   const bassLine = [36, 36, 48, 36, 39, 36, 43, 41];
   const bassNotes = bassLine.map((pitch, i) => ({ id: `b${i}`, tick: i * BAR * 0.25, length: BAR * 0.2, pitch, vel: 0.85 }));
   p.patterns.push({ id: 'p1', name: 'Pattern 1', color: '#4cd964', length: BAR * 2, notes: { [drums.id]: drumNotes, [synth.id]: bassNotes } });
-  p.playlist.push({ id: 'pl1', patternId: 'p1', start: 0, length: BAR * 2, lane: 0 });
   return p;
 }
 

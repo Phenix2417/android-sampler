@@ -5,21 +5,21 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
 import { Daw, EngineHost } from './modules/daw-engine';
-import { Arrange } from './src/daw/Arrange';
 import { InstrumentPanel } from './src/daw/Instrument';
 import { Mixer } from './src/daw/Mixer';
 import { PianoRoll } from './src/daw/PianoRoll';
+import { Song } from './src/daw/Song';
 import { Tracks } from './src/daw/Tracks';
 import { StoreProvider, useStore } from './src/daw/store';
 import { WebRecorderHost } from './src/daw/WebRecorder';
 import { notify, Transport } from './src/daw/Transport';
 import { C } from './src/ui';
 
-type Tab = 'arrange' | 'tracks' | 'piano' | 'mixer' | 'instrument';
+type Tab = 'song' | 'tracks' | 'piano' | 'mixer' | 'instrument';
 type IconName = ComponentProps<typeof MaterialCommunityIcons>['name'];
 const TABS: { key: Tab; label: string; icon: IconName }[] = [
-  { key: 'arrange', label: 'Arrange', icon: 'format-align-left' },
   { key: 'tracks', label: 'Tracks', icon: 'view-agenda-outline' },
+  { key: 'song', label: 'Song', icon: 'playlist-music' },
   { key: 'piano', label: 'Piano roll', icon: 'piano' },
   { key: 'instrument', label: 'Instrument', icon: 'knob' },
   { key: 'mixer', label: 'Mixer', icon: 'tune-vertical' },
@@ -36,11 +36,11 @@ export default function Root() {
 }
 
 function App() {
-  const [tab, setTab] = useState<Tab>('arrange');
-  // Enlarged timeline: hides the tabs, the Arrange toolbar and most transport buttons.
+  const [tab, setTab] = useState<Tab>('tracks');
+  // Enlarged timeline: hides the tabs, the Tracks toolbar and most transport buttons.
   const [focus, setFocus] = useState(false);
   const focused = focus;
-  const { selectClip, selectTrack } = useStore();
+  const { selectTrack } = useStore();
 
   useEffect(() => {
     Daw.start().catch((e) => notify('Audio engine', String(e)));
@@ -68,14 +68,8 @@ function App() {
       </View>
       )}
       <View style={styles.content}>
-        {tab === 'arrange' ? (
-          <Arrange
-            focus={focused}
-            onOpenClip={(id) => {
-              selectClip(id);
-              setTab('piano');
-            }}
-          />
+        {tab === 'song' ? (
+          <Song onEditPattern={() => setTab('tracks')} />
         ) : tab === 'tracks' ? (
           <Tracks
             focus={focused}
@@ -91,7 +85,7 @@ function App() {
         ) : (
           <InstrumentPanel />
         )}
-        {/* Enlarge / shrink: top-right corner of the page (on Arrange it sits on the ruler). */}
+        {/* Enlarge / shrink: top-right corner of the page. */}
         <Pressable
           onPress={() => setFocus((f) => !f)}
           hitSlop={8}

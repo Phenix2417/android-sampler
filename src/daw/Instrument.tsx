@@ -7,7 +7,7 @@ import type { Slice } from '../chop';
 import { SampleEditor } from '../SampleEditor';
 import { Button, C, Knob, Slider, ui } from '../ui';
 import { Waveform } from '../Waveform';
-import { Clip, framesToTicks, PadState, Track, uid } from './model';
+import { addAudioClip, AudioClip, framesToTicks, PadState, Track, uid } from './model';
 import { getTransportNow, KIT_NAMES, useStore } from './store';
 import { SYNTH_DEFAULT, SYNTH_PARAMS, SYNTH_PRESETS, WAVE_NAMES } from './synth';
 import { notify } from './Transport';
@@ -16,7 +16,7 @@ import { openWebRecorder } from './WebRecorder';
 export function InstrumentPanel() {
   const { project, selectedTrackId } = useStore();
   const track = project.tracks.find((t) => t.id === selectedTrackId);
-  if (!track) return <Text style={styles.empty}>Select a track in Arrange.</Text>;
+  if (!track) return <Text style={styles.empty}>Select a track on the Tracks tab.</Text>;
   return (
     <View style={{ flex: 1 }}>
       <View style={styles.title}>
@@ -316,7 +316,7 @@ function AudioPanel({ track }: { track: Track }) {
       const a = await Daw.importAudio(r.assets[0].uri);
       const name = r.assets[0].name;
       update((p) => {
-        const clip: Clip = {
+        const clip: AudioClip = {
           id: uid('c'),
           kind: 'audio',
           start: Math.round(getTransportNow().tick),
@@ -327,7 +327,7 @@ function AudioPanel({ track }: { track: Track }) {
           sampleRate: a.sampleRate,
           name,
         };
-        return { ...p, tracks: p.tracks.map((t) => (t.id === track.id ? { ...t, clips: [...t.clips, clip] } : t)) };
+        return addAudioClip(p, track.id, clip, clip.start);
       });
     } catch (e) {
       notify('Could not import', String(e));
@@ -373,7 +373,7 @@ function AudioPanel({ track }: { track: Track }) {
           Arm this track, then press ● to record from the microphone. Recording starts from the playhead; press ● or ■ to stop and the take appears as a clip. Imported files are placed at the playhead.
         </Text>
       )}
-      <Text style={styles.help}>{track.clips.length} clip{track.clips.length === 1 ? '' : 's'} on this track.</Text>
+      <AudioCount track={track} />
     </ScrollView>
   );
 }
@@ -409,3 +409,13 @@ const styles = StyleSheet.create({
   keyboard: { height: 150, marginHorizontal: 8 },
   help: { color: C.dim, fontSize: 13, lineHeight: 19 },
 });
+
+function AudioCount({ track }: { track: Track }) {
+  const { project } = useStore();
+  const n = project.patterns.reduce((k, p) => k + (p.audio?.[track.id]?.length ?? 0), 0);
+  return (
+    <Text style={styles.help}>
+      {n} clip{n === 1 ? '' : 's'} on this track (across all patterns).
+    </Text>
+  );
+}

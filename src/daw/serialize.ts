@@ -1,5 +1,5 @@
 import type { Project } from './model';
-import { activePattern, channelClips, TYPE_CODE } from './model';
+import { activePattern, audioClips, channelClips, songLength, TYPE_CODE } from './model';
 
 /**
  * Flattens the project into the number array both engines parse (Song.h / WebDaw.ts):
@@ -15,9 +15,10 @@ import { activePattern, channelClips, TYPE_CODE } from './model';
  *        kind 1 (audio): assetId, offsetFrames ]
  */
 export function serialize(p: Project): number[] {
-  // Pattern mode loops the active pattern from 0; song mode plays the playlist with the song loop.
+  // Pattern mode loops the current pattern; song mode plays the patterns in order (looping the
+  // whole song when loop is on).
   const pat = activePattern(p);
-  const loop = p.songMode ? [p.loopOn ? 1 : 0, p.loopStart, p.loopEnd] : [1, 0, pat?.length ?? 1];
+  const loop = p.songMode ? [p.loopOn ? 1 : 0, 0, Math.max(1, songLength(p))] : [1, 0, pat?.length ?? 1];
   const out: number[] = [2, p.bpm, loop[0], loop[1], loop[2], p.masterVolume, p.tracks.length];
   for (const t of p.tracks) {
     const f = t.fx;
@@ -27,7 +28,7 @@ export function serialize(p: Project): number[] {
       f.delayOn ? 1 : 0, f.delayBeats, f.delayFeedback, f.delayMix,
       f.reverbOn ? 1 : 0, f.reverbSize, f.reverbMix,
     );
-    const clips = t.type === 'audio' ? (p.songMode ? t.clips.filter((c) => c.kind === 'audio') : []) : channelClips(p, t);
+    const clips = t.type === 'audio' ? audioClips(p, t) : channelClips(p, t);
     out.push(clips.length);
     for (const c of clips) {
       out.push(c.start, c.length);

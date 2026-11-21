@@ -10,7 +10,7 @@ import { WebView, WebViewMessageEvent, WebViewNavigation, WebViewProps } from 'r
 
 import { Daw, IS_EXPO_GO } from '../../modules/daw-engine';
 import { Button, C } from '../ui';
-import { Clip, framesToTicks, uid } from './model';
+import { addAudioClip, AudioClip, framesToTicks, uid } from './model';
 import { getTransportNow, useStore } from './store';
 import { notify } from './Transport';
 
@@ -206,7 +206,7 @@ export function WebRecorderHost() {
         }
       })();
       update((p) => {
-        const clip: Clip = {
+        const clip: AudioClip = {
           id: uid('c'),
           kind: 'audio',
           start: startTick,
@@ -217,7 +217,7 @@ export function WebRecorderHost() {
           sampleRate: a.sampleRate,
           name: host,
         };
-        return { ...p, tracks: p.tracks.map((t) => (t.id === trackId ? { ...t, clips: [...t.clips, clip] } : t)) };
+        return trackId ? addAudioClip(p, trackId, clip, clip.start) : p;
       });
       setTrackId(null);
     } catch (err) {

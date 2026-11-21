@@ -1,0 +1,224 @@
+import { MaterialCommunityIcons } from '@expo/vector-icons';
+import React, { useMemo, useState } from 'react';
+import { LayoutChangeEvent, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+
+import { Daw } from '../../modules/daw-engine';
+import { C } from '../ui';
+import { activePattern, BAR, Project, songLayout, uid } from './model';
+import { useStore, useTransportListener } from './store';
+
+const fmtTime = (ticks: number, bpm: number) => {
+  const sec = Math.round((ticks / BAR) * 4 * (60 / bpm));
+  return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+};
+
+/**
+ * Song mode (MPC style): the song is a list of steps, each playing a pattern a number of times.
+ * Press SONG in the transport to play it; PAT loops the current pattern.
+ */
+export function Song({ onEditPattern }: { onEditPattern: () => void }) {
+  const { project, update } = useStore();
+  const layout = useMemo(() => songLayout(project), [project]);
+  const total = layout.reduce((n, s) => n + s.length, 0);
+  const [choose, setChoose] = useState<string | null>(null); // step id whose pattern is being picked
+  const [playing, setPlaying] = useState(-1); // index of the playing step
+  useTransportListener((t) => {
+    const idx = project.songMode && t.playing ? (layout.find((s) => t.tick >= s.start && t.tick < s.start + s.length)?.index ?? -1) : -1;
+    setPlaying((p) => (p === idx ? p : idx));
+  });
+
+  const setSong = (fn: (s: Project['song']) => Project['song']) => update((p) => ({ ...p, song: fn(p.song) }));
+  const move = (i: number, d: number) =>
+    setSong((s) => {
+      const j = i + d;
+      if (j < 0 || j >= s.length) return s;
+      const n = [...s];
+      [n[i], n[j]] = [n[j], n[i]];
+      return n;
+    });
+  const startOf = (i: number) => layout.find((s) => s.index === i)?.start ?? 0;
+  const jump = (i: number) => {
+    const step = project.song[i];
+    update((p) => ({ ...p, activePattern: step.patternId, songMode: true }));
+    Daw.setPosition(startOf(i));
+  };
+
+  return (
+    <View style={styles.root}>
+      <View style={styles.top}>
+        <Text style={styles.title}>Song</Text>
+        <Text style={styles.sub}>
+          {Math.round(total / BAR)} bars · {fmtTime(total, project.bpm)}
+        </Text>
+        <View style={{ flex: 1 }} />
+        <Pressable
+          onPress={() => {
+            Daw.setPosition(0);
+            update((p) => ({ ...p, songMode: !p.songMode }));
+          }}
+          style={({ pressed }) => [styles.modeBtn, project.songMode && styles.modeOn, pressed && { opacity: 0.6 }]}
+          accessibilityLabel={project.songMode ? 'Song mode on' : 'Turn on song mode'}
+        >
+          <MaterialCommunityIcons name="playlist-play" size={18} color={project.songMode ? '#000' : C.text} />
+          <Text style={[styles.modeText, project.songMode && { color: '#000' }]}>{project.songMode ? 'Song mode' : 'Song mode off'}</Text>
+        </Pressable>
+      </View>
+
+      <SongStrip layout={layout} total={total} onJump={jump} />
+
+      <ScrollView contentContainerStyle={{ padding: 8, gap: 6, paddingBottom: 24 }}>
+        {project.song.map((step, i) => {
+          const pat = project.patterns.find((x) => x.id === step.patternId);
+          if (!pat) return null;
+          const bars = Math.round(pat.length / BAR);
+          const on = i === playing;
+          return (
+            <View key={step.id} style={[styles.step, { borderLeftColor: pat.color }, on && { backgroundColor: pat.color + '22', borderColor: pat.color }]}>
+              <Pressable onPress={() => jump(i)} style={styles.num} accessibilityLabel={`Play from step ${i + 1}`}>
+                {on ? <MaterialCommunityIcons name="play" size={16} color={pat.color} /> : <Text style={styles.numText}>{i + 1}</Text>}
+              </Pressable>
+              <Pressable onPress={() => setChoose(step.id)} style={({ pressed }) => [styles.patName, pressed && { opacity: 0.6 }]} accessibilityLabel={`Step ${i + 1} pattern`}>
+                <View style={[styles.swatch, { backgroundColor: pat.color }]} />
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.name} numberOfLines={1}>
+                    {pat.name}
+                  </Text>
+                  <Text style={styles.small}>
+                    {bars} bar{bars === 1 ? '' : 's'} × {step.repeats} = {bars * step.repeats}
+                  </Text>
+                </View>
+                <MaterialCommunityIcons name="menu-down" size={18} color={C.dim} />
+              </Pressable>
+              <Small icon="minus" label="Fewer repeats" onPress={() => setSong((s) => s.map((x) => (x.id === step.id ? { ...x, repeats: Math.max(1, x.repeats - 1) } : x)))} disabled={step.repeats <= 1} />
+              <Text style={styles.rep}>×{step.repeats}</Text>
+              <Small icon="plus" label="More repeats" onPress={() => setSong((s) => s.map((x) => (x.id === step.id ? { ...x, repeats: Math.min(64, x.repeats + 1) } : x)))} />
+              <View style={styles.sep} />
+              <Small icon="arrow-up" label="Move up" onPress={() => move(i, -1)} disabled={i === 0} />
+              <Small icon="arrow-down" label="Move down" onPress={() => move(i, 1)} disabled={i === project.song.length - 1} />
+              <Small icon="trash-can-outline" label="Remove step" color="#ff8a80" onPress={() => setSong((s) => s.filter((x) => x.id !== step.id))} />
+            </View>
+          );
+        })}
+        <Pressable
+          onPress={() => setSong((s) => [...s, { id: uid('s'), patternId: activePattern(project)?.id ?? project.patterns[0].id, repeats: 1 }])}
+          style={({ pressed }) => [styles.add, pressed && { opacity: 0.6 }]}
+          accessibilityLabel="Add step"
+        >
+          <MaterialCommunityIcons name="plus" size={20} color={C.accent} />
+          <Text style={styles.addText}>Add {activePattern(project)?.name}</Text>
+        </Pressable>
+        {project.song.length === 0 ? <Text style={styles.hint}>The song is empty. Add patterns in the order they should play.</Text> : null}
+      </ScrollView>
+
+      <Modal visible={!!choose} transparent animationType="fade" onRequestClose={() => setChoose(null)}>
+        <Pressable style={styles.scrim} onPress={() => setChoose(null)}>
+          <View style={styles.menu}>
+            <Text style={styles.menuTitle}>Play which pattern?</Text>
+            <ScrollView style={{ maxHeight: 360 }}>
+              {project.patterns.map((pat) => {
+                const cur = project.song.find((s) => s.id === choose)?.patternId === pat.id;
+                return (
+                  <Pressable
+                    key={pat.id}
+                    onPress={() => {
+                      setSong((s) => s.map((x) => (x.id === choose ? { ...x, patternId: pat.id } : x)));
+                      setChoose(null);
+                    }}
+                    style={({ pressed }) => [styles.menuRow, cur && { backgroundColor: pat.color + '26' }, pressed && { backgroundColor: '#ffffff14' }]}
+                  >
+                    <View style={[styles.swatch, { backgroundColor: pat.color }]} />
+                    <Text style={[styles.name, { flex: 1 }]}>{pat.name}</Text>
+                    <Text style={styles.small}>{Math.round(pat.length / BAR)} bars</Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+            <Pressable
+              onPress={() => {
+                const step = project.song.find((s) => s.id === choose);
+                setChoose(null);
+                if (step) {
+                  update((p) => ({ ...p, activePattern: step.patternId }));
+                  onEditPattern();
+                }
+              }}
+              style={({ pressed }) => [styles.menuRow, pressed && { backgroundColor: '#ffffff14' }]}
+            >
+              <MaterialCommunityIcons name="pencil-outline" size={18} color={C.accent} />
+              <Text style={styles.name}>Edit this pattern</Text>
+            </Pressable>
+          </View>
+        </Pressable>
+      </Modal>
+    </View>
+  );
+}
+
+function Small({ icon, label, onPress, disabled, color }: { icon: React.ComponentProps<typeof MaterialCommunityIcons>['name']; label: string; onPress: () => void; disabled?: boolean; color?: string }) {
+  return (
+    <Pressable onPress={onPress} disabled={disabled} hitSlop={4} accessibilityLabel={label} style={({ pressed }) => [styles.smallBtn, (pressed || disabled) && { opacity: 0.35 }]}>
+      <MaterialCommunityIcons name={icon} size={18} color={color ?? C.text} />
+    </Pressable>
+  );
+}
+
+/** The whole song as one strip of pattern blocks, with the playhead. Tap a block to play from it. */
+function SongStrip({ layout, total, onJump }: { layout: ReturnType<typeof songLayout>; total: number; onJump: (i: number) => void }) {
+  const { project } = useStore();
+  const [w, setW] = useState(0);
+  const [x, setX] = useState(-10);
+  const ppt = total > 0 ? w / total : 0;
+  useTransportListener((t) => {
+    const px = project.songMode && total > 0 ? Math.min(w, t.tick * ppt) : -10;
+    setX((p) => (Math.abs(p - px) < 0.5 ? p : px));
+  });
+  return (
+    <View style={styles.strip} onLayout={(e: LayoutChangeEvent) => setW(e.nativeEvent.layout.width)}>
+      {layout.map((s) => (
+        <Pressable
+          key={`${s.step.id}:${s.repeat}`}
+          onPress={() => onJump(s.index)}
+          style={[styles.block, { left: s.start * ppt, width: Math.max(2, s.length * ppt - 1), backgroundColor: s.pattern.color + (s.repeat ? '99' : 'dd') }]}
+        >
+          {s.length * ppt > 34 && s.repeat === 0 ? (
+            <Text style={styles.blockText} numberOfLines={1}>
+              {s.pattern.name.replace(/^Pattern\s*/, 'P')}
+            </Text>
+          ) : null}
+        </Pressable>
+      ))}
+      <View pointerEvents="none" style={[styles.head, { left: x }]} />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1 },
+  top: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 8, paddingRight: 52, backgroundColor: C.panel, borderBottomWidth: 1, borderBottomColor: C.line, minHeight: 50 },
+  title: { color: C.text, fontSize: 18, fontWeight: '800' },
+  sub: { color: C.dim, fontSize: 12 },
+  modeBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, height: 32, paddingHorizontal: 10, borderRadius: 16, backgroundColor: C.raised },
+  modeOn: { backgroundColor: C.accent },
+  modeText: { color: C.text, fontSize: 12, fontWeight: '700' },
+  strip: { height: 34, marginHorizontal: 8, marginTop: 8, borderRadius: 6, backgroundColor: '#ffffff0a', overflow: 'hidden' },
+  block: { position: 'absolute', top: 0, bottom: 0, justifyContent: 'center', paddingLeft: 4 },
+  blockText: { color: '#000', fontSize: 11, fontWeight: '800' },
+  head: { position: 'absolute', top: 0, bottom: 0, width: 2, backgroundColor: '#fff' },
+  step: { flexDirection: 'row', alignItems: 'center', gap: 2, padding: 6, paddingLeft: 4, borderRadius: 10, backgroundColor: C.panel, borderWidth: 1, borderColor: C.line, borderLeftWidth: 4 },
+  num: { width: 26, alignItems: 'center' },
+  numText: { color: C.dim, fontSize: 13, fontWeight: '800' },
+  patName: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 4, paddingHorizontal: 6, borderRadius: 8, backgroundColor: C.raised, minHeight: 44 },
+  swatch: { width: 14, height: 14, borderRadius: 3 },
+  name: { color: C.text, fontSize: 14, fontWeight: '700' },
+  small: { color: C.dim, fontSize: 11 },
+  rep: { color: C.text, fontSize: 13, fontWeight: '800', minWidth: 28, textAlign: 'center' },
+  smallBtn: { width: 30, height: 34, borderRadius: 6, alignItems: 'center', justifyContent: 'center' },
+  sep: { width: 1, height: 24, backgroundColor: C.line, marginHorizontal: 2 },
+  add: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, height: 48, borderRadius: 10, borderWidth: 1.5, borderStyle: 'dashed', borderColor: '#ffffff33' },
+  addText: { color: C.text, fontSize: 14, fontWeight: '700' },
+  hint: { color: C.dim, fontSize: 12, textAlign: 'center', padding: 12 },
+  scrim: { flex: 1, backgroundColor: '#000a', justifyContent: 'center', padding: 24 },
+  menu: { backgroundColor: C.panel, borderRadius: 14, padding: 8, borderWidth: 1, borderColor: C.line },
+  menuTitle: { color: C.dim, fontSize: 12, fontWeight: '700', padding: 10 },
+  menuRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, paddingHorizontal: 12, borderRadius: 10 },
+});

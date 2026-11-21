@@ -3,7 +3,7 @@ import { Alert, PanResponder, Platform, Pressable, StyleSheet, Text, View } from
 
 import { Daw, PPQ } from '../../modules/daw-engine';
 import { C } from '../ui';
-import { activePattern, BAR, Clip, framesToTicks, Note, uid } from './model';
+import { addAudioClip, AudioClip, BAR, framesToTicks, mapPattern, Note, patternAt, uid } from './model';
 import { getTransportNow, useStore, useTransport, useTransportListener } from './store';
 import { openWebRecorder } from './WebRecorder';
 
@@ -107,13 +107,13 @@ export function Transport({ compact = false }: { compact?: boolean }) {
     try {
       const endTick = getTransportNow().tick;
       const r = await Daw.stopRecording();
-      update((p) => {
-        let tracks = p.tracks;
-        // Audio take -> clip on the armed (or selected) audio track.
+      update((p0) => {
+        let p = p0;
+        // Audio take -> clip in the pattern playing where the take started.
         if (r.audio) {
           const target = p.tracks.find((tr) => tr.type === 'audio' && tr.armed) ?? p.tracks.find((tr) => tr.id === selectedTrackId && tr.type === 'audio');
           if (target) {
-            const clip: Clip = {
+            const clip: AudioClip = {
               id: uid('c'),
               kind: 'audio',
               start: r.audio.startTick,
@@ -124,7 +124,7 @@ export function Transport({ compact = false }: { compact?: boolean }) {
               sampleRate: r.audio.sampleRate,
               name: 'Take',
             };
-            tracks = tracks.map((tr) => (tr.id === target.id ? { ...tr, clips: [...tr.clips, clip] } : tr));
+            p = addAudioClip(p, target.id, clip, r.audio.startTick);
           }
         }
         // MIDI: pair note-ons/offs per slot, one new clip per track, whole bars.
@@ -148,43 +148,30 @@ export function Transport({ compact = false }: { compact?: boolean }) {
           if (!bySlot.has(slot)) bySlot.set(slot, []);
           bySlot.get(slot)!.push({ ...o, off: Math.max(endTick, o.on + 30) });
         });
-        // MIDI goes into the current pattern (FL style), per channel.
-        const pat0 = activePattern(p);
-        let pat = pat0;
-        let playlist = p.playlist;
-        if (pat && bySlot.size) {
-          const all = [...bySlot.values()].flat();
-          const first = Math.min(...all.map((x) => x.on), r.startTick);
-          // Song mode: relative to the block of this pattern under the take, else a new block.
-          let base = 0;
-          if (p.songMode) {
-            const under = playlist.find((c) => c.patternId === pat!.id && first >= c.start && first < c.start + c.length);
-            base = under ? under.start : Math.floor(first / BAR) * BAR;
-            if (!under) {
-              const lane = [...Array(64).keys()].find((l) => !playlist.some((c) => c.lane === l && c.start < base + pat!.length && c.start + c.length > base)) ?? 0;
-              playlist = [...playlist, { id: uid('pl'), patternId: pat.id, start: base, length: pat.length, lane }];
-            }
-          }
-          const q = p.quantizeRecording ? PPQ / 4 : 1;
-          const snap = (x: number) => Math.round(x / q) * q;
-          const notes = { ...pat.notes };
-          let length = pat.length;
-          bySlot.forEach((list, slot) => {
-            const track = tracks.find((tr) => tr.slot === slot && tr.type !== 'audio');
-            if (!track || !list.length) return;
-            const add: Note[] = list.map((x) => {
-              let tick = Math.max(0, snap(x.on) - base);
-              if (!p.songMode) tick %= pat!.length; // pattern mode loops the pattern
-              return { id: uid('n'), tick, length: Math.max(q === 1 ? 30 : q, snap(x.off - x.on)), pitch: x.pitch, vel: x.vel };
-            });
-            add.forEach((n) => (length = Math.max(length, Math.ceil((n.tick + 1) / BAR) * BAR)));
-            notes[track.id] = [...(notes[track.id] ?? []), ...add];
+        // MIDI goes into the pattern playing where the take started, per track.
+        if (!bySlot.size) return p;
+        const all = [...bySlot.values()].flat();
+        const first = Math.min(...all.map((x) => x.on), r.startTick);
+        const at = patternAt(p, first);
+        if (!at) return p;
+        const pat = at.pattern;
+        const base = first - at.offset; // where that pattern started on the timeline
+        const q = p.quantizeRecording ? PPQ / 4 : 1;
+        const snap = (x: number) => Math.round(x / q) * q;
+        const notes = { ...pat.notes };
+        let length = pat.length;
+        bySlot.forEach((list, slot) => {
+          const track = p.tracks.find((tr) => tr.slot === slot && tr.type !== 'audio');
+          if (!track || !list.length) return;
+          const add: Note[] = list.map((x) => {
+            let tick = Math.max(0, snap(x.on) - base);
+            if (!p.songMode) tick %= pat.length; // pattern mode loops the pattern
+            return { id: uid('n'), tick, length: Math.max(q === 1 ? 30 : q, snap(x.off - x.on)), pitch: x.pitch, vel: x.vel };
           });
-          if (length !== pat.length) playlist = playlist.map((c) => (c.patternId === pat!.id && c.length === pat!.length ? { ...c, length } : c));
-          pat = { ...pat, notes, length };
-        }
-        if (pat && pat !== pat0) return { ...p, tracks, playlist, patterns: p.patterns.map((x) => (x.id === pat!.id ? pat! : x)) };
-        return tracks === p.tracks ? p : { ...p, tracks };
+          add.forEach((n) => (length = Math.max(length, Math.ceil((n.tick + 1) / BAR) * BAR)));
+          notes[track.id] = [...(notes[track.id] ?? []), ...add];
+        });
+        return mapPattern(p, pat.id, (x) => ({ ...x, notes, length: Math.min(64 * BAR, length) }));
       });
     } catch (e) {
       notify('Recording', String(e));
@@ -195,15 +182,15 @@ export function Transport({ compact = false }: { compact?: boolean }) {
 
   return (
     <View style={styles.bar}>
-      <TButton label="⏮" onPress={() => Daw.setPosition(project.songMode && project.loopOn ? project.loopStart : 0)} />
+      <TButton label="⏮" onPress={() => Daw.setPosition(0)} />
       <TButton label={t.playing ? '■' : '▶'} onPress={togglePlay} active={t.playing && !t.recording} />
       <TButton label="●" onPress={() => (t.recording ? stopRecording() : startRecording())} active={t.recording} color={C.rec} />
       {compact ? null : (
         <>
       <Pressable
         onPress={() => {
-          // Entering pattern mode starts the pattern from its top.
-          if (project.songMode) Daw.setPosition(0);
+          // Switching between the pattern and the song starts from the top.
+          Daw.setPosition(0);
           update((p) => ({ ...p, songMode: !p.songMode }));
         }}
         hitSlop={4}
