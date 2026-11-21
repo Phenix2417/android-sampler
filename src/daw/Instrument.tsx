@@ -198,10 +198,8 @@ function SamplerPanel({ track }: { track: Track }) {
           <ToolButton
             icon="crop"
             label="Zoom to trim"
-            onPress={() => {
-              const pad0 = Math.max(64, (end - start) * 0.04);
-              setView({ s: Math.max(0, start - pad0), e: Math.min(frames, end + pad0) });
-            }}
+            // Exactly Start→End, so the S and E markers sit on the two edges.
+            onPress={() => setView({ s: start, e: end })}
           />
         </View>
       ) : null}
