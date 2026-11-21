@@ -249,6 +249,10 @@ export function Knob(props: {
   bipolar?: boolean;
   /** Logarithmic travel (for frequencies, times). */
   log?: boolean;
+  /** Called when the knob is touched (e.g. to make it the touch strip's target). */
+  onTouch?: () => void;
+  /** Highlights the label (the knob the touch strip controls). */
+  focused?: boolean;
   size?: number;
   format: (v: number) => string;
   onChange: (v: number) => void;
@@ -285,6 +289,7 @@ export function Knob(props: {
         onPanResponderGrant: () => {
           const p = live.current;
           start.current = toNorm(p.value, p.min, p.max, p.log);
+          p.onTouch?.();
           p.onStart?.();
           ctl.current.show();
           const now = Date.now();
@@ -353,7 +358,7 @@ export function Knob(props: {
       <Text style={ui.knobValue} numberOfLines={1}>
         {format(value)}
       </Text>
-      <Text style={ui.knobLabel} numberOfLines={1}>
+      <Text style={[ui.knobLabel, props.focused && { color, fontWeight: '800' }]} numberOfLines={1}>
         {label}
       </Text>
     </View>

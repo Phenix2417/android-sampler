@@ -134,7 +134,7 @@ export function Waveform(props: Props) {
               </>
             ) : null}
             {cursor !== undefined && cursor >= viewStart && cursor <= viewEnd ? (
-              <Line x1={toX(cursor)} x2={toX(cursor)} y1={0} y2={height} stroke="#ffffff" strokeOpacity={0.5} strokeDasharray="3 3" />
+              <Line x1={toX(cursor)} x2={toX(cursor)} y1={0} y2={height} stroke="#ffffff" strokeOpacity={0.9} strokeWidth={1.5} />
             ) : null}
             {markers.map((m, i) => {
               if (m.frame < viewStart - span * 0.05 || m.frame > viewEnd + span * 0.05) return null;
