@@ -600,15 +600,16 @@ function ChopPanel({ track, landscape, onExit }: { track: Track; landscape: bool
     }
     if (chop.type === 'manual') {
       if (pass.current) {
-        // The next pad adds a slice at the playhead; a slice pad moves the playhead to that
-        // slice and keeps playing on to the End (still chopping).
+        // The next pad adds a slice at the playhead; a slice pad plays that slice.
         const f = Math.round(head.current);
         if (p === N && N < MAX_SLICES && f > chop.markers[N - 1] + MIN_SLICE && f < chop.end - MIN_SLICE) {
           commit({ markers: [...chop.markers, f] });
           setSel(p);
         } else if (p < N) {
+          // Slices play only up to the next slice; the last one plays on to the End.
           setSel(p);
-          passFrom(p);
+          if (p === N - 1) passFrom(p);
+          else playSlice(p);
         }
         return;
       }
