@@ -4,7 +4,7 @@ import { Animated, LayoutChangeEvent, Modal, PanResponder, Platform, Pressable, 
 
 import { Daw, PAD_BASE_NOTE, PPQ } from '../../modules/daw-engine';
 import { Button, C, Knob } from '../ui';
-import { activePattern, partLength, Pattern, setPartLength, trimPart, SYNTH_NOTE_COLOR, BAR, padColor, isInstrument, MidiClip, Note, noteName, Project, Track, uid } from './model';
+import { activePattern, hasPads, partLength, Pattern, setPartLength, trimPart, SYNTH_NOTE_COLOR, BAR, padColor, isInstrument, MidiClip, Note, noteName, Project, Track, uid } from './model';
 import { useStore, useTransportListener } from './store';
 import { PatternRuler, RULER_H } from './PatternRuler';
 import { useBottomInset, useZoomHandler } from './zoom';
@@ -58,7 +58,7 @@ function Editor({
   beginGesture: () => void;
   endGesture: () => void;
 }) {
-  const drum = track.type === 'sampler';
+  const drum = hasPads(track);
   const pattern = activePattern(project);
   const rows = useMemo(() => (drum ? Array.from({ length: 16 }, (_, i) => PAD_BASE_NOTE + 15 - i) : Array.from({ length: 73 }, (_, i) => 96 - i)), [drum]);
   const rowH = drum ? 30 : 20;

@@ -17,6 +17,8 @@ type Props = {
   /** Changes whenever the pad's audio changes. */
   version: number;
   chopMarkers: number[];
+  /** Sampler tracks can chop; drum tracks only trim. */
+  canChop?: boolean;
   onChopMarkersChange: (markers: number[]) => void;
   onTrim: (start: number, end: number) => void;
   onAssign: (slices: Slice[], firstPad: number) => void;
@@ -26,13 +28,14 @@ type Props = {
 const MIN_SLICE = 64; // frames
 
 export function SampleEditor(props: Props) {
-  const { visible, slot, pad, padState, version, chopMarkers, onChopMarkersChange, onTrim, onAssign, onClose } = props;
+  const { visible, slot, pad, padState, version, chopMarkers, onChopMarkersChange, onTrim, onAssign, onClose, canChop = true } = props;
 
   const cacheVersion = useEngineCacheVersion();
   const info = useMemo(() => (visible ? Daw.getSampleInfo(slot, pad) : { frames: 0, sampleRate: 0 }), [visible, slot, pad, version, cacheVersion]);
   const { frames, sampleRate } = info;
 
-  const [mode, setMode] = useState<'chop' | 'trim'>('chop');
+  const [mode0, setMode] = useState<'chop' | 'trim'>('chop');
+  const mode = canChop ? mode0 : 'trim';
   const [view, setView] = useState<[number, number]>([0, 1]);
   const [cursor, setCursor] = useState<number | undefined>(undefined);
   const [selected, setSelected] = useState(0);
@@ -174,7 +177,7 @@ export function SampleEditor(props: Props) {
             <Text style={[ui.dim, styles.empty]}>This pad is empty. Load a sample first.</Text>
           ) : (
             <ScrollView contentContainerStyle={styles.body} scrollEnabled>
-              <View style={ui.row}>
+              <View style={[ui.row, !canChop && { display: 'none' }]}>
                 <Button label="Chop" active={mode === 'chop'} onPress={() => setMode('chop')} grow />
                 <Button label="Trim" active={mode === 'trim'} onPress={() => setMode('trim')} grow />
               </View>

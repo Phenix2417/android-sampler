@@ -9,7 +9,7 @@ import type { Slice } from '../chop';
 import { SampleEditor } from '../SampleEditor';
 import { Button, C, Knob, Slider, ui } from '../ui';
 import { Waveform } from '../Waveform';
-import { addAudioClip, AudioClip, framesToTicks, PadState, Track, uid } from './model';
+import { addAudioClip, hasPads, AudioClip, framesToTicks, PadState, Track, uid } from './model';
 import { getTransportNow, KIT_NAMES, useStore } from './store';
 import { SYNTH_DEFAULT, SYNTH_PARAMS, SYNTH_PRESETS, WAVE_NAMES } from './synth';
 import { notify } from './Transport';
@@ -24,9 +24,9 @@ export function InstrumentPanel() {
       <View style={styles.title}>
         <View style={[styles.dot, { backgroundColor: track.color }]} />
         <Text style={styles.titleText}>{track.name}</Text>
-        <Text style={ui.dim}>{track.type === 'sampler' ? 'Sampler' : track.type === 'synth' ? 'Synth' : 'Audio track'}</Text>
+        <Text style={ui.dim}>{track.type === 'drum' ? 'Drums' : track.type === 'sampler' ? 'Sampler' : track.type === 'synth' ? 'Synth' : 'Audio track'}</Text>
       </View>
-      {track.type === 'sampler' ? <SamplerPanel track={track} /> : track.type === 'synth' ? <SynthPanel track={track} /> : <AudioPanel track={track} />}
+      {hasPads(track) ? <SamplerPanel track={track} /> : track.type === 'synth' ? <SynthPanel track={track} /> : <AudioPanel track={track} />}
     </View>
   );
 }
@@ -349,7 +349,7 @@ function SamplerPanel({ track }: { track: Track }) {
           }}
           disabled={!hasSample}
         />
-        <MpcButton compact={landscape} label="KIT" onPress={loadKit} />
+        {track.type === 'drum' ? <MpcButton compact={landscape} label="KIT" onPress={loadKit} /> : null}
       </View>
 
       </View>
@@ -369,6 +369,7 @@ function SamplerPanel({ track }: { track: Track }) {
         onChopMarkersChange={(chop) => setPad(selected, { chop })}
         onTrim={(s, e) => setPad(selected, { start: s, end: e })}
         onAssign={assignSlices}
+        canChop={track.type === 'sampler'}
         onClose={() => setEditing(false)}
       />
     </View>

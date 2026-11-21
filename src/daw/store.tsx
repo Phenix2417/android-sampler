@@ -1,7 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 
 import { Daw, TransportState } from '../../modules/daw-engine';
-import { BAR, markSlotUsed, newTrack, Project, syncPadColors, Track, TYPE_CODE } from './model';
+import { BAR, hasPads, markSlotUsed, newTrack, Project, syncPadColors, Track, TYPE_CODE } from './model';
 import { serialize } from './serialize';
 import { SYNTH_DEFAULT, SYNTH_PRESETS } from './synth';
 
@@ -86,7 +86,7 @@ export const useStore = () => {
 
 function initialProject(): Project {
   const p: Project = { patterns: [], activePattern: 'p1', song: [{ id: 's1', patternId: 'p1', repeats: 1 }], songMode: false, bpm: 110, loopOn: true, loopStart: 0, loopEnd: BAR * 4, masterVolume: 0.9, metronome: false, quantizeRecording: true, tracks: [] };
-  const drums = newTrack(p, 'sampler', SYNTH_DEFAULT)!;
+  const drums = newTrack(p, 'drum', SYNTH_DEFAULT)!;
   markSlotUsed(drums.slot);
   KIT_NAMES.forEach((label, i) => (drums.pads[i] = { ...drums.pads[i], label, version: 1 }));
   p.tracks.push(drums);
@@ -215,7 +215,7 @@ function useEngineSync(project: Project) {
         st.types.set(t.slot, code);
         st.tracks.delete(t.slot);
         markSlotUsed(t.slot);
-        if (t.type === 'sampler' && !kitLoaded.current.has(t.slot) && t.pads.some((p) => p.label)) {
+        if (hasPads(t) && !kitLoaded.current.has(t.slot) && t.pads.some((p) => p.label)) {
           // Restore the starter kit for the initial drum track.
           kitLoaded.current.add(t.slot);
           void Daw.loadDefaultKit(t.slot);
@@ -223,7 +223,7 @@ function useEngineSync(project: Project) {
       }
       const old = st.tracks.get(t.slot);
       if (t.type === 'synth' && old?.synth !== t.synth) Daw.setSynthParams(t.slot, t.synth);
-      if (t.type === 'sampler') {
+      if (hasPads(t)) {
         t.pads.forEach((p, i) => {
           if (old?.pads[i] !== p) {
             if (!!old?.pads[i]?.timeLock !== !!p.timeLock || !old) Daw.setPadTimeLock?.(t.slot, i, !!p.timeLock);

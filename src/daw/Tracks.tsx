@@ -16,6 +16,7 @@ import { C, IconButton } from "../ui";
 import { AudioPreview, MidiPreview } from "./ClipViews";
 import {
   activePattern,
+  hasPads,
   AudioClip,
   BAR,
   mapPattern,
@@ -299,7 +300,8 @@ export function Tracks({
             <Text style={styles.menuTitle}>Add track</Text>
             {(
               [
-                ["sampler", "Drums · Sampler", "grid"],
+                ["drum", "Drums", "grid"],
+                ["sampler", "Sampler", "content-cut"],
                 ["synth", "Synth", "sine-wave"],
                 ["audio", "Audio", "microphone"],
               ] as const
@@ -406,7 +408,7 @@ function PartClip({
       width={w}
       color={SYNTH_NOTE_COLOR}
       padColors={track.pads.map((p) => p.color)}
-      drum={track.type === "sampler"}
+      drum={hasPads(track)}
     />
   );
   return (

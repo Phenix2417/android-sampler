@@ -49,7 +49,10 @@ export type PadState = {
   chop: number[]; // chop markers (slice start frames)
 };
 
-export type TrackType = 'sampler' | 'synth' | 'audio';
+/** drum: pads + kit, trim only. sampler: pads that can chop one sample into slices. */
+export type TrackType = 'drum' | 'sampler' | 'synth' | 'audio';
+/** Pad-based tracks (both use the engine's sampler instrument). */
+export const hasPads = (t: { type: TrackType }) => t.type === 'drum' || t.type === 'sampler';
 
 export type Track = {
   id: string;
@@ -146,7 +149,7 @@ export function syncPadColors(p: Project): Project {
     const tc = RAINBOW[ti % RAINBOW.length];
     const t = t0.color === tc ? t0 : { ...t0, color: tc };
     if (t !== t0) changed = true;
-    if (t.type !== 'sampler') return t;
+    if (!hasPads(t)) return t;
     let pads = t.pads;
     t.pads.forEach((pad, i) => {
       const color = hasSound(pad) ? RAINBOW[i % RAINBOW.length] : undefined;
@@ -180,7 +183,7 @@ export const defaultFx = (): Fx => ({
 
 export const emptyPad = (): PadState => ({ label: '', gain: 1, pitch: 0, gate: false, mono: true, start: 0, end: -1, version: 0, chop: [0] });
 
-export const TYPE_CODE: Record<TrackType, number> = { sampler: 0, synth: 1, audio: 2 };
+export const TYPE_CODE: Record<TrackType, number> = { drum: 0, sampler: 0, synth: 1, audio: 2 };
 
 /** Picks an engine slot: never-used slots first so undoing a delete finds its instrument intact. */
 const everUsed = new Set<number>();
@@ -196,7 +199,7 @@ export function newTrack(project: Project, type: TrackType, synthDefaults: numbe
   const slot = freeSlot(project);
   if (slot < 0) return null;
   const n = project.tracks.filter((t) => t.type === type).length + 1;
-  const names: Record<TrackType, string> = { sampler: 'Drums', synth: 'Synth', audio: 'Audio' };
+  const names: Record<TrackType, string> = { drum: 'Drums', sampler: 'Sampler', synth: 'Synth', audio: 'Audio' };
   return {
     id: uid('t'),
     slot,
