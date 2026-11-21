@@ -578,6 +578,11 @@ function ChopPanel({ track, landscape, onExit }: { track: Track; landscape: bool
     [],
   );
 
+  // Chop pass from slice i to the End (the sample on pad 1; its CHOKE cuts the previous pass).
+  const passFrom = (i: number) => {
+    Daw.previewRegion(track.slot, 0, sliceStart(i), chop.end);
+    run(sliceStart(i), chop.end, true);
+  };
   const playSlice = (i: number) => {
     Daw.noteOn(track.slot, PAD_BASE_NOTE + i, 1);
     run(sliceStart(i), sliceEnd(i), false);
@@ -591,11 +596,15 @@ function ChopPanel({ track, landscape, onExit }: { track: Track; landscape: bool
     }
     if (chop.type === 'manual') {
       if (pass.current) {
-        // Only the next pad adds a slice, at the playhead.
+        // The next pad adds a slice at the playhead; a slice pad moves the playhead to that
+        // slice and keeps playing on to the End (still chopping).
         const f = Math.round(head.current);
         if (p === N && N < MAX_SLICES && f > chop.markers[N - 1] + MIN_SLICE && f < chop.end - MIN_SLICE) {
           commit({ markers: [...chop.markers, f] });
           setSel(p);
+        } else if (p < N) {
+          setSel(p);
+          passFrom(p);
         }
         return;
       }
@@ -603,8 +612,7 @@ function ChopPanel({ track, landscape, onExit }: { track: Track; landscape: bool
         // The last slice (pad 1 before any chop) plays on to the End: while it plays, the next
         // pad adds a slice. Slices already made are kept.
         setSel(p);
-        Daw.noteOn(track.slot, PAD_BASE_NOTE + p, 1);
-        run(sliceStart(p), chop.end, true);
+        passFrom(p);
         return;
       }
     }
