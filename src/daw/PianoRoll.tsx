@@ -92,8 +92,37 @@ function Editor({
     setTimeout(() => Daw.noteOff(live.current.track.slot, pitch), 220);
   };
 
-  type G = { mode: 'scroll' | 'move' | 'resize' | 'none'; id?: string; x: number; y: number; moved: boolean; t0: number; len0: number; p0: number; sx: number; sy: number; tick: number; pitch: number };
-  const g = useRef<G>({ mode: 'none', x: 0, y: 0, moved: false, t0: 0, len0: 0, p0: 0, sx: 0, sy: 0, tick: 0, pitch: 0 });
+  type G = { mode: 'scroll' | 'move' | 'resize' | 'none'; id?: string; x: number; y: number; moved: boolean; t0: number; len0: number; p0: number; sx: number; sy: number; tick: number; pitch: number; dx: number; dy: number; edge: number };
+  const g = useRef<G>({ mode: 'none', x: 0, y: 0, moved: false, t0: 0, len0: 0, p0: 0, sx: 0, sy: 0, tick: 0, pitch: 0, dx: 0, dy: 0, edge: 0 });
+  const edgeTimer = useRef<ReturnType<typeof setInterval> | null>(null);
+  const stopEdge = () => {
+    if (edgeTimer.current) clearInterval(edgeTimer.current);
+    edgeTimer.current = null;
+    g.current.edge = 0;
+  };
+  useEffect(() => stopEdge, []);
+
+  /** Moves / stretches the dragged note. Going past the end grows the pattern to that bar. */
+  const applyDrag = () => {
+    const v = live.current;
+    const st = g.current;
+    const snap = (t: number) => Math.round(t / v.step) * v.step;
+    const shift = st.dx / v.ppt + (v.scroll.x - st.sx); // finger movement + any edge scrolling
+    const fit = (end: number, len: number) => (end > len ? Math.min(64 * BAR, Math.ceil(end / BAR) * BAR) : len);
+    if (st.mode === 'resize') {
+      const len = Math.max(v.step, snap(st.len0 + shift));
+      setClip((c) => {
+        const length = fit(st.t0 + len, c.length);
+        return { ...c, length, notes: c.notes.map((n) => (n.id === st.id ? { ...n, length: Math.min(len, length - n.tick) } : n)) };
+      }, false);
+      return;
+    }
+    if (st.mode !== 'move') return;
+    const tick = Math.max(0, Math.min(64 * BAR - v.step, snap(st.t0 + shift)));
+    const rowIdx = Math.max(0, Math.min(v.rows.length - 1, Math.floor((st.y + st.dy + v.scroll.y) / v.rowH)));
+    const pitch = v.rows[rowIdx];
+    setClip((c) => ({ ...c, length: fit(tick + 1, c.length), notes: c.notes.map((n) => (n.id === st.id ? { ...n, tick, pitch } : n)) }), false);
+  };
 
   const responder = useMemo(
     () =>
@@ -109,7 +138,7 @@ function Editor({
           const row = Math.floor((y + v.scroll.y) / v.rowH);
           const pitch = v.rows[row] ?? -1;
           const note = v.clip.notes.find((n) => n.pitch === pitch && tick >= n.tick && tick <= n.tick + n.length);
-          g.current = { mode: 'scroll', x, y, moved: false, t0: 0, len0: 0, p0: pitch, sx: v.scroll.x, sy: v.scroll.y, tick, pitch };
+          g.current = { mode: 'scroll', x, y, moved: false, t0: 0, len0: 0, p0: pitch, sx: v.scroll.x, sy: v.scroll.y, tick, pitch, dx: 0, dy: 0, edge: 0 };
           if (note) {
             const edge = (note.tick + note.length - tick) * v.ppt < 12;
             g.current = { ...g.current, mode: edge ? 'resize' : 'move', id: note.id, t0: note.tick, len0: note.length, p0: note.pitch };
@@ -129,18 +158,27 @@ function Editor({
             setScroll({ x: Math.max(0, st.sx - s.dx / v.ppt), y: Math.max(0, Math.min(maxY, st.sy - s.dy)) });
             return;
           }
-          const snap = (t: number) => Math.round(t / v.step) * v.step;
-          if (st.mode === 'resize') {
-            const len = Math.max(v.step, snap(st.len0 + s.dx / v.ppt));
-            setClip((c) => ({ ...c, notes: c.notes.map((n) => (n.id === st.id ? { ...n, length: Math.min(len, c.length - n.tick) } : n)) }), false);
-            return;
+          st.dx = s.dx;
+          st.dy = s.dy;
+          applyDrag();
+          // Holding a dragged note near the left/right edge scrolls the view (so you can drag
+          // past what is on screen, including past the end of the pattern).
+          const fx = st.x + s.dx;
+          st.edge = fx > v.size.w - 36 ? 1 : fx < 24 ? -1 : 0;
+          if (st.edge && !edgeTimer.current) {
+            edgeTimer.current = setInterval(() => {
+              const w = live.current;
+              const e = g.current.edge;
+              if (!e || (g.current.mode !== 'move' && g.current.mode !== 'resize')) return;
+              const nx = Math.max(0, w.scroll.x + (e * 10) / w.ppt);
+              live.current = { ...w, scroll: { ...w.scroll, x: nx } };
+              setScroll((sc) => ({ ...sc, x: nx }));
+              applyDrag();
+            }, 33);
           }
-          const tick = Math.max(0, Math.min(v.clip.length - v.step, snap(st.t0 + s.dx / v.ppt)));
-          const rowIdx = Math.max(0, Math.min(v.rows.length - 1, Math.floor((st.y + s.dy + v.scroll.y) / v.rowH)));
-          const pitch = v.rows[rowIdx];
-          setClip((c) => ({ ...c, notes: c.notes.map((n) => (n.id === st.id ? { ...n, tick, pitch } : n)) }), false);
         },
         onPanResponderRelease: () => {
+          stopEdge();
           const v = live.current;
           const st = g.current;
           if (st.mode === 'move' || st.mode === 'resize') endGesture();
@@ -172,6 +210,7 @@ function Editor({
           preview(st.pitch);
         },
         onPanResponderTerminate: () => {
+          stopEdge();
           if (g.current.mode === 'move' || g.current.mode === 'resize') endGesture();
         },
       }),
