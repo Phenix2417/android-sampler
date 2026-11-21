@@ -151,9 +151,17 @@ export function Waveform(props: Props) {
               return (
                 <React.Fragment key={i}>
                   <Line x1={x} x2={x} y1={0} y2={height} stroke={m.color} strokeWidth={2} />
-                  {m.draggable ? <Rect x={x - 7} y={0} width={14} height={14} rx={3} fill={m.color} /> : null}
+                  {/* Head with the marker's letter inside; kept inside the view at the edges. */}
+                  {m.draggable ? <Rect x={Math.max(0, Math.min(width - 16, x - 8))} y={0} width={16} height={16} rx={3} fill={m.color} /> : null}
                   {m.label ? (
-                    <SvgText x={x + (m.draggable ? 10 : 4)} y={12} fill={m.color} fontSize={11} fontWeight="bold">
+                    <SvgText
+                      x={m.draggable ? Math.max(0, Math.min(width - 16, x - 8)) + 8 : x + 4}
+                      y={12}
+                      textAnchor={m.draggable ? 'middle' : 'start'}
+                      fill={m.draggable ? '#000' : m.color}
+                      fontSize={11}
+                      fontWeight="bold"
+                    >
                       {m.label}
                     </SvgText>
                   ) : null}
