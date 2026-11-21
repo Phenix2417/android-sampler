@@ -107,7 +107,11 @@ function Editor({
   /** A note is being dragged: the bubble hides until it is let go. */
   const [moving, setMovingState] = useState<false | 'move' | 'len'>(false);
   /** Which drag is on: its handle stays, the other one hides. */
-  const setMoving = (v: boolean | 'move' | 'len') => setMovingState(v === true ? 'move' : v);
+  const setMoving = (v: boolean | 'move' | 'len') => {
+    setMovingState(v === true ? 'move' : v);
+    // A drag closes the bubble for good (it doesn't come back on release).
+    if (v) setBubbleOpen(false);
+  };
   /** The bubble and move handle wait out the double-tap window, so a double-tap delete never flashes them. */
   const [bubbleFor, setBubbleFor] = useState<string | null>(null);
   const bubbleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
