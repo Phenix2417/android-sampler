@@ -259,6 +259,7 @@ export function Knob(props: {
   live.current = props;
   const start = useRef(0);
   const lastTap = useRef(0);
+  const resetting = useRef(false);
   // Value bubble shown above the knob while it's being turned.
   const [active, setActive] = useState(false);
   const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -285,11 +286,15 @@ export function Knob(props: {
           p.onStart?.();
           ctl.current.show();
           const now = Date.now();
-          if (now - lastTap.current < 300 && p.defaultValue !== undefined) p.onChange(p.defaultValue);
+          // Double-tap: back to the default, and the rest of this touch can't turn the knob.
+          resetting.current = now - lastTap.current < 300 && p.defaultValue !== undefined;
           lastTap.current = now;
+          if (resetting.current) p.onChange(p.defaultValue!);
         },
         onPanResponderMove: (_e, g) => {
           const p = live.current;
+          // Ignore finger jitter so a tap never nudges the value.
+          if (resetting.current || Math.abs(g.dy) + Math.abs(g.dx) < 4) return;
           const n = Math.max(0, Math.min(1, start.current - (g.dy - g.dx * 0.25) / 160));
           let v = p.min + n * (p.max - p.min);
           if (p.step) v = Math.round(v / p.step) * p.step;
