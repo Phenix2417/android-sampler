@@ -66,7 +66,7 @@ export function Song({ onEditPattern }: { onEditPattern: () => void }) {
 
       <SongStrip layout={layout} total={total} onJump={jump} />
 
-      <ScrollView contentContainerStyle={{ padding: 8, gap: 6, paddingBottom: 24 }}>
+      <ScrollView contentContainerStyle={{ padding: 8, gap: 6, paddingBottom: 64 }}>
         {project.song.map((step, i) => {
           const pat = project.patterns.find((x) => x.id === step.patternId);
           if (!pat) return null;
@@ -194,7 +194,7 @@ function SongStrip({ layout, total, onJump }: { layout: ReturnType<typeof songLa
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  top: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 8, paddingRight: 52, backgroundColor: C.panel, borderBottomWidth: 1, borderBottomColor: C.line, minHeight: 50 },
+  top: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 8, backgroundColor: C.panel, borderBottomWidth: 1, borderBottomColor: C.line, minHeight: 50 },
   title: { color: C.text, fontSize: 18, fontWeight: '800' },
   sub: { color: C.dim, fontSize: 12 },
   modeBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, height: 32, paddingHorizontal: 10, borderRadius: 16, backgroundColor: C.raised },

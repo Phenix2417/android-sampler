@@ -379,7 +379,7 @@ function AudioPanel({ track }: { track: Track }) {
 }
 
 const styles = StyleSheet.create({
-  mpc: { padding: 10, gap: 10, paddingBottom: 24 },
+  mpc: { padding: 10, gap: 10, paddingBottom: 64 },
   mpcLandscape: { flexDirection: 'row', alignItems: 'flex-start' },
   mpcColumn: { gap: 10 },
   mpcLeft: { flex: 1, gap: 10 },
@@ -398,10 +398,10 @@ const styles = StyleSheet.create({
   led: { width: 7, height: 7, borderRadius: 4, backgroundColor: '#3a2a26' },
   ledOn: { backgroundColor: '#ff5c33', shadowColor: '#ff5c33', shadowOpacity: 0.9, shadowRadius: 4 },
   empty: { color: C.dim, padding: 24, textAlign: 'center' },
-  title: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingRight: 50, paddingVertical: 8 },
+  title: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 8 },
   dot: { width: 12, height: 12, borderRadius: 6 },
   titleText: { color: C.text, fontSize: 16, fontWeight: '700' },
-  body: { padding: 12, gap: 10, paddingBottom: 32 },
+  body: { padding: 12, gap: 10, paddingBottom: 64 },
   grid: { width: '100%', aspectRatio: 1, maxWidth: 480, alignSelf: 'center' },
   padName: { color: C.text, fontSize: 15, fontWeight: '600' },
   label: { color: C.dim, fontSize: 12, minWidth: 44 },

@@ -9,6 +9,7 @@ import { activePattern, AudioClip, BAR, mapPattern, MidiClip, newTrack, Pattern,
 import { PatternPicker } from './Patterns';
 import { useStore, useTransportListener } from './store';
 import { SYNTH_DEFAULT } from './synth';
+import { useZoomHandler } from './zoom';
 
 const HEADER_W = 96;
 const LANE_H = 60;
@@ -24,6 +25,7 @@ export function Tracks({ onOpenPianoRoll, focus = false }: { onOpenPianoRoll: (t
   const [w, setW] = useState(0);
   const [zoom, setZoom] = useState(1);
   const [addOpen, setAddOpen] = useState(false);
+  useZoomHandler((f) => setZoom((z) => Math.max(0.4, Math.min(4, z * f))));
   if (!pat) return null;
 
   const bars = Math.max(1, Math.round(pat.length / BAR));
@@ -158,8 +160,6 @@ export function Tracks({ onOpenPianoRoll, focus = false }: { onOpenPianoRoll: (t
             {bars} bar{bars === 1 ? '' : 's'}
           </Text>
           <IconButton icon="plus" label="Longer pattern" onPress={() => setLength(bars + 1)} disabled={bars >= 16} />
-          <IconButton icon="magnify-minus-outline" label="Zoom out" onPress={() => setZoom((z) => Math.max(0.4, z * 0.7))} />
-          <IconButton icon="magnify-plus-outline" label="Zoom in" onPress={() => setZoom((z) => Math.min(4, z / 0.7))} />
         </View>
       )}
 
@@ -325,7 +325,7 @@ const styles = StyleSheet.create({
   clipTop: { height: 4, opacity: 0.9 },
   audioNote: { color: C.dim, fontSize: 11, paddingLeft: 10 },
   playhead: { position: 'absolute', top: 0, bottom: 0, width: 2, backgroundColor: '#fff' },
-  toolbar: { flexDirection: 'row', alignItems: 'center', gap: 4, padding: 6, backgroundColor: C.panel, borderTopWidth: 1, borderTopColor: C.line, minHeight: 52 },
+  toolbar: { flexDirection: 'row', alignItems: 'center', gap: 4, padding: 6, paddingRight: 58, backgroundColor: C.panel, borderTopWidth: 1, borderTopColor: C.line, minHeight: 52 },
   len: { color: C.text, fontSize: 12, fontWeight: '700', minWidth: 42, textAlign: 'center' },
   scrim: { flex: 1, backgroundColor: '#000a', justifyContent: 'center', padding: 24 },
   menu: { backgroundColor: C.panel, borderRadius: 14, padding: 8, borderWidth: 1, borderColor: C.line },

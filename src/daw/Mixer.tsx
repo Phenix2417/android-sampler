@@ -24,7 +24,7 @@ export function Mixer() {
   const track = project.tracks.find((t) => t.id === selectedTrackId);
 
   return (
-    <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 24 }}>
+    <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 64 }}>
       <ScrollView horizontal contentContainerStyle={styles.strips}>
         {project.tracks.map((t) => (
           <Strip key={t.id} track={t} selected={t.id === selectedTrackId} onSelect={() => selectTrack(t.id)} />
@@ -146,7 +146,7 @@ function FxEditor({ track }: { track: Track }) {
 }
 
 const styles = StyleSheet.create({
-  strips: { padding: 8, paddingTop: 34, gap: 8 },
+  strips: { padding: 8, gap: 8 },
   strip: { width: 92, backgroundColor: C.panel, borderRadius: 10, padding: 8, gap: 8, alignItems: 'center', borderWidth: 1, borderColor: 'transparent', overflow: 'hidden' },
   stripSel: { borderColor: '#ffffff66' },
   master: { backgroundColor: '#1f1f25' },

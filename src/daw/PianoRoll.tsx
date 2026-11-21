@@ -5,6 +5,7 @@ import { Daw, PAD_BASE_NOTE, PPQ } from '../../modules/daw-engine';
 import { Button, C, Knob } from '../ui';
 import { activePattern, BAR, isInstrument, MidiClip, Note, noteName, Project, Track, uid } from './model';
 import { useStore, useTransportListener } from './store';
+import { useZoomHandler } from './zoom';
 
 const KEYS_W = 64;
 const GRIDS = [
@@ -199,7 +200,7 @@ function Editor({
 
   const quantize = () => setClip((c) => ({ ...c, notes: c.notes.map((n) => ({ ...n, tick: Math.min(c.length - step, Math.round(n.tick / step) * step), length: Math.max(step, Math.round(n.length / step) * step) })) }));
   const setLength = (bars: number) => setClip((c) => ({ ...c, length: bars * BAR, notes: c.notes.filter((n) => n.tick < bars * BAR) }));
-  const zoom = (f: number) => setPpt((p) => Math.max(0.02, Math.min(0.8, p * f)));
+  useZoomHandler((f) => setPpt((p) => Math.max(0.02, Math.min(0.8, p * f))));
 
   const firstRow = Math.max(0, Math.floor(scroll.y / rowH));
   const lastRow = Math.min(rows.length - 1, Math.ceil((scroll.y + size.h) / rowH));
@@ -217,9 +218,6 @@ function Editor({
         ))}
         <Button small label="Quantize" onPress={quantize} />
         <Button small label="Clear" onPress={() => setClip((c) => ({ ...c, notes: [] }))} />
-        <View style={{ flex: 1 }} />
-        <Button small label="−" onPress={() => zoom(0.7)} />
-        <Button small label="+" onPress={() => zoom(1 / 0.7)} />
       </View>
       <View style={styles.toolbar}>
         <Text style={styles.small}>Length</Text>
@@ -404,7 +402,7 @@ function ClipPlayhead({ clipStart, clipLength, ppt, scrollX }: { clipStart: numb
 
 const styles = StyleSheet.create({
   chanBar: { flexGrow: 0, backgroundColor: C.panel, borderBottomWidth: 1, borderBottomColor: C.line },
-  chanRow: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 8, paddingVertical: 6, paddingRight: 50 },
+  chanRow: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 8, paddingVertical: 6 },
   patChip: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 32, paddingHorizontal: 10, borderRadius: 8, borderWidth: 1.5 },
   patChipText: { color: C.text, fontSize: 12, fontWeight: '800' },
   chan: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 32, paddingHorizontal: 10, borderRadius: 8, borderWidth: 1, borderColor: C.line, backgroundColor: C.raised },

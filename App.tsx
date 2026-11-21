@@ -10,6 +10,7 @@ import { Mixer } from './src/daw/Mixer';
 import { PianoRoll } from './src/daw/PianoRoll';
 import { Song } from './src/daw/Song';
 import { Tracks } from './src/daw/Tracks';
+import { useHasZoom, zoomBy } from './src/daw/zoom';
 import { StoreProvider, useStore } from './src/daw/store';
 import { WebRecorderHost } from './src/daw/WebRecorder';
 import { notify, Transport } from './src/daw/Transport';
@@ -85,16 +86,7 @@ function App() {
         ) : (
           <InstrumentPanel />
         )}
-        {/* Enlarge / shrink: top-right corner of the page. */}
-        <Pressable
-          onPress={() => setFocus((f) => !f)}
-          hitSlop={8}
-          style={({ pressed }) => [styles.focusBtn, pressed && { opacity: 0.7, transform: [{ scale: 0.94 }] }]}
-          accessibilityRole="button"
-          accessibilityLabel={focused ? 'Show all controls' : 'Enlarge'}
-        >
-          <MaterialCommunityIcons name={focused ? 'fullscreen-exit' : 'fullscreen'} size={22} color={C.text} />
-        </Pressable>
+        <FloatingBar focused={focused} onToggle={() => setFocus((f) => !f)} />
       </View>
       <Transport compact={focused} />
     </SafeAreaView>
@@ -102,16 +94,45 @@ function App() {
 }
 
 
+function FloatingBar({ focused, onToggle }: { focused: boolean; onToggle: () => void }) {
+  const hasZoom = useHasZoom();
+  const btn = (icon: IconName, label: string, onPress: () => void) => (
+    <Pressable
+      onPress={onPress}
+      hitSlop={4}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      style={({ pressed }) => [styles.barBtn, pressed && { opacity: 0.6, transform: [{ scale: 0.92 }] }]}
+    >
+      <MaterialCommunityIcons name={icon} size={22} color={C.text} />
+    </Pressable>
+  );
+  return (
+    <View style={styles.bar} pointerEvents="box-none">
+      {hasZoom ? (
+        <>
+          {btn('magnify-plus-outline', 'Zoom in', () => zoomBy(1 / 0.7))}
+          <View style={styles.barSep} />
+          {btn('magnify-minus-outline', 'Zoom out', () => zoomBy(0.7))}
+          <View style={styles.barSep} />
+        </>
+      ) : null}
+      {btn(focused ? 'fullscreen-exit' : 'fullscreen', focused ? 'Show all controls' : 'Enlarge', onToggle)}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: C.bg },
   content: { flex: 1 },
-  // Floating round button, top-right of every page.
-  focusBtn: {
-    position: 'absolute', top: 6, right: 8, width: 38, height: 38, borderRadius: 19,
-    alignItems: 'center', justifyContent: 'center', backgroundColor: '#2a2a31f2',
-    borderWidth: 1, borderColor: '#ffffff22', zIndex: 20, elevation: 8,
-    shadowColor: '#000', shadowOpacity: 0.5, shadowRadius: 8, shadowOffset: { width: 0, height: 3 },
+  // Floating, see-through vertical bar in the bottom-right corner: zoom in / out, full screen.
+  bar: {
+    position: 'absolute', right: 8, bottom: 8, width: 44, borderRadius: 22, paddingVertical: 2,
+    backgroundColor: '#2a2a3199', borderWidth: 1, borderColor: '#ffffff26', zIndex: 20, elevation: 8,
+    shadowColor: '#000', shadowOpacity: 0.35, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, alignItems: 'center',
   },
+  barBtn: { width: 42, height: 40, alignItems: 'center', justifyContent: 'center' },
+  barSep: { width: 24, height: 1, backgroundColor: '#ffffff22' },
   tabs: { flexDirection: 'row', backgroundColor: C.panel, borderBottomWidth: 1, borderBottomColor: C.line },
   tab: { flex: 1, paddingVertical: 10, alignItems: 'center' },
   tabOn: { borderBottomWidth: 2, borderBottomColor: C.accent, marginBottom: -1 },
