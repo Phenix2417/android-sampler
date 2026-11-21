@@ -26,7 +26,9 @@ import {
   songLayout,
   Track,
   TrackType,
-  trimPattern,
+  trimPart,
+  partLength,
+  setPartLength,
   SYNTH_NOTE_COLOR,
   patternLoop,
 } from "./model";
@@ -81,35 +83,31 @@ export function Tracks({
     selectClip(null);
     update((p) =>
       mapPattern(p, pat.id, (x) =>
-        trimPattern({
-          ...x,
-          audio: {
-            ...(x.audio ?? {}),
-            [tid]: (x.audio?.[tid] ?? []).filter((c) => c.id !== id),
+        trimPart(
+          {
+            ...x,
+            audio: {
+              ...(x.audio ?? {}),
+              [tid]: (x.audio?.[tid] ?? []).filter((c) => c.id !== id),
+            },
           },
-        }),
+          p.tracks.map((t) => t.id),
+          tid,
+        ),
       ),
     );
   };
 
+  // The length buttons change only the selected track's part (no notes are deleted).
+  const lenTrack = sel ?? project.tracks[0];
+  const partBars = lenTrack ? Math.max(1, Math.round(partLength(pat, lenTrack.id) / BAR)) : bars;
   const setLength = (n: number) =>
     update((p) => {
       const cur = activePattern(p);
-      if (!cur) return p;
-      const length = Math.max(1, Math.min(16, n)) * BAR;
-      if (length === cur.length) return p;
-      const notes = Object.fromEntries(
-        Object.entries(cur.notes).map(([k, v]) => [
-          k,
-          v.filter((x) => x.tick < length),
-        ]),
-      );
-      return {
-        ...p,
-        patterns: p.patterns.map((x) =>
-          x.id === cur.id ? { ...x, length, notes } : x,
-        ),
-      };
+      if (!cur || !lenTrack) return p;
+      const len = Math.max(1, Math.min(16, n)) * BAR;
+      if (len === partLength(cur, lenTrack.id)) return p;
+      return mapPattern(p, cur.id, (x) => setPartLength(x, p.tracks.map((t) => t.id), lenTrack.id, len));
     });
 
   const clearTrack = (id: string) =>
@@ -119,7 +117,7 @@ export function Tracks({
         ? {
             ...p,
             patterns: p.patterns.map((x) =>
-              x.id === cur.id ? trimPattern({ ...x, notes: { ...x.notes, [id]: [] } }) : x,
+              x.id === cur.id ? trimPart({ ...x, notes: { ...x.notes, [id]: [] } }, p.tracks.map((t) => t.id), id) : x,
             ),
           }
         : p;
@@ -227,7 +225,7 @@ export function Tracks({
                         <PartClip
                           track={t}
                           pattern={pat}
-                          width={pat.length * ppt}
+                          ppt={ppt}
                           selected={t.id === selectedTrackId}
                           onPress={() =>
                             t.id === selectedTrackId
@@ -274,18 +272,18 @@ export function Tracks({
           <View style={{ flex: 1 }} />
           <IconButton
             icon="minus"
-            label="Shorter pattern"
-            onPress={() => setLength(bars - 1)}
-            disabled={bars <= 1}
+            label="Shorter part"
+            onPress={() => setLength(partBars - 1)}
+            disabled={partBars <= 1}
           />
           <Text style={styles.len}>
-            {bars} bar{bars === 1 ? "" : "s"}
+            {partBars} bar{partBars === 1 ? "" : "s"}
           </Text>
           <IconButton
             icon="plus"
-            label="Longer pattern"
-            onPress={() => setLength(bars + 1)}
-            disabled={bars >= 16}
+            label="Longer part"
+            onPress={() => setLength(partBars + 1)}
+            disabled={partBars >= 16}
           />
         </Toolbar>
       )}
@@ -383,46 +381,53 @@ function Header({
 function PartClip({
   track,
   pattern,
-  width,
+  ppt,
   selected,
   onPress,
 }: {
   track: Track;
   pattern: Pattern;
-  width: number;
+  ppt: number;
   selected: boolean;
   onPress: () => void;
 }) {
+  const len = partLength(pattern, track.id);
+  const width = len * ppt;
   const clip: MidiClip = {
     id: pattern.id,
     kind: "midi",
     start: 0,
-    length: pattern.length,
-    notes: pattern.notes[track.id] ?? [],
+    length: len,
+    notes: (pattern.notes[track.id] ?? []).filter((n) => n.tick < len),
   };
+  const preview = (w: number) => (
+    <MidiPreview
+      clip={clip}
+      width={w}
+      color={SYNTH_NOTE_COLOR}
+      padColors={track.pads.map((p) => p.color)}
+      drum={track.type === "sampler"}
+    />
+  );
   return (
-    <Pressable
-      onPress={onPress}
-      accessibilityLabel={`${track.name} part`}
-      style={[
-        styles.clipBox,
-        {
-          width,
-          borderColor: selected ? "#fff" : track.color,
-          backgroundColor: track.color + "33",
-          opacity: track.mute ? 0.45 : 1,
-        },
-      ]}
-    >
-      <View style={[styles.clipTop, { backgroundColor: track.color }]} />
-      <MidiPreview
-        clip={clip}
-        width={width}
-        color={SYNTH_NOTE_COLOR}
-        padColors={track.pads.map((p) => p.color)}
-        drum={track.type === "sampler"}
-      />
-    </Pressable>
+    <>
+      <Pressable
+        onPress={onPress}
+        accessibilityLabel={`${track.name} part`}
+        style={[
+          styles.clipBox,
+          {
+            width,
+            borderColor: selected ? "#fff" : track.color,
+            backgroundColor: track.color + "33",
+            opacity: track.mute ? 0.45 : 1,
+          },
+        ]}
+      >
+        <View style={[styles.clipTop, { backgroundColor: track.color }]} />
+        {preview(width)}
+      </Pressable>
+    </>
   );
 }
 

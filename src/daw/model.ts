@@ -80,6 +80,12 @@ export type Pattern = {
   length: number;
   notes: Record<string, Note[]>;
   audio?: Record<string, AudioClip[]>;
+  /**
+   * Per-track part length (default: the pattern length). A shorter part plays once and then
+   * stays silent. Notes past a part's end are kept but not played. The pattern is as long as
+   * its longest part.
+   */
+  parts?: Record<string, number>;
   /** The selection that loops in pattern mode (default: the whole pattern). */
   loopStart?: number;
   loopEnd?: number;
@@ -236,7 +242,7 @@ export function newPattern(p: Project, from?: Pattern): Pattern {
     for (const k of Object.keys(from.notes)) notes[k] = from.notes[k].map((n) => ({ ...n, id: uid('n') }));
     for (const k of Object.keys(from.audio ?? {})) audio[k] = from.audio![k].map((c) => ({ ...c, id: uid('c') }));
   }
-  return { id: uid('p'), name: nextPatternName(p), color: COLORS[(p.patterns.length * 3 + 2) % COLORS.length], length: from?.length ?? BAR, notes, audio };
+  return { id: uid('p'), name: nextPatternName(p), color: COLORS[(p.patterns.length * 3 + 2) % COLORS.length], length: from?.length ?? BAR, notes, audio, parts: from?.parts ? { ...from.parts } : undefined };
 }
 
 export const activePattern = (p: Project) => p.patterns.find((x) => x.id === p.activePattern) ?? p.patterns[0];
@@ -268,23 +274,36 @@ function placements(p: Project): { pattern: Pattern; start: number; length: numb
   return songLayout(p).map((s) => ({ pattern: s.pattern, start: s.start, length: s.length, key: `${s.step.id}:${s.repeat}` }));
 }
 
+/** Where one track's part plays in each placement: once, from the pattern's start (a shorter
+ * part does not repeat; the rest of the pattern is silent for that track). */
+function partRepeats(pl: { pattern: Pattern; start: number; length: number; key: string }, trackId: string) {
+  const P = Math.max(1, partLength(pl.pattern, trackId));
+  return [{ start: pl.start, length: Math.min(P, pl.length), key: `${pl.key}:0` }];
+}
+
 /** Notes the engine should play for one instrument track, as clips. */
 export function channelClips(p: Project, t: Track): MidiClip[] {
   const out: MidiClip[] = [];
   for (const pl of placements(p)) {
     const notes = pl.pattern.notes[t.id];
-    if (notes?.length) out.push({ id: pl.key, kind: 'midi', start: pl.start, length: pl.length, notes: notes.filter((n) => n.tick < pl.length) });
+    if (!notes?.length) continue;
+    for (const r of partRepeats(pl, t.id)) {
+      const inPart = notes.filter((n) => n.tick < r.length);
+      if (inPart.length) out.push({ id: r.key, kind: 'midi', start: r.start, length: r.length, notes: inPart });
+    }
   }
   return out;
 }
 
-/** Audio clips the engine should play for one audio track (cut at the pattern's end). */
+/** Audio clips the engine should play for one audio track (cut at the part's end). */
 export function audioClips(p: Project, t: Track): AudioClip[] {
   const out: AudioClip[] = [];
   for (const pl of placements(p)) {
-    for (const c of pl.pattern.audio?.[t.id] ?? []) {
-      if (c.start >= pl.length) continue;
-      out.push({ ...c, start: pl.start + c.start, length: Math.min(c.length, pl.length - c.start) });
+    for (const r of partRepeats(pl, t.id)) {
+      for (const c of pl.pattern.audio?.[t.id] ?? []) {
+        if (c.start >= r.length) continue;
+        out.push({ ...c, id: `${c.id}:${r.key}`, start: r.start + c.start, length: Math.min(c.length, r.length - c.start) });
+      }
     }
   }
   return out;
@@ -302,31 +321,47 @@ export function patternAt(p: Project, tick: number): { pattern: Pattern; offset:
   return pat ? { pattern: pat, offset: 0 } : null;
 }
 
-/** Drops empty bars from the end of a pattern (keeps at least one bar). */
-export function trimPattern(pat: Pattern): Pattern {
-  let length = pat.length;
-  const allNotes = Object.values(pat.notes).flat();
-  const allAudio = Object.values(pat.audio ?? {}).flat();
-  while (length > BAR) {
-    const from = length - BAR;
-    if (allNotes.some((n) => n.tick < length && n.tick + n.length > from) || allAudio.some((c) => c.start < length && c.start + c.length > from)) break;
-    length -= BAR;
+/** Drops empty bars from the end of one track's part (keeps at least one bar). */
+export function trimPart(pat: Pattern, trackIds: string[], trackId: string): Pattern {
+  const len0 = partLength(pat, trackId);
+  let len = len0;
+  const notes = pat.notes[trackId] ?? [];
+  const audio = pat.audio?.[trackId] ?? [];
+  while (len > BAR) {
+    const from = len - BAR;
+    if (notes.some((n) => n.tick < len && n.tick + n.length > from) || audio.some((c) => c.start < len && c.start + c.length > from)) break;
+    len -= BAR;
   }
-  return length === pat.length ? pat : { ...pat, length };
+  return len === len0 ? pat : setPartLength(pat, trackIds, trackId, len);
+}
+
+export const partLength = (pat: Pattern, trackId: string) => pat.parts?.[trackId] ?? pat.length;
+
+/**
+ * Sets one track's part length. Every other track keeps the length it had, and the pattern
+ * becomes as long as its longest part. Notes are never deleted.
+ */
+export function setPartLength(pat: Pattern, trackIds: string[], trackId: string, len: number): Pattern {
+  const parts: Record<string, number> = {};
+  for (const id of trackIds) parts[id] = partLength(pat, id);
+  parts[trackId] = Math.max(BAR, Math.min(64 * BAR, len));
+  const length = Math.max(BAR, ...Object.values(parts));
+  return { ...pat, parts, length };
 }
 
 export function mapPattern(p: Project, id: string, fn: (x: Pattern) => Pattern): Project {
   return { ...p, patterns: p.patterns.map((x) => (x.id === id ? fn(x) : x)) };
 }
 
-/** Puts a new audio clip into the pattern playing at `tick`, growing the pattern to fit it. */
+/** Puts a new audio clip into the pattern playing at `tick`, growing that track's part to fit. */
 export function addAudioClip(p: Project, trackId: string, clip: AudioClip, tick: number): Project {
   const at = patternAt(p, tick);
   if (!at) return p;
-  const c = { ...clip, start: Math.round(at.offset) };
-  return mapPattern(p, at.pattern.id, (x) => ({
-    ...x,
-    length: Math.min(64 * BAR, Math.max(x.length, Math.ceil((c.start + c.length) / BAR) * BAR)),
-    audio: { ...(x.audio ?? {}), [trackId]: [...(x.audio?.[trackId] ?? []), c] },
-  }));
+  const c = { ...clip, start: Math.round(at.offset % partLength(at.pattern, trackId)) };
+  const ids = p.tracks.map((t) => t.id);
+  return mapPattern(p, at.pattern.id, (x) => {
+    const withClip = { ...x, audio: { ...(x.audio ?? {}), [trackId]: [...(x.audio?.[trackId] ?? []), c] } };
+    const need = Math.ceil((c.start + c.length) / BAR) * BAR;
+    return need > partLength(x, trackId) ? setPartLength(withClip, ids, trackId, need) : withClip;
+  });
 }

@@ -14,6 +14,7 @@ import { Daw, PPQ } from "../../modules/daw-engine";
 import { C } from "../ui";
 import {
   addAudioClip,
+  partLength,
   AudioClip,
   BAR,
   framesToTicks,
@@ -256,7 +257,6 @@ export function Transport({ vertical = false }: { vertical?: boolean }) {
         const q = p.quantizeRecording ? PPQ / 4 : 1;
         const snap = (x: number) => Math.round(x / q) * q;
         const notes = { ...pat.notes };
-        let length = pat.length;
         bySlot.forEach((list, slot) => {
           const track = p.tracks.find(
             (tr) => tr.slot === slot && tr.type !== "audio",
@@ -264,7 +264,7 @@ export function Transport({ vertical = false }: { vertical?: boolean }) {
           if (!track || !list.length) return;
           const add: Note[] = list.map((x) => {
             let tick = Math.max(0, snap(x.on) - base);
-            if (!p.songMode) tick %= pat.length; // pattern mode loops the pattern
+            tick %= partLength(pat, track.id); // the track's part loops
             return {
               id: uid("n"),
               tick,
@@ -273,17 +273,9 @@ export function Transport({ vertical = false }: { vertical?: boolean }) {
               vel: x.vel,
             };
           });
-          add.forEach(
-            (n) =>
-              (length = Math.max(length, Math.ceil((n.tick + 1) / BAR) * BAR)),
-          );
           notes[track.id] = [...(notes[track.id] ?? []), ...add];
         });
-        return mapPattern(p, pat.id, (x) => ({
-          ...x,
-          notes,
-          length: Math.min(64 * BAR, length),
-        }));
+        return mapPattern(p, pat.id, (x) => ({ ...x, notes }));
       });
     } catch (e) {
       notify("Recording", String(e));

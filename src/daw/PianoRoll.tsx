@@ -4,7 +4,7 @@ import { Animated, LayoutChangeEvent, Modal, PanResponder, Platform, Pressable, 
 
 import { Daw, PAD_BASE_NOTE, PPQ } from '../../modules/daw-engine';
 import { Button, C, Knob } from '../ui';
-import { activePattern, trimPattern, SYNTH_NOTE_COLOR, BAR, padColor, isInstrument, MidiClip, Note, noteName, Project, Track, uid } from './model';
+import { activePattern, partLength, Pattern, setPartLength, trimPart, SYNTH_NOTE_COLOR, BAR, padColor, isInstrument, MidiClip, Note, noteName, Project, Track, uid } from './model';
 import { useStore, useTransportListener } from './store';
 import { PatternRuler, RULER_H } from './PatternRuler';
 import { useBottomInset, useZoomHandler } from './zoom';
@@ -33,7 +33,7 @@ export function PianoRoll({ focus = false }: { focus?: boolean }) {
     );
   }
   // The editor works on one channel of the current pattern, presented as a clip.
-  const clip: MidiClip = { id: `${pat.id}:${track.id}`, kind: 'midi', start: 0, length: pat.length, notes: pat.notes[track.id] ?? [] };
+  const clip: MidiClip = { id: `${pat.id}:${track.id}`, kind: 'midi', start: 0, length: partLength(pat, track.id), notes: pat.notes[track.id] ?? [] };
   return (
     <View style={{ flex: 1 }}>
       <Editor key={`${pat.id}:${track.id}`} focus={focus} track={track} clip={clip} project={project} update={update} beginGesture={beginGesture} endGesture={endGesture} />
@@ -73,28 +73,26 @@ function Editor({
   const live = useRef({ clip, ppt, scroll, size, step, rows, rowH, velocity, track });
   live.current = { clip, ppt, scroll, size, step, rows, rowH, velocity, track };
 
-  // Writes back into the pattern: this channel's notes, and the pattern length (shared by all channels).
+  // Writes back into the pattern: this track's notes and this track's part length only.
+  // Changing the length never deletes notes (ones past the end are kept, just not played).
   const setClip = (fn: (c: MidiClip) => MidiClip, record = true) =>
     update((p) => {
       const pat = activePattern(p);
       if (!pat) return p;
-      const cur: MidiClip = { id: clip.id, kind: 'midi', start: 0, length: pat.length, notes: pat.notes[track.id] ?? [] };
+      const ids = p.tracks.map((t) => t.id);
+      const cur: MidiClip = { id: clip.id, kind: 'midi', start: 0, length: partLength(pat, track.id), notes: pat.notes[track.id] ?? [] };
       const next = fn(cur);
       if (next === cur) return p;
-      let notes = { ...pat.notes, [track.id]: next.notes };
-      if (next.length !== pat.length) {
-        notes = Object.fromEntries(Object.entries(notes).map(([k, v]) => [k, k === track.id ? v : v.filter((n) => n.tick < next.length)]));
-        return { ...p, patterns: p.patterns.map((x) => (x.id === pat.id ? { ...x, length: next.length, notes } : x)) };
-      }
-      // Removing / moving notes: an empty last bar goes away (not while a drag is in progress).
-      const edited = { ...pat, notes };
-      const out = record && next.notes !== cur.notes ? trimPattern(edited) : edited;
+      let out: Pattern = { ...pat, notes: { ...pat.notes, [track.id]: next.notes } };
+      if (next.length !== cur.length) out = setPartLength(out, ids, track.id, next.length);
+      // Removing / moving notes: an empty last bar of this part goes away (not mid-drag).
+      else if (record && next.notes !== cur.notes) out = trimPart(out, ids, track.id);
       return { ...p, patterns: p.patterns.map((x) => (x.id === pat.id ? out : x)) };
     }, record);
   const trimNow = () =>
     update((p) => {
       const pat = activePattern(p);
-      const t = pat && trimPattern(pat);
+      const t = pat && trimPart(pat, p.tracks.map((x) => x.id), track.id);
       return !pat || t === pat ? p : { ...p, patterns: p.patterns.map((x) => (x.id === pat.id ? t! : x)) };
     }, false);
 
@@ -154,7 +152,8 @@ function Editor({
           const tick = v.scroll.x + x / v.ppt;
           const row = Math.floor((y + v.scroll.y) / v.rowH);
           const pitch = v.rows[row] ?? -1;
-          const note = v.clip.notes.find((n) => n.pitch === pitch && tick >= n.tick && tick <= n.tick + n.length);
+          // Notes past the part's end are kept but hidden, so they can't be touched either.
+          const note = v.clip.notes.find((n) => n.tick < v.clip.length && n.pitch === pitch && tick >= n.tick && tick <= n.tick + n.length);
           g.current = { mode: 'scroll', x, y, moved: false, t0: 0, len0: 0, p0: pitch, sx: v.scroll.x, sy: v.scroll.y, tick, pitch, dx: 0, dy: 0, edge: 0 };
           if (note) {
             const edge = (note.tick + note.length - tick) * v.ppt < 12;
@@ -241,7 +240,7 @@ function Editor({
   );
 
   const quantize = () => setClip((c) => ({ ...c, notes: c.notes.map((n) => ({ ...n, tick: Math.min(c.length - step, Math.round(n.tick / step) * step), length: Math.max(step, Math.round(n.length / step) * step) })) }));
-  const setLength = (bars: number) => setClip((c) => ({ ...c, length: bars * BAR, notes: c.notes.filter((n) => n.tick < bars * BAR) }));
+  const setLength = (bars: number) => setClip((c) => ({ ...c, length: bars * BAR }));
   // Zooming out stops once the whole pattern fits on screen.
   const minPpt = (len = live.current.clip.length, w = live.current.size.w) => (w > 0 ? Math.min(0.8, w / len) : 0.02);
   useZoomHandler((f) => setPpt((p) => Math.max(minPpt(), Math.min(0.8, p * f))));
@@ -393,7 +392,7 @@ function Editor({
             })()}
             {clip.notes.map((n) => {
               const row = rows.indexOf(n.pitch);
-              if (row < 0) return null;
+              if (row < 0 || n.tick >= clip.length) return null;
               return (
                 <View
                   key={n.id}
