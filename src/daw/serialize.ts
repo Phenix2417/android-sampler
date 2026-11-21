@@ -1,5 +1,5 @@
 import type { Project } from './model';
-import { activePattern, audioClips, channelClips, songLength, TYPE_CODE } from './model';
+import { activePattern, audioClips, channelClips, patternLoop, songLength, TYPE_CODE } from './model';
 
 /**
  * Flattens the project into the number array both engines parse (Song.h / WebDaw.ts):
@@ -18,7 +18,8 @@ export function serialize(p: Project): number[] {
   // Pattern mode loops the current pattern; song mode plays the patterns in order (looping the
   // whole song when loop is on).
   const pat = activePattern(p);
-  const loop = p.songMode ? [p.loopOn ? 1 : 0, 0, Math.max(1, songLength(p))] : [1, 0, pat?.length ?? 1];
+  const sel = pat ? patternLoop(pat) : { start: 0, end: 1 };
+  const loop = p.songMode ? [p.loopOn ? 1 : 0, 0, Math.max(1, songLength(p))] : [1, sel.start, sel.end];
   const out: number[] = [2, p.bpm, loop[0], loop[1], loop[2], p.masterVolume, p.tracks.length];
   for (const t of p.tracks) {
     const f = t.fx;

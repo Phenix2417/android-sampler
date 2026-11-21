@@ -73,7 +73,24 @@ export type Track = {
  * A pattern holds a part for every track: notes for instrument tracks, audio clips (starting
  * inside the pattern) for audio tracks. The song plays patterns in order (MPC style).
  */
-export type Pattern = { id: string; name: string; color: string; length: number; notes: Record<string, Note[]>; audio?: Record<string, AudioClip[]> };
+export type Pattern = {
+  id: string;
+  name: string;
+  color: string;
+  length: number;
+  notes: Record<string, Note[]>;
+  audio?: Record<string, AudioClip[]>;
+  /** The selection that loops in pattern mode (default: the whole pattern). */
+  loopStart?: number;
+  loopEnd?: number;
+};
+
+/** The pattern's loop selection, kept inside the pattern. */
+export function patternLoop(pat: Pattern): { start: number; end: number } {
+  const end = Math.min(pat.length, pat.loopEnd ?? pat.length);
+  const start = Math.max(0, Math.min(end - 240, pat.loopStart ?? 0));
+  return { start, end };
+}
 export type SongStep = { id: string; patternId: string; repeats: number };
 
 export type Project = {
