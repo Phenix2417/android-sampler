@@ -6,12 +6,13 @@ import { View } from 'react-native';
 import type { KeyboardProps, PadGridProps } from '../types';
 import { PAD_BASE_NOTE } from '../types';
 import { Daw } from './WebDaw';
+import { LIGHT_NEXT, LIGHT_OFF, padFill } from '../padLights';
 
 const NUM_PADS = 16;
 // MPC order: row 1 (bottom) = pads 1-4, row 4 (top) = pads 13-16.
 const ORDER = [12, 13, 14, 15, 8, 9, 10, 11, 4, 5, 6, 7, 0, 1, 2, 3];
 
-export function PadGrid({ slot, labels, selectedPad = -1, onPadDown, onPadUp, style }: PadGridProps) {
+export function PadGrid({ slot, labels, selectedPad = -1, onPadDown, onPadUp, lightColors, lightModes, muted, style }: PadGridProps) {
   const pointers = useRef(new Map<number, number>());
   const [pressed, setPressed] = useState<number[]>(() => Array(NUM_PADS).fill(0));
   const bump = (pad: number, d: number) =>
@@ -25,7 +26,7 @@ export function PadGrid({ slot, labels, selectedPad = -1, onPadDown, onPadUp, st
     if (pad === undefined) return;
     pointers.current.delete(id);
     if (![...pointers.current.values()].includes(pad)) {
-      Daw.noteOff(slot, PAD_BASE_NOTE + pad);
+      if (!muted) Daw.noteOff(slot, PAD_BASE_NOTE + pad);
       onPadUp?.({ nativeEvent: { pad } });
     }
     bump(pad, -1);
@@ -39,12 +40,13 @@ export function PadGrid({ slot, labels, selectedPad = -1, onPadDown, onPadUp, st
       >
         {ORDER.map((pad) => {
           const label = labels[pad] ?? '';
+          const mode = lightModes?.[pad] ?? 0;
           return (
             <div
               key={pad}
               onPointerDown={(e) => {
                 e.preventDefault();
-                Daw.noteOn(slot, PAD_BASE_NOTE + pad, 1); // audio first
+                if (!muted) Daw.noteOn(slot, PAD_BASE_NOTE + pad, 1); // audio first
                 pointers.current.set(e.pointerId, pad);
                 bump(pad, 1);
                 onPadDown?.({ nativeEvent: { pad } });
@@ -53,9 +55,9 @@ export function PadGrid({ slot, labels, selectedPad = -1, onPadDown, onPadUp, st
               onPointerCancel={(e) => up(e.pointerId)}
               onPointerLeave={(e) => up(e.pointerId)}
               style={{
-                background: pressed[pad] > 0 ? '#ff5c33' : label ? '#3a3a40' : '#202024',
+                background: padFill(pressed[pad] > 0, label, lightColors?.[pad], mode),
                 borderRadius: 10,
-                outline: pad === selectedPad ? '2.5px solid white' : 'none',
+                outline: pad === selectedPad || mode === LIGHT_NEXT ? '2.5px solid white' : 'none',
                 outlineOffset: -2.5,
                 position: 'relative',
                 cursor: 'pointer',
@@ -63,7 +65,10 @@ export function PadGrid({ slot, labels, selectedPad = -1, onPadDown, onPadUp, st
                 color: 'rgba(255,255,255,0.86)',
               }}
             >
-              <span style={{ position: 'absolute', top: 6, left: 8, fontSize: 10, opacity: 0.55 }}>A{String(pad + 1).padStart(2, '0')}</span>
+              <span style={{ position: 'absolute', top: 6, left: 8, fontSize: 10, opacity: mode === LIGHT_OFF ? 0.2 : 0.55 }}>A{String(pad + 1).padStart(2, '0')}</span>
+              {mode === LIGHT_NEXT ? (
+                <span style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 13, fontWeight: 800 }}>NEXT</span>
+              ) : null}
               {label ? (
                 <span style={{ position: 'absolute', bottom: 8, left: 8, right: 6, fontSize: 12, fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                   {label}

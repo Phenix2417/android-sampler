@@ -233,6 +233,9 @@ class DawEngineModule : Module() {
       Prop("labels") { view: PadGridView, labels: List<String> -> view.labels = labels }
       Prop("selectedPad") { view: PadGridView, pad: Int -> view.selectedPad = pad }
       Prop("haptics") { view: PadGridView, on: Boolean -> view.haptics = on }
+      Prop("lightColors") { view: PadGridView, c: List<String> -> view.lightColors = c }
+      Prop("lightModes") { view: PadGridView, m: List<Int> -> view.lightModes = m }
+      Prop("muted") { view: PadGridView, on: Boolean -> view.muted = on }
     }
 
     View(KeyboardView::class) {

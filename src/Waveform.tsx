@@ -20,6 +20,7 @@ type Props = {
   keep?: [number, number];
   /** Highlight [start, end) (selected slice). */
   highlight?: [number, number];
+  highlightColor?: string;
   cursor?: number;
   /**
    * Slide anywhere: the nearest draggable marker moves by how far the finger slides (relative,
@@ -158,7 +159,7 @@ export function Waveform(props: Props) {
                 y={0}
                 width={Math.max(1, Math.min(width, toX(highlight[1])) - Math.max(0, toX(highlight[0])))}
                 height={height}
-                fill="#ff5c33"
+                fill={props.highlightColor ?? '#ff5c33'}
                 opacity={0.16}
               />
             ) : null}

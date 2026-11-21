@@ -34,6 +34,13 @@ class PadGridView(context: Context, appContext: AppContext) : ExpoView(context, 
   var haptics: Boolean = false
   /** Track slot whose sampler these pads play. Pad i sends MIDI note 36 + i. */
   var slot: Int = 0
+  /** Pad light colors ("#rrggbb", "" = none) and modes (0 normal, 1 off, 2 dim, 3 bright, 4 next). */
+  var lightColors: List<String> = emptyList()
+    set(value) { field = value; invalidate() }
+  var lightModes: List<Int> = emptyList()
+    set(value) { field = value; invalidate() }
+  /** true: touches only send events (JS decides what plays), e.g. in Chop Mode. */
+  var muted: Boolean = false
 
   private val pressedCount = IntArray(DawNative.NUM_PADS)
   private val pointerPad = HashMap<Int, Int>()
@@ -84,14 +91,26 @@ class PadGridView(context: Context, appContext: AppContext) : ExpoView(context, 
     for (pad in 0 until DawNative.NUM_PADS) {
       val r = rects[pad]
       val label = labels.getOrNull(pad).orEmpty()
+      val mode = lightModes.getOrNull(pad) ?: 0
+      val light = lightColors.getOrNull(pad).orEmpty().let { runCatching { Color.parseColor(it) }.getOrNull() }
       padPaint.color = when {
-        pressedCount[pad] > 0 -> Color.rgb(255, 92, 51)
+        pressedCount[pad] > 0 -> light ?: Color.rgb(255, 92, 51)
+        mode == 3 && light != null -> light
+        mode == 2 && light != null -> dim(light)
+        mode == 1 -> Color.rgb(20, 20, 23)
+        mode == 4 -> Color.rgb(43, 43, 49)
         label.isNotEmpty() -> Color.rgb(58, 58, 64)
         else -> Color.rgb(32, 32, 36)
       }
       canvas.drawRoundRect(r, radius, radius, padPaint)
-      if (pad == selectedPad) canvas.drawRoundRect(r, radius, radius, outlinePaint)
+      if (pad == selectedPad || mode == 4) canvas.drawRoundRect(r, radius, radius, outlinePaint)
+      numberPaint.alpha = if (mode == 1) 50 else 120
       canvas.drawText("A%02d".format(pad + 1), r.left + 8 * density, r.top + 16 * density, numberPaint)
+      if (mode == 4) {
+        textPaint.textAlign = Paint.Align.CENTER
+        canvas.drawText("NEXT", r.centerX(), r.centerY() + 5 * density, textPaint)
+        textPaint.textAlign = Paint.Align.LEFT
+      }
       if (label.isNotEmpty()) {
         val text = if (label.length > 10) label.take(9) + "…" else label
         canvas.drawText(text, r.left + 8 * density, r.bottom - 10 * density, textPaint)
@@ -104,6 +123,12 @@ class PadGridView(context: Context, appContext: AppContext) : ExpoView(context, 
     return -1
   }
 
+  /** A pad light at low brightness (its color mixed ~35% over the dark pad). */
+  private fun dim(c: Int): Int {
+    fun mix(v: Int, base: Int) = (base + (v - base) * 0.35f).toInt()
+    return Color.rgb(mix(Color.red(c), 32), mix(Color.green(c), 32), mix(Color.blue(c), 36))
+  }
+
   @SuppressLint("ClickableViewAccessibility")
   override fun onTouchEvent(event: MotionEvent): Boolean {
     when (event.actionMasked) {
@@ -112,7 +137,7 @@ class PadGridView(context: Context, appContext: AppContext) : ExpoView(context, 
         val pad = hitTest(event.getX(i), event.getY(i))
         if (pad >= 0) {
           // Audio first, everything else after.
-          DawNative.nativeNoteOn(slot, DawNative.PAD_BASE_NOTE + pad, 1.0f)
+          if (!muted) DawNative.nativeNoteOn(slot, DawNative.PAD_BASE_NOTE + pad, 1.0f)
           pointerPad[event.getPointerId(i)] = pad
           pressedCount[pad]++
           if (haptics) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
@@ -135,7 +160,7 @@ class PadGridView(context: Context, appContext: AppContext) : ExpoView(context, 
     val pad = pointerPad.remove(pointerId) ?: return
     pressedCount[pad] = maxOf(0, pressedCount[pad] - 1)
     if (pressedCount[pad] == 0) {
-      DawNative.nativeNoteOff(slot, DawNative.PAD_BASE_NOTE + pad)
+      if (!muted) DawNative.nativeNoteOff(slot, DawNative.PAD_BASE_NOTE + pad)
       onPadUp(mapOf("pad" to pad))
     }
     invalidate()

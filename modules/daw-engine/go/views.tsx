@@ -4,6 +4,7 @@ import { useRef, useState } from 'react';
 import { GestureResponderEvent, LayoutChangeEvent, StyleSheet, Text, View } from 'react-native';
 
 import type { KeyboardProps, PadGridProps } from '../types';
+import { LIGHT_NEXT, LIGHT_OFF, padFill } from '../padLights';
 import { PAD_BASE_NOTE } from '../types';
 import { GoDaw } from './GoDaw';
 
@@ -25,7 +26,7 @@ const changed = (e: GestureResponderEvent) => (e.nativeEvent.changedTouches ?? [
 // MPC order: pad 1 bottom-left.
 const ORDER = [12, 13, 14, 15, 8, 9, 10, 11, 4, 5, 6, 7, 0, 1, 2, 3];
 
-export function GoPadGrid({ slot, labels, selectedPad = -1, onPadDown, onPadUp, style }: PadGridProps) {
+export function GoPadGrid({ slot, labels, selectedPad = -1, onPadDown, onPadUp, lightColors, lightModes, muted, style }: PadGridProps) {
   const t = useLocalTouches();
   const fingers = useRef(new Map<string, number>());
   const [pressed, setPressed] = useState<number[]>(() => Array(16).fill(0));
@@ -42,7 +43,7 @@ export function GoPadGrid({ slot, labels, selectedPad = -1, onPadDown, onPadUp, 
     if (pad === undefined) return;
     fingers.current.delete(id);
     if (![...fingers.current.values()].includes(pad)) {
-      GoDaw.noteOff(slot, PAD_BASE_NOTE + pad);
+      if (!muted) GoDaw.noteOff(slot, PAD_BASE_NOTE + pad);
       onPadUp?.({ nativeEvent: { pad } });
     }
     bump(pad, -1);
@@ -59,7 +60,7 @@ export function GoPadGrid({ slot, labels, selectedPad = -1, onPadDown, onPadUp, 
           const p = t.local(touch);
           const pad = padAt(p.x, p.y, p.w, p.h);
           if (pad < 0) continue;
-          GoDaw.noteOn(slot, PAD_BASE_NOTE + pad, 1); // audio first
+          if (!muted) GoDaw.noteOn(slot, PAD_BASE_NOTE + pad, 1); // audio first
           fingers.current.set(String(touch.identifier), pad);
           bump(pad, 1);
           onPadDown?.({ nativeEvent: { pad } });
@@ -71,10 +72,12 @@ export function GoPadGrid({ slot, labels, selectedPad = -1, onPadDown, onPadUp, 
       <View pointerEvents="none" style={styles.grid}>
         {ORDER.map((pad) => {
           const label = labels[pad] ?? '';
+          const mode = lightModes?.[pad] ?? 0;
           return (
             <View key={pad} style={styles.cell}>
-              <View style={[styles.pad, { backgroundColor: pressed[pad] > 0 ? '#ff5c33' : label ? '#3a3a40' : '#202024' }, pad === selectedPad && styles.padSel]}>
-                <Text style={styles.num}>A{String(pad + 1).padStart(2, '0')}</Text>
+              <View style={[styles.pad, { backgroundColor: padFill(pressed[pad] > 0, label, lightColors?.[pad], mode) }, (pad === selectedPad || mode === LIGHT_NEXT) && styles.padSel]}>
+                <Text style={[styles.num, mode === LIGHT_OFF && { opacity: 0.35 }]}>A{String(pad + 1).padStart(2, '0')}</Text>
+                {mode === LIGHT_NEXT ? <Text style={styles.next}>NEXT</Text> : null}
                 {label ? (
                   <Text style={styles.label} numberOfLines={1}>
                     {label}
@@ -173,6 +176,7 @@ export function GoKeyboard({ slot, baseNote, octaves = 2, style }: KeyboardProps
 }
 
 const styles = StyleSheet.create({
+  next: { position: 'absolute', alignSelf: 'center', top: '42%', color: '#fff', fontSize: 13, fontWeight: '800' },
   grid: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', padding: 4 },
   cell: { width: '25%', height: '25%', padding: 4 },
   pad: { flex: 1, borderRadius: 10, padding: 6, justifyContent: 'space-between' },
