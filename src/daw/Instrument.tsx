@@ -126,6 +126,7 @@ function SamplerPanel({ track }: { track: Track }) {
   // Playhead on the screen: runs through the pad's region when the pad is hit.
   // Where the playhead rests: it stays where the last play stopped (per pad), else on Start.
   const [playhead, setPlayhead] = useState<number | undefined>(undefined);
+  const [tuneX, setTuneX] = useState(132); // Tune icon's x, to put TIME LOCK under it
   const [rest, setRest] = useState<{ pad: number; frame: number } | null>(null);
   const anim = useRef<{ raf: number; t0: number } | null>(null);
   const runPlayhead = (p: number) => {
@@ -186,8 +187,8 @@ function SamplerPanel({ track }: { track: Track }) {
               ['tune', 'music-note', track.color],
             ] as const
           ).map(([key, icon, color]) => (
-            <ToolButton
-              key={key}
+            <View key={key} onLayout={key === 'tune' ? (e) => setTuneX(e.nativeEvent.layout.x) : undefined}>
+              <ToolButton
               icon={icon}
               icon2={key === 'tune' ? 'arrow-up-down' : undefined}
               pointer={key === 'start' ? 'S' : key === 'end' ? 'E' : undefined}
@@ -196,6 +197,7 @@ function SamplerPanel({ track }: { track: Track }) {
               color={color}
               onPress={() => setFocus(key)}
             />
+            </View>
           ))}
           <View style={styles.toolSep} />
           <ToolButton icon="arrow-expand-horizontal" label="Fit whole sample" onPress={() => setView({ s: 0, e: frames })} />
@@ -312,7 +314,10 @@ function SamplerPanel({ track }: { track: Track }) {
       {/* ---- buttons for the selected tool only (Start/End/Level have none; Tune: TIME LOCK) ---- */}
       {focus === 'tune' && frames ? (
         <View style={styles.params}>
-          <MpcButton compact={landscape} label="TIME LOCK" led={!!pad.timeLock} onPress={() => setPad(selected, { timeLock: !pad.timeLock })} />
+          {/* Right under the Tune icon in the row above. */}
+          <View style={{ marginLeft: tuneX }}>
+            <ToolButton icon="clock-outline" badge="lock" label="Time lock" active={!!pad.timeLock} color={track.color} onPress={() => setPad(selected, { timeLock: !pad.timeLock })} />
+          </View>
         </View>
       ) : null}
 
@@ -451,7 +456,7 @@ function TouchStrip(props: { label: string; onDrag: (d: number) => void; onZoomO
 
 type IconName = React.ComponentProps<typeof MaterialCommunityIcons>['name'];
 /** icon2: a second, smaller glyph beside the first (Tune = note + up/down arrow). */
-function ToolButton({ icon, icon2, pointer, label, onPress, active, color = C.text }: { icon: IconName; icon2?: IconName; pointer?: 'S' | 'E'; label: string; onPress: () => void; active?: boolean; color?: string }) {
+function ToolButton({ icon, icon2, badge, pointer, label, onPress, active, color = C.text }: { icon: IconName; icon2?: IconName; badge?: IconName; pointer?: 'S' | 'E'; label: string; onPress: () => void; active?: boolean; color?: string }) {
   const c = active ? color : '#d8d8de';
   return (
     <Pressable
@@ -476,6 +481,12 @@ function ToolButton({ icon, icon2, pointer, label, onPress, active, color = C.te
         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
           <MaterialCommunityIcons name={icon} size={20} color={c} />
           {icon2 ? <MaterialCommunityIcons name={icon2} size={14} color={c} style={{ marginLeft: -2 }} /> : null}
+          {/* Small badge on the icon's lower-right corner (e.g. a lock on a clock). */}
+          {badge ? (
+            <View style={styles.badge}>
+              <MaterialCommunityIcons name={badge} size={11} color={c} />
+            </View>
+          ) : null}
         </View>
       )}
     </Pressable>
@@ -724,6 +735,7 @@ const styles = StyleSheet.create({
   ptrHead: { width: 10, height: 10, borderRadius: 2, alignItems: 'center', justifyContent: 'center' },
   ptrLetter: { color: '#000', fontSize: 7, fontWeight: '900', lineHeight: 9 },
   ptrLine: { width: 1.5, height: 14 },
+  badge: { position: 'absolute', right: -7, bottom: -5 },
   toolSep: { width: 1, height: 22, backgroundColor: '#3c3d44', marginHorizontal: 4 },
   mpcBtnCompact: { paddingHorizontal: 2, gap: 3 },
   mpcBtnTextCompact: { fontSize: 10, letterSpacing: 0 },
