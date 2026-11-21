@@ -642,7 +642,8 @@ function ChopPanel({ track, landscape, onExit }: { track: Track; landscape: bool
   const playingSlice = playhead === undefined ? -1 : chop.markers.findIndex((m, i) => playhead >= m && playhead < sliceEnd(i));
   const lightColors = track.pads.map((q, i) => (i < N ? (q.color ?? RAINBOW[i % RAINBOW.length]) : ''));
   const lightModes = track.pads.map((_, i) => {
-    if (passOn && i === N && N < MAX_SLICES) return blink ? LIGHT_NEXT : LIGHT_OFF;
+    // The next pad flashes only while the last slice is playing (that's when it can add one).
+    if (passOn && i === N && N < MAX_SLICES) return playhead !== undefined && playhead >= chop.markers[N - 1] + MIN_SLICE && blink ? LIGHT_NEXT : LIGHT_OFF;
     if (!passOn && waiting && i === 0) return blink ? LIGHT_BRIGHT : LIGHT_DIM;
     if (i < N) return i === playingSlice ? LIGHT_BRIGHT : LIGHT_DIM;
     return LIGHT_OFF;
