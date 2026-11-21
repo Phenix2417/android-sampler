@@ -4,7 +4,7 @@ import { Animated, LayoutChangeEvent, Modal, PanResponder, Platform, Pressable, 
 
 import { Daw, PAD_BASE_NOTE, PPQ } from '../../modules/daw-engine';
 import { Button, C, Knob } from '../ui';
-import { activePattern, BAR, padColor, isInstrument, MidiClip, Note, noteName, Project, Track, uid } from './model';
+import { activePattern, trimPattern, BAR, padColor, isInstrument, MidiClip, Note, noteName, Project, Track, uid } from './model';
 import { useStore, useTransportListener } from './store';
 import { useBottomInset, useZoomHandler } from './zoom';
 
@@ -83,8 +83,17 @@ function Editor({
         notes = Object.fromEntries(Object.entries(notes).map(([k, v]) => [k, k === track.id ? v : v.filter((n) => n.tick < next.length)]));
         return { ...p, patterns: p.patterns.map((x) => (x.id === pat.id ? { ...x, length: next.length, notes } : x)) };
       }
-      return { ...p, patterns: p.patterns.map((x) => (x.id === pat.id ? { ...x, notes } : x)) };
+      // Removing / moving notes: an empty last bar goes away (not while a drag is in progress).
+      const edited = { ...pat, notes };
+      const out = record && next.notes !== cur.notes ? trimPattern(edited) : edited;
+      return { ...p, patterns: p.patterns.map((x) => (x.id === pat.id ? out : x)) };
     }, record);
+  const trimNow = () =>
+    update((p) => {
+      const pat = activePattern(p);
+      const t = pat && trimPattern(pat);
+      return !pat || t === pat ? p : { ...p, patterns: p.patterns.map((x) => (x.id === pat.id ? t! : x)) };
+    }, false);
 
   const [selectedNote, setSelectedNote] = useState<string | null>(null);
   const selRef = useRef<string | null>(null);
@@ -188,7 +197,10 @@ function Editor({
           stopEdge();
           const v = live.current;
           const st = g.current;
-          if (st.mode === 'move' || st.mode === 'resize') endGesture();
+          if (st.mode === 'move' || st.mode === 'resize') {
+            if (st.moved) trimNow(); // part of the same undo step
+            endGesture();
+          }
           if (st.moved) {
             if (st.mode === 'move') {
               const n = v.clip.notes.find((x) => x.id === st.id);

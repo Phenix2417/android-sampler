@@ -26,6 +26,7 @@ import {
   songLayout,
   Track,
   TrackType,
+  trimPattern,
 } from "./model";
 import { PatternPicker } from "./Patterns";
 import { useStore, useTransportListener } from "./store";
@@ -75,13 +76,15 @@ export function Tracks({
   const deleteAudio = (tid: string, id: string) => {
     selectClip(null);
     update((p) =>
-      mapPattern(p, pat.id, (x) => ({
-        ...x,
-        audio: {
-          ...(x.audio ?? {}),
-          [tid]: (x.audio?.[tid] ?? []).filter((c) => c.id !== id),
-        },
-      })),
+      mapPattern(p, pat.id, (x) =>
+        trimPattern({
+          ...x,
+          audio: {
+            ...(x.audio ?? {}),
+            [tid]: (x.audio?.[tid] ?? []).filter((c) => c.id !== id),
+          },
+        }),
+      ),
     );
   };
 
@@ -112,7 +115,7 @@ export function Tracks({
         ? {
             ...p,
             patterns: p.patterns.map((x) =>
-              x.id === cur.id ? { ...x, notes: { ...x.notes, [id]: [] } } : x,
+              x.id === cur.id ? trimPattern({ ...x, notes: { ...x.notes, [id]: [] } }) : x,
             ),
           }
         : p;

@@ -284,6 +284,19 @@ export function patternAt(p: Project, tick: number): { pattern: Pattern; offset:
   return pat ? { pattern: pat, offset: 0 } : null;
 }
 
+/** Drops empty bars from the end of a pattern (keeps at least one bar). */
+export function trimPattern(pat: Pattern): Pattern {
+  let length = pat.length;
+  const allNotes = Object.values(pat.notes).flat();
+  const allAudio = Object.values(pat.audio ?? {}).flat();
+  while (length > BAR) {
+    const from = length - BAR;
+    if (allNotes.some((n) => n.tick < length && n.tick + n.length > from) || allAudio.some((c) => c.start < length && c.start + c.length > from)) break;
+    length -= BAR;
+  }
+  return length === pat.length ? pat : { ...pat, length };
+}
+
 export function mapPattern(p: Project, id: string, fn: (x: Pattern) => Pattern): Project {
   return { ...p, patterns: p.patterns.map((x) => (x.id === id ? fn(x) : x)) };
 }
