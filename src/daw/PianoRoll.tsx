@@ -2,7 +2,8 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Animated, LayoutChangeEvent, Modal, PanResponder, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { Daw, PAD_BASE_NOTE, PPQ } from '../../modules/daw-engine';
+import { Daw, PAD_BASE_NOTE, PPQ, useEngineCacheVersion } from '../../modules/daw-engine';
+import Svg, { Path } from 'react-native-svg';
 import { Button, C, Knob } from '../ui';
 import { activePattern, hasPads, partLength, Pattern, setPartLength, trimPart, SYNTH_NOTE_COLOR, BAR, padColor, isInstrument, MidiClip, Note, noteName, Project, Track, uid } from './model';
 import { useStore, useTransportListener } from './store';
@@ -393,12 +394,30 @@ function Editor({
             {clip.notes.map((n) => {
               const row = rows.indexOf(n.pitch);
               if (row < 0 || n.tick >= clip.length) return null;
+              const w = Math.max(4, n.length * ppt - 1);
+              const h = rowH - 2;
+              if (drum) {
+                // Pad notes: see-through, with the pad's sound drawn inside at tempo (from Start).
+                const col = padColor(track, n.pitch);
+                return (
+                  <View
+                    key={n.id}
+                    style={[
+                      styles.note,
+                      { left: (n.tick - scroll.x) * ppt, top: row * rowH - scroll.y + 1, width: w, height: h, backgroundColor: col + '38', borderColor: col, opacity: 0.55 + n.vel * 0.45 },
+                      n.id === selectedNote && styles.noteSel,
+                    ]}
+                  >
+                    <NoteWave track={track} pad={n.pitch - PAD_BASE_NOTE} ticks={n.length} width={w} height={h} bpm={project.bpm} color={col} />
+                  </View>
+                );
+              }
               return (
                 <View
                   key={n.id}
                   style={[
                     styles.note,
-                    { left: (n.tick - scroll.x) * ppt, top: row * rowH - scroll.y + 1, width: Math.max(4, n.length * ppt - 1), height: rowH - 2, backgroundColor: drum ? padColor(track, n.pitch) : SYNTH_NOTE_COLOR, opacity: 0.45 + n.vel * 0.55 },
+                    { left: (n.tick - scroll.x) * ppt, top: row * rowH - scroll.y + 1, width: w, height: h, backgroundColor: SYNTH_NOTE_COLOR, opacity: 0.45 + n.vel * 0.55 },
                     n.id === selectedNote && styles.noteSel,
                   ]}
                 />
@@ -571,7 +590,7 @@ const styles = StyleSheet.create({
   ghost: { borderWidth: 0, opacity: 0.3 },
   beyond: { position: 'absolute', top: 0, bottom: 0, right: -10000, backgroundColor: C.bg },
   outside: { position: 'absolute', top: 0, bottom: 0, right: -10000, backgroundColor: '#00000088' },
-  note: { position: 'absolute', borderRadius: 3, borderWidth: 1, borderColor: '#ffffff55' },
+  note: { position: 'absolute', borderRadius: 3, borderWidth: 1, borderColor: '#ffffff55', overflow: 'hidden' },
   noteSel: { borderColor: '#fff', borderWidth: 2, opacity: 1 },
   panel: { backgroundColor: '#24242a', borderTopWidth: 1, borderTopColor: '#ffffff26', paddingHorizontal: 10, paddingTop: 8, paddingBottom: 8, gap: 8 },
   panelHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
@@ -584,4 +603,44 @@ const styles = StyleSheet.create({
   playheadMirror: { opacity: 0.45 },
   playhead: { position: 'absolute', top: 0, bottom: 0, width: 2, backgroundColor: '#fff' },
   hint: { color: C.dim, fontSize: 10, padding: 6, textAlign: 'center' },
+});
+
+/**
+ * The pad's sound inside a note, in real time: from the pad's Start at the song tempo (and its
+ * tune, unless TIME LOCK), cut off where the note ends; empty after the sound ends.
+ */
+const NoteWave = React.memo(function NoteWave({ track, pad, ticks, width, height, bpm, color }: { track: Track; pad: number; ticks: number; width: number; height: number; bpm: number; color: string }) {
+  const ps = track.pads[pad];
+  const cacheVersion = useEngineCacheVersion();
+  const d = useMemo(() => {
+    if (!ps?.label || width < 6 || height < 6) return '';
+    const inf = Daw.getSampleInfo(track.slot, pad);
+    if (!inf.frames) return '';
+    const sr = inf.sampleRate || 48000;
+    const start = Math.min(ps.start, inf.frames - 1);
+    const end = ps.end < 0 || ps.end > inf.frames ? inf.frames : ps.end;
+    const rate = ps.timeLock ? 1 : Math.pow(2, ps.pitch / 12);
+    const framesPerTick = ((sr * 60) / (bpm * PPQ)) * rate;
+    const noteFrames = ticks * framesPerTick;
+    const shown = Math.min(noteFrames, end - start);
+    const cols = Math.max(1, Math.round((shown / noteFrames) * width));
+    const p = Daw.getPeaks(track.slot, pad, start, start + shown, cols);
+    if (p.length < 2) return '';
+    const mid = height / 2;
+    const amp = height / 2 - 2;
+    let out = '';
+    for (let x = 0; x < cols && x * 2 + 1 < p.length; x++) {
+      const top = mid - p[x * 2 + 1] * amp;
+      const bottom = Math.max(top + 1, mid - p[x * 2] * amp);
+      out += `M${x + 0.5} ${top.toFixed(1)}V${bottom.toFixed(1)}`;
+    }
+    return out;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [track.slot, pad, ps?.label, ps?.start, ps?.end, ps?.pitch, ps?.timeLock, ps?.version, ticks, Math.round(width), height, bpm, cacheVersion]);
+  if (!d) return null;
+  return (
+    <Svg pointerEvents="none" width={width} height={height} style={StyleSheet.absoluteFill}>
+      <Path d={d} stroke={color} strokeOpacity={0.9} strokeWidth={1} />
+    </Svg>
+  );
 });
