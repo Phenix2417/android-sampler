@@ -227,15 +227,7 @@ function Editor({
 
   const quantize = () => setClip((c) => ({ ...c, notes: c.notes.map((n) => ({ ...n, tick: Math.min(c.length - step, Math.round(n.tick / step) * step), length: Math.max(step, Math.round(n.length / step) * step) })) }));
   const setLength = (bars: number) => setClip((c) => ({ ...c, length: bars * BAR, notes: c.notes.filter((n) => n.tick < bars * BAR) }));
-  // Zooming out stops before the first 2 beats and their ghost copies past the end could both be
-  // on screen: the visible span is at most (pattern length - 2 beats).
-  const minPpt = (len = live.current.clip.length, w = live.current.size.w) => (w > 0 ? Math.min(0.8, w / Math.max(PPQ, len - GHOST)) : 0.02);
-  useZoomHandler((f) => setPpt((p) => Math.max(minPpt(), 0.02, Math.min(0.8, p * f))));
-  useEffect(() => {
-    const m = minPpt(clip.length, size.w);
-    if (ppt < m) setPpt(m);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [clip.length, size.w, ppt]);
+  useZoomHandler((f) => setPpt((p) => Math.max(0.02, Math.min(0.8, p * f))));
   // Keep the view inside [0, end + 2 beats] after zooming, resizing or a shorter pattern.
   useEffect(() => {
     const m = Math.max(0, clip.length + GHOST - size.w / ppt);
