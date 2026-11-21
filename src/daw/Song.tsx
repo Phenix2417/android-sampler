@@ -3,11 +3,11 @@ import React, { useMemo, useState } from 'react';
 import { LayoutChangeEvent, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Daw } from '../../modules/daw-engine';
-import { C } from '../ui';
+import { C, IconButton } from '../ui';
 import { activePattern, BAR, Project, songLayout, uid } from './model';
 import { useStore, useTransportListener } from './store';
 import { HelpPressable } from './help';
-import { BarErase, BarPattern, BarSpacer, BottomBar } from './BottomBar';
+import { BarErase, BarMenu, BarPattern, BarSpacer, BottomBar } from './BottomBar';
 
 const fmtTime = (ticks: number, bpm: number) => {
   const sec = Math.round((ticks / BAR) * 4 * (60 / bpm));
@@ -24,6 +24,10 @@ export function Song({ onEditPattern }: { onEditPattern: () => void }) {
   const total = layout.reduce((n, s) => n + s.length, 0);
   const [choose, setChoose] = useState<string | null>(null); // step id whose pattern is being picked
   const [playing, setPlaying] = useState(-1); // index of the playing step
+  /** The step the toolbar's repeats / move / delete buttons work on (tap a step to pick it). */
+  const [selId, setSelId] = useState<string | null>(null);
+  const selIdx = project.song.findIndex((x) => x.id === selId);
+  const sel = selIdx >= 0 ? project.song[selIdx] : null;
   useTransportListener((t) => {
     const idx = project.songMode && t.playing ? (layout.find((s) => t.tick >= s.start && t.tick < s.start + s.length)?.index ?? -1) : -1;
     setPlaying((p) => (p === idx ? p : idx));
@@ -56,7 +60,12 @@ export function Song({ onEditPattern }: { onEditPattern: () => void }) {
           const bars = Math.round(pat.length / BAR);
           const on = i === playing;
           return (
-            <View key={step.id} style={[styles.step, { borderLeftColor: pat.color }, on && { backgroundColor: pat.color + '22', borderColor: pat.color }]}>
+            <Pressable
+              key={step.id}
+              onPress={() => setSelId((cur) => (cur === step.id ? null : step.id))}
+              accessibilityLabel={`Select step ${i + 1}`}
+              style={[styles.step, { borderLeftColor: pat.color }, on && { backgroundColor: pat.color + '22', borderColor: pat.color }, selId === step.id && styles.stepSel]}
+            >
               <HelpPressable help="Song step number" onPress={() => jump(i)} style={styles.num} accessibilityLabel={`Play from step ${i + 1}`}>
                 {on ? <MaterialCommunityIcons name="play" size={16} color={pat.color} /> : <Text style={styles.numText}>{i + 1}</Text>}
               </HelpPressable>
@@ -72,14 +81,8 @@ export function Song({ onEditPattern }: { onEditPattern: () => void }) {
                 </View>
                 <MaterialCommunityIcons name="menu-down" size={18} color={C.dim} />
               </HelpPressable>
-              <Small icon="minus" label="Fewer repeats" onPress={() => setSong((s) => s.map((x) => (x.id === step.id ? { ...x, repeats: Math.max(1, x.repeats - 1) } : x)))} disabled={step.repeats <= 1} />
               <Text style={styles.rep}>×{step.repeats}</Text>
-              <Small icon="plus" label="More repeats" onPress={() => setSong((s) => s.map((x) => (x.id === step.id ? { ...x, repeats: Math.min(64, x.repeats + 1) } : x)))} />
-              <View style={styles.sep} />
-              <Small icon="arrow-up" label="Move up" onPress={() => move(i, -1)} disabled={i === 0} />
-              <Small icon="arrow-down" label="Move down" onPress={() => move(i, 1)} disabled={i === project.song.length - 1} />
-              <Small icon="trash-can-outline" label="Remove step" color="#ff8a80" onPress={() => setSong((s) => s.filter((x) => x.id !== step.id))} />
-            </View>
+            </Pressable>
           );
         })}
         <HelpPressable
@@ -109,9 +112,31 @@ export function Song({ onEditPattern }: { onEditPattern: () => void }) {
           >
             <MaterialCommunityIcons name="playlist-play" size={22} color={project.songMode ? '#000' : C.text} />
           </HelpPressable>
+        {/* The selected step: repeats, move up / down, remove (same order as the other pages' tools). */}
+        <BarMenu
+          label="Repeats"
+          value={sel ? `×${sel.repeats}` : '×–'}
+          options={Array.from({ length: 16 }, (_, k) => `×${k + 1}`)}
+          current={sel ? `×${sel.repeats}` : undefined}
+          onPick={(k) => sel && setSong((s) => s.map((x) => (x.id === sel.id ? { ...x, repeats: k + 1 } : x)))}
+          disabled={!sel}
+        />
+        <IconButton icon="arrow-up" label="Move up" onPress={() => move(selIdx, -1)} disabled={!sel || selIdx === 0} />
+        <IconButton icon="arrow-down" label="Move down" onPress={() => move(selIdx, 1)} disabled={!sel || selIdx === project.song.length - 1} />
+        <IconButton
+          icon="trash-can-outline"
+          label="Remove step"
+          onPress={() => {
+            if (!sel) return;
+            setSong((s) => s.filter((x) => x.id !== sel.id));
+            setSelId(null);
+          }}
+          disabled={!sel}
+        />
         <BarSpacer />
         <Text style={styles.sub}>
-          {Math.round(total / BAR)} bars · {fmtTime(total, project.bpm)}
+          {Math.round(total / BAR)} bars{'\n'}
+          {fmtTime(total, project.bpm)}
         </Text>
       </BottomBar>
 
@@ -159,14 +184,6 @@ export function Song({ onEditPattern }: { onEditPattern: () => void }) {
   );
 }
 
-function Small({ icon, label, onPress, disabled, color }: { icon: React.ComponentProps<typeof MaterialCommunityIcons>['name']; label: string; onPress: () => void; disabled?: boolean; color?: string }) {
-  return (
-    <HelpPressable help={label} onPress={onPress} disabled={disabled} hitSlop={4} accessibilityLabel={label} style={({ pressed }) => [styles.smallBtn, (pressed || disabled) && { opacity: 0.35 }]}>
-      <MaterialCommunityIcons name={icon} size={18} color={color ?? C.text} />
-    </HelpPressable>
-  );
-}
-
 /** The whole song as one strip of pattern blocks, with the playhead. Tap a block to play from it. */
 function SongStrip({ layout, total, onJump }: { layout: ReturnType<typeof songLayout>; total: number; onJump: (i: number) => void }) {
   const { project } = useStore();
@@ -201,7 +218,8 @@ const styles = StyleSheet.create({
   root: { flex: 1 },
   top: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 8, backgroundColor: C.panel, borderBottomWidth: 1, borderBottomColor: C.line, minHeight: 50 },
   title: { color: C.text, fontSize: 18, fontWeight: '800' },
-  sub: { color: C.dim, fontSize: 12, paddingRight: 6 },
+  sub: { color: C.dim, fontSize: 11, paddingRight: 4, textAlign: 'right' },
+  stepSel: { borderColor: '#fff', borderWidth: 1.5 },
   // Same size as every tool-bar button (44 × 40); lit while song mode is on.
   modeBtn: { width: 44, height: 40, alignItems: 'center', justifyContent: 'center', borderRadius: 8, backgroundColor: C.raised },
   modeOn: { backgroundColor: C.accent },

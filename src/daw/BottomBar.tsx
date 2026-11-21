@@ -177,7 +177,7 @@ export const MenuArrow = ({ color = C.dim }: { color?: string }) => (
  * bubble right above it.
  */
 /** list: options as a column of full-width rows (for longer names). */
-export function BarMenu({ label, value, options, onPick, current = value, list = false }: { label: string; value: string; options: string[]; onPick: (i: number) => void; current?: string; list?: boolean }) {
+export function BarMenu({ label, value, options, onPick, current = value, list = false, disabled }: { label: string; value: string; options: string[]; onPick: (i: number) => void; current?: string; list?: boolean; disabled?: boolean }) {
   type Measurable = { measureInWindow: (cb: (x: number, y: number, w: number, h: number) => void) => void };
   const help = useHelp(label);
   const btn = useRef<Measurable | null>(null);
@@ -202,7 +202,8 @@ export function BarMenu({ label, value, options, onPick, current = value, list =
           btn.current?.measureInWindow((x, y) => setBtnAt({ x, y }));
           setOpen(true);
         }}
-        style={({ pressed }) => [styles.erase, pressed && { opacity: 0.6 }]}
+        disabled={disabled}
+        style={({ pressed }) => [styles.erase, pressed && { opacity: 0.6 }, disabled && { opacity: 0.4 }]}
       >
         <Text style={styles.toggleText}>{value}</Text>
         <MenuArrow />
