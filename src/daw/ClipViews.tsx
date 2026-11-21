@@ -3,7 +3,7 @@ import { View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
 import { Daw, useEngineCacheVersion } from '../../modules/daw-engine';
-import { AudioClip, MidiClip, ticksToFrames } from './model';
+import { AudioClip, MidiClip, padColor, ticksToFrames } from './model';
 
 const LANE_H = 60;
 
@@ -24,7 +24,7 @@ export function MidiPreview({ clip, width, color, drum, top = 8, h: hh }: { clip
             width: Math.max(2, (n.length / clip.length) * width - 1),
             top: top + (1 - (n.pitch - lo) / range) * (h - 4),
             height: 2,
-            backgroundColor: color,
+            backgroundColor: drum ? padColor(n.pitch) : color,
             borderRadius: 1,
           }}
         />

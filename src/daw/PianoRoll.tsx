@@ -3,7 +3,7 @@ import { Animated, LayoutChangeEvent, PanResponder, Platform, Pressable, ScrollV
 
 import { Daw, PAD_BASE_NOTE, PPQ } from '../../modules/daw-engine';
 import { Button, C, Knob } from '../ui';
-import { activePattern, BAR, isInstrument, MidiClip, Note, noteName, Project, Track, uid } from './model';
+import { activePattern, BAR, padColor, isInstrument, MidiClip, Note, noteName, Project, Track, uid } from './model';
 import { useStore, useTransportListener } from './store';
 import { useBottomInset, useZoomHandler } from './zoom';
 
@@ -185,9 +185,12 @@ function Editor({
             setSelectedNote(null);
             return;
           }
-          if (st.pitch < 0 || st.tick >= v.clip.length) return;
+          if (st.pitch < 0 || st.tick < 0) return;
           const tick = Math.floor(st.tick / v.step) * v.step;
-          setClip((c) => ({ ...c, notes: [...c.notes, { id: uid('n'), tick, length: v.step, pitch: st.pitch, vel: v.velocity }] }));
+          // Past the end: the pattern grows to the bar the note lands in.
+          const grow = (len: number) => (tick >= len ? Math.min(64 * BAR, Math.ceil((tick + 1) / BAR) * BAR) : len);
+          if (tick >= 64 * BAR) return;
+          setClip((c) => ({ ...c, length: grow(c.length), notes: [...c.notes, { id: uid('n'), tick, length: v.step, pitch: st.pitch, vel: v.velocity }] }));
           preview(st.pitch);
         },
         onPanResponderTerminate: () => {
@@ -243,7 +246,7 @@ function Editor({
                 key={pitch}
                 onStartShouldSetResponder={() => true}
                 onResponderGrant={() => preview(pitch)}
-                style={[styles.key, { top: i * rowH - scroll.y, height: rowH }, black && styles.keyBlack]}
+                style={[styles.key, { top: i * rowH - scroll.y, height: rowH }, black && styles.keyBlack, drum && { borderLeftWidth: 5, borderLeftColor: padColor(pitch) }]}
               >
                 <Text style={[styles.keyText, black && { color: '#aaa' }]} numberOfLines={1}>
                   {drum || pitch % 12 === 0 ? label(pitch) : ''}
@@ -265,6 +268,27 @@ function Editor({
               return <View key={s} style={[styles.vline, { left: (t - scroll.x) * ppt }, t % BAR === 0 ? styles.vbar : t % PPQ === 0 ? styles.vbeat : null]} />;
             })}
             <View style={[styles.outside, { left: (clip.length - scroll.x) * ppt }]} />
+            {/* Ghost notes: past the end, the pattern's start shown again (it loops). Tap there to extend. */}
+            {(() => {
+              const end = scroll.x + size.w / ppt;
+              const out: React.ReactNode[] = [];
+              for (let k = 1; k * clip.length < end && k < 64; k++) {
+                const off = k * clip.length;
+                for (const n of clip.notes) {
+                  const t = n.tick + off;
+                  if (t + n.length < scroll.x || t > end) continue;
+                  const row = rows.indexOf(n.pitch);
+                  if (row < 0) continue;
+                  out.push(
+                    <View
+                      key={`g${k}:${n.id}`}
+                      style={[styles.note, styles.ghost, { left: (t - scroll.x) * ppt, top: row * rowH - scroll.y + 1, width: Math.max(4, n.length * ppt - 1), height: rowH - 2, borderColor: drum ? padColor(n.pitch) : track.color }]}
+                    />,
+                  );
+                }
+              }
+              return out;
+            })()}
             {clip.notes.map((n) => {
               const row = rows.indexOf(n.pitch);
               if (row < 0) return null;
@@ -273,7 +297,7 @@ function Editor({
                   key={n.id}
                   style={[
                     styles.note,
-                    { left: (n.tick - scroll.x) * ppt, top: row * rowH - scroll.y + 1, width: Math.max(4, n.length * ppt - 1), height: rowH - 2, backgroundColor: track.color, opacity: 0.45 + n.vel * 0.55 },
+                    { left: (n.tick - scroll.x) * ppt, top: row * rowH - scroll.y + 1, width: Math.max(4, n.length * ppt - 1), height: rowH - 2, backgroundColor: drum ? padColor(n.pitch) : track.color, opacity: 0.45 + n.vel * 0.55 },
                     n.id === selectedNote && styles.noteSel,
                   ]}
                 />
@@ -427,6 +451,7 @@ const styles = StyleSheet.create({
   vline: { position: 'absolute', top: 0, bottom: 0, width: 1, backgroundColor: '#ffffff0a' },
   vbeat: { backgroundColor: '#ffffff1a' },
   vbar: { backgroundColor: '#ffffff40' },
+  ghost: { backgroundColor: 'transparent', borderWidth: 1, borderStyle: 'dashed', opacity: 0.45 },
   outside: { position: 'absolute', top: 0, bottom: 0, right: -10000, backgroundColor: '#00000088' },
   note: { position: 'absolute', borderRadius: 3, borderWidth: 1, borderColor: '#ffffff55' },
   noteSel: { borderColor: '#fff', borderWidth: 2, opacity: 1 },

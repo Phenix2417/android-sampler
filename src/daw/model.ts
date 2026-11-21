@@ -92,6 +92,13 @@ export type Project = {
 
 export const COLORS = ['#ff5c33', '#3fb8ff', '#b07cff', '#4cd964', '#ffcc00', '#ff6fae', '#2ee6c8', '#ff9f43'];
 
+/** One color per sampler pad (A01..A16), used for drum notes. */
+export const PAD_COLORS = [
+  '#ff5c33', '#ffcc00', '#4cd964', '#2ee6c8', '#3fb8ff', '#7c8cff', '#b07cff', '#ff6fae',
+  '#ff9f43', '#c6e84a', '#33d3a0', '#5ad1ff', '#9aa6ff', '#d38bff', '#ff8aa8', '#e8c07a',
+];
+export const padColor = (pitch: number) => PAD_COLORS[(((pitch - 36) % 16) + 16) % 16];
+
 let idCounter = 0;
 export const uid = (p = 'id') => `${p}${Date.now().toString(36)}${(idCounter++).toString(36)}`;
 
