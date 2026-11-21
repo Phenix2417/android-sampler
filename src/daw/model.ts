@@ -42,6 +42,8 @@ export type PadState = {
   start: number;
   end: number; // -1 = end of sample
   version: number; // bumped when the pad's audio changes
+  /** Note color, given when the pad gets a sound (unique on its track); none while empty. */
+  color?: string;
   chop: number[]; // chop markers (slice start frames)
 };
 
@@ -97,7 +99,41 @@ export const PAD_COLORS = [
   '#ff5c33', '#ffcc00', '#4cd964', '#2ee6c8', '#3fb8ff', '#7c8cff', '#b07cff', '#ff6fae',
   '#ff9f43', '#c6e84a', '#33d3a0', '#5ad1ff', '#9aa6ff', '#d38bff', '#ff8aa8', '#e8c07a',
 ];
-export const padColor = (pitch: number) => PAD_COLORS[(((pitch - 36) % 16) + 16) % 16];
+/** Notes on a pad with no sound are drawn in this neutral grey. */
+export const EMPTY_PAD_COLOR = '#7a7a84';
+export const hasSound = (p: PadState) => p.label !== '';
+/** Note color for a pitch on a sampler track. */
+export const padColor = (t: Track, pitch: number) => t.pads[pitch - 36]?.color ?? EMPTY_PAD_COLOR;
+
+/**
+ * Pads that have a sound get a random color no other pad on the track uses; empty pads lose
+ * theirs. Returns the same project if nothing changed.
+ */
+export function syncPadColors(p: Project): Project {
+  let changed = false;
+  const tracks = p.tracks.map((t) => {
+    if (t.type !== 'sampler') return t;
+    const used = new Set(t.pads.filter((x) => hasSound(x) && x.color).map((x) => x.color!));
+    let pads = t.pads;
+    t.pads.forEach((pad, i) => {
+      const want = hasSound(pad);
+      if (want && !pad.color) {
+        const free = PAD_COLORS.filter((c) => !used.has(c));
+        const color = free.length ? free[Math.floor(Math.random() * free.length)] : PAD_COLORS[i % PAD_COLORS.length];
+        used.add(color);
+        if (pads === t.pads) pads = [...t.pads];
+        pads[i] = { ...pad, color };
+      } else if (!want && pad.color) {
+        if (pads === t.pads) pads = [...t.pads];
+        pads[i] = { ...pad, color: undefined };
+      }
+    });
+    if (pads === t.pads) return t;
+    changed = true;
+    return { ...t, pads };
+  });
+  return changed ? { ...p, tracks } : p;
+}
 
 let idCounter = 0;
 export const uid = (p = 'id') => `${p}${Date.now().toString(36)}${(idCounter++).toString(36)}`;

@@ -314,7 +314,7 @@ function Editor({
                 key={pitch}
                 onStartShouldSetResponder={() => true}
                 onResponderGrant={() => preview(pitch)}
-                style={[styles.key, { top: i * rowH - scroll.y, height: rowH }, black && styles.keyBlack, drum && { borderLeftWidth: 5, borderLeftColor: padColor(pitch) }]}
+                style={[styles.key, { top: i * rowH - scroll.y, height: rowH }, black && styles.keyBlack, drum && track.pads[pitch - PAD_BASE_NOTE]?.color ? { borderLeftWidth: 5, borderLeftColor: track.pads[pitch - PAD_BASE_NOTE].color } : null]}
               >
                 <Text style={[styles.keyText, black && { color: '#aaa' }]} numberOfLines={1}>
                   {drum || pitch % 12 === 0 ? label(pitch) : ''}
@@ -351,7 +351,7 @@ function Editor({
                   out.push(
                     <View
                       key={`g:${n.id}`}
-                      style={[styles.note, styles.ghost, { left: (t - scroll.x) * ppt, top: row * rowH - scroll.y + 1, width: Math.max(4, Math.min(n.length, GHOST - n.tick) * ppt - 1), height: rowH - 2, backgroundColor: drum ? padColor(n.pitch) : track.color }]}
+                      style={[styles.note, styles.ghost, { left: (t - scroll.x) * ppt, top: row * rowH - scroll.y + 1, width: Math.max(4, Math.min(n.length, GHOST - n.tick) * ppt - 1), height: rowH - 2, backgroundColor: drum ? padColor(track, n.pitch) : track.color }]}
                     />,
                   );
                 }
@@ -366,7 +366,7 @@ function Editor({
                   key={n.id}
                   style={[
                     styles.note,
-                    { left: (n.tick - scroll.x) * ppt, top: row * rowH - scroll.y + 1, width: Math.max(4, n.length * ppt - 1), height: rowH - 2, backgroundColor: drum ? padColor(n.pitch) : track.color, opacity: 0.45 + n.vel * 0.55 },
+                    { left: (n.tick - scroll.x) * ppt, top: row * rowH - scroll.y + 1, width: Math.max(4, n.length * ppt - 1), height: rowH - 2, backgroundColor: drum ? padColor(track, n.pitch) : track.color, opacity: 0.45 + n.vel * 0.55 },
                     n.id === selectedNote && styles.noteSel,
                   ]}
                 />

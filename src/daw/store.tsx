@@ -1,7 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 
 import { Daw, TransportState } from '../../modules/daw-engine';
-import { BAR, markSlotUsed, newTrack, Project, Track, TYPE_CODE } from './model';
+import { BAR, markSlotUsed, newTrack, Project, syncPadColors, Track, TYPE_CODE } from './model';
 import { serialize } from './serialize';
 import { SYNTH_DEFAULT, SYNTH_PRESETS } from './synth';
 
@@ -109,7 +109,7 @@ function initialProject(): Project {
 }
 
 export function StoreProvider({ children }: { children: React.ReactNode }) {
-  const [project, setProject] = useState<Project>(initialProject);
+  const [project, setProject] = useState<Project>(() => syncPadColors(initialProject()));
   const projectRef = useRef(project);
   const past = useRef<Project[]>([]);
   const future = useRef<Project[]>([]);
@@ -126,8 +126,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const update = useCallback(
     (fn: (p: Project) => Project, record = true) => {
       const prev = projectRef.current;
-      const next = fn(prev);
-      if (next === prev) return;
+      const raw = fn(prev);
+      if (raw === prev) return;
+      const next = syncPadColors(raw);
       if (record && !gestureStart.current) {
         past.current.push(prev);
         if (past.current.length > 100) past.current.shift();

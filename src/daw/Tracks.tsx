@@ -426,6 +426,7 @@ function PartClip({
         clip={clip}
         width={width}
         color={track.color}
+        padColors={track.pads.map((p) => p.color)}
         drum={track.type === "sampler"}
       />
     </Pressable>

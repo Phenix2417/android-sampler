@@ -3,11 +3,11 @@ import { View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
 import { Daw, useEngineCacheVersion } from '../../modules/daw-engine';
-import { AudioClip, MidiClip, padColor, ticksToFrames } from './model';
+import { AudioClip, EMPTY_PAD_COLOR, MidiClip, ticksToFrames } from './model';
 
 const LANE_H = 60;
 
-export function MidiPreview({ clip, width, color, drum, top = 8, h: hh }: { clip: MidiClip; width: number; color: string; drum: boolean; top?: number; h?: number }) {
+export function MidiPreview({ clip, width, color, drum, padColors, top = 8, h: hh }: { clip: MidiClip; width: number; color: string; drum: boolean; padColors?: (string | undefined)[]; top?: number; h?: number }) {
   if (!clip.notes.length) return null;
   const lo = drum ? 36 : Math.min(...clip.notes.map((n) => n.pitch));
   const hi = drum ? 51 : Math.max(...clip.notes.map((n) => n.pitch));
@@ -24,7 +24,7 @@ export function MidiPreview({ clip, width, color, drum, top = 8, h: hh }: { clip
             width: Math.max(2, (n.length / clip.length) * width - 1),
             top: top + (1 - (n.pitch - lo) / range) * (h - 4),
             height: 2,
-            backgroundColor: drum ? padColor(n.pitch) : color,
+            backgroundColor: drum ? (padColors?.[n.pitch - 36] ?? EMPTY_PAD_COLOR) : color,
             borderRadius: 1,
           }}
         />
