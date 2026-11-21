@@ -70,11 +70,11 @@ export function Song({ onEditPattern }: { onEditPattern: () => void }) {
               </HelpPressable>
               <View style={styles.patName}>
                 <View style={[styles.swatch, { backgroundColor: pat.color }]} />
-                <View style={{ flex: 1 }}>
+                <View style={styles.nameRow}>
                   <Text style={styles.name} numberOfLines={1}>
                     {pat.name}
                   </Text>
-                  <Text style={styles.small}>
+                  <Text style={[styles.small, { flexShrink: 0 }]}>
                     {bars} bar{bars === 1 ? '' : 's'} × {step.repeats} = {bars * step.repeats}
                   </Text>
                 </View>
@@ -171,9 +171,10 @@ const styles = StyleSheet.create({
   step: { flexDirection: 'row', alignItems: 'center', gap: 2, padding: 6, paddingLeft: 4, borderRadius: 10, backgroundColor: C.panel, borderWidth: 1, borderColor: C.line, borderLeftWidth: 4 },
   num: { width: 26, alignItems: 'center' },
   numText: { color: C.dim, fontSize: 13, fontWeight: '800' },
-  patName: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 4, paddingHorizontal: 6, borderRadius: 8, backgroundColor: C.raised, minHeight: 44 },
+  patName: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 4, paddingHorizontal: 6, minHeight: 44 },
+  nameRow: { flex: 1, flexDirection: 'row', alignItems: 'baseline', gap: 8 },
   swatch: { width: 14, height: 14, borderRadius: 3 },
-  name: { color: C.text, fontSize: 14, fontWeight: '700' },
+  name: { color: C.text, fontSize: 14, fontWeight: '700', flexShrink: 1 },
   small: { color: C.dim, fontSize: 11 },
   rep: { color: C.text, fontSize: 13, fontWeight: '800', minWidth: 28, textAlign: 'center' },
   smallBtn: { width: 30, height: 34, borderRadius: 6, alignItems: 'center', justifyContent: 'center' },
