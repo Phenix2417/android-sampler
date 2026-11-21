@@ -48,6 +48,16 @@ function Position() {
   return <Text style={styles.position}>{text}</Text>;
 }
 
+/**
+ * STOP also reaches the sampler screens: each listener stops its own playhead (pad preview or
+ * chop pass) and returns true if one was running, so STOP then silences every sound too.
+ */
+const stopListeners = new Set<() => boolean>();
+export function onTransportStop(cb: () => boolean) {
+  stopListeners.add(cb);
+  return () => void stopListeners.delete(cb);
+}
+
 function TButton({
   label,
   onPress,
@@ -148,7 +158,10 @@ export function Transport({ vertical = false }: { vertical?: boolean }) {
     const now = Date.now();
     if (t.recording) void stopRecording();
     else if (t.playing) Daw.stop();
-    if (now - lastStop.current < 350) Daw.allNotesOff();
+    let samplerPlaying = false;
+    stopListeners.forEach((cb) => (samplerPlaying = cb() || samplerPlaying));
+    // Double-press (or a sampler preview / chop pass running): silence every sound.
+    if (samplerPlaying || now - lastStop.current < 350) Daw.allNotesOff();
     lastStop.current = now;
   };
   const playFromStart = () => {

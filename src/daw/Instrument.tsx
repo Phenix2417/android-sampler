@@ -13,7 +13,7 @@ import { addAudioClip, hasPads, AudioClip, ChopState, ChopType, framesToTicks, P
 import { LIGHT_BRIGHT, LIGHT_DIM, LIGHT_NEXT, LIGHT_OFF } from '../../modules/daw-engine/padLights';
 import { getTransportNow, KIT_NAMES, useStore } from './store';
 import { SYNTH_DEFAULT, SYNTH_PARAMS, SYNTH_PRESETS, WAVE_NAMES } from './synth';
-import { notify } from './Transport';
+import { notify, onTransportStop } from './Transport';
 import { openWebRecorder } from './WebRecorder';
 
 export function InstrumentPanel() {
@@ -139,6 +139,20 @@ function SamplerPanel({ track }: { track: Track }) {
     setPlayhead(undefined);
     setRest(null); // rests on Start (hidden there)
   };
+  const previewing = useRef(false);
+  previewing.current = playhead !== undefined;
+  useEffect(
+    () =>
+      onTransportStop(() => {
+        const was = previewing.current;
+        if (anim.current?.raf) cancelAnimationFrame(anim.current.raf);
+        anim.current = null;
+        playing.current = null;
+        setPlayhead(undefined);
+        return was;
+      }),
+    [],
+  );
   const runPlayhead = (p: number) => {
     const ps = track.pads[p];
     if (!ps.label || anim.current?.raf) cancelAnimationFrame(anim.current?.raf ?? 0);
@@ -543,6 +557,19 @@ function ChopPanel({ track, landscape, onExit }: { track: Track; landscape: bool
     setPlayhead(undefined);
   };
   useEffect(() => () => cancelAnimationFrame(anim.current), []);
+  // Transport STOP: end the pass / preview and its playhead.
+  const playingNow = useRef(false);
+  playingNow.current = playhead !== undefined;
+  useEffect(
+    () =>
+      onTransportStop(() => {
+        const was = playingNow.current || pass.current;
+        stop();
+        return was;
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
 
   const playSlice = (i: number) => {
     Daw.noteOn(track.slot, PAD_BASE_NOTE + i, 1);
