@@ -178,10 +178,18 @@ function SamplerPanel({ track }: { track: Track }) {
               ['start', 'ray-start-arrow', '#4cd964'],
               ['end', 'ray-end-arrow', C.accent],
               ['level', 'volume-high', track.color],
-              ['tune', 'tune-vertical-variant', track.color],
+              ['tune', 'music-note', track.color],
             ] as const
           ).map(([key, icon, color]) => (
-            <ToolButton key={key} icon={icon} label={`Strip: ${key}`} active={focus === key} color={color} onPress={() => setFocus(key)} />
+            <ToolButton
+              key={key}
+              icon={icon}
+              icon2={key === 'tune' ? 'arrow-up-down' : undefined}
+              label={`Strip: ${key}`}
+              active={focus === key}
+              color={color}
+              onPress={() => setFocus(key)}
+            />
           ))}
           <View style={styles.toolSep} />
           <ToolButton icon="magnify-minus-outline" label="Zoom out" onPress={() => zoomBy(1 / 1.6)} />
@@ -430,7 +438,9 @@ function TouchStrip(props: { label: string; onDrag: (d: number) => void; onZoomO
   );
 }
 
-function ToolButton({ icon, label, onPress, active, color = C.text }: { icon: React.ComponentProps<typeof MaterialCommunityIcons>['name']; label: string; onPress: () => void; active?: boolean; color?: string }) {
+type IconName = React.ComponentProps<typeof MaterialCommunityIcons>['name'];
+/** icon2: a second, smaller glyph beside the first (Tune = note + up/down arrow). */
+function ToolButton({ icon, icon2, label, onPress, active, color = C.text }: { icon: IconName; icon2?: IconName; label: string; onPress: () => void; active?: boolean; color?: string }) {
   return (
     <Pressable
       onPress={onPress}
@@ -439,7 +449,10 @@ function ToolButton({ icon, label, onPress, active, color = C.text }: { icon: Re
       accessibilityLabel={label}
       style={({ pressed }) => [styles.tool, active && { borderColor: color, backgroundColor: color + '2e' }, pressed && { opacity: 0.6 }]}
     >
-      <MaterialCommunityIcons name={icon} size={20} color={active ? color : '#d8d8de'} />
+      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+        <MaterialCommunityIcons name={icon} size={20} color={active ? color : '#d8d8de'} />
+        {icon2 ? <MaterialCommunityIcons name={icon2} size={14} color={active ? color : '#d8d8de'} style={{ marginLeft: -2 }} /> : null}
+      </View>
     </Pressable>
   );
 }
