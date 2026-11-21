@@ -130,9 +130,9 @@ export function NoteLane(props: {
     // Once the finger has left the lane, fine speed stays on everywhere until release.
     if (b && (y < b.y || y > b.y + b.h || x < b.x || x > b.x + b.w)) d.fine = true;
     const inner = Math.max(1, liveH.current - PAD * 2);
-    // Outside the lane: one steady, finer speed - the whole range spans from the top of the
-    // screen down to the top of the lane.
-    const scale = d.fine && b ? Math.min(1, inner / Math.max(inner, b.y)) : 1;
+    // Outside the lane: one steady, finer speed - the whole range spans 1.5x the distance
+    // from the top of the screen down to the top of the lane.
+    const scale = d.fine && b ? Math.min(1, inner / (Math.max(inner, b.y) * 1.5)) : 1;
     d.v = Math.max(0, Math.min(1, d.v - (step * scale) / inner));
     paint();
   };
