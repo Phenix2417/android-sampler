@@ -102,7 +102,10 @@ export function NoteLane(props: {
   liveH.current = h;
   // The handle grabbed when the finger went down: it alone follows the finger until release,
   // even when the finger leaves the lane. The value moves with the finger (no jump on touch).
-  const drag = useRef<{ id: string | null; v0: number }>({ id: null, v0: 0 });
+  // Outside the lane the finger moves the value more slowly (fine adjust), slower the farther out.
+  const drag = useRef<{ id: string | null; v: number; lastY: number }>({ id: null, v: 0, lastY: 0 });
+  const box = useRef<{ x: number; y: number; w: number; h: number } | null>(null);
+  const area = useRef<{ measureInWindow: (cb: (x: number, y: number, w: number, h: number) => void) => void } | null>(null);
   // While dragging, values are drawn from a local draft at once (smooth), and written to the
   // project (and so the engine) a few times a second, plus once on release.
   const draft = useRef<Record<string, Partial<Note>>>({});
@@ -118,15 +121,26 @@ export function NoteLane(props: {
     if (Object.keys(p).length) live.current.onEdit(p);
   };
 
-  const paint = (dy: number) => {
+  /** Finger at (x, y) in the window: moves the grabbed value by the vertical change since last time. */
+  const moveTo = (x: number, y: number) => {
+    const d = drag.current;
+    const step = y - d.lastY;
+    d.lastY = y;
+    const b = box.current;
+    const out = b ? Math.max(0, b.y - y, y - (b.y + b.h), b.x - x, x - (b.x + b.w)) : 0;
+    const scale = out > 0 ? Math.max(0.06, 0.3 - out / 500) : 1;
+    const inner = Math.max(1, liveH.current - PAD * 2);
+    d.v = Math.max(0, Math.min(1, d.v - (step * scale) / inner));
+    paint();
+  };
+  const paint = () => {
     const p = live.current;
     const a = liveAttr.current;
     const d = drag.current;
     if (!d.id) return;
     const n0 = p.notes.find((q) => q.id === d.id);
     if (!n0) return;
-    const inner = Math.max(1, liveH.current - PAD * 2);
-    let v = Math.max(0, Math.min(1, d.v0 - dy / inner));
+    let v = d.v;
     if (a.bipolar && Math.abs(v - 0.5) < 0.012) v = 0.5;
     const n = { ...n0, ...draft.current[d.id] };
     const patch = a.set(v, n, p.step);
@@ -174,14 +188,16 @@ export function NoteLane(props: {
             const dy = Math.abs(PAD + (1 - v) * inner - y);
             if (!best || dx < best.dx - 2 || (Math.abs(dx - best.dx) <= 2 && dy < best.dy)) best = { id: n.id, dx, dy, v };
           }
-          drag.current = { id: best?.id ?? null, v0: best?.v ?? 0 };
+          drag.current = { id: best?.id ?? null, v: best?.v ?? 0, lastY: e.nativeEvent.pageY };
+          box.current = null;
+          area.current?.measureInWindow((bx, by, bw, bh) => (box.current = { x: bx, y: by, w: bw, h: bh }));
           draft.current = {};
           if (!best) return;
           p.onBegin();
           setGrabbed(best.id);
-          paint(0);
+          paint();
         },
-        onPanResponderMove: (_e, g) => paint(g.dy),
+        onPanResponderMove: (_e, g) => moveTo(g.moveX, g.moveY),
         onPanResponderRelease: () => end(),
         onPanResponderTerminate: () => end(),
       }),
@@ -220,7 +236,12 @@ export function NoteLane(props: {
           <MaterialCommunityIcons name="chevron-down" size={24} color={C.text} />
         </Pressable>
       </View>
-      <View ref={help as never} style={styles.area} onLayout={(e: LayoutChangeEvent) => setH(e.nativeEvent.layout.height)} {...responder.panHandlers}>
+      <View
+        ref={((n: never) => {
+          area.current = n;
+          (help as (n: never) => void)(n);
+        }) as never}
+        style={styles.area} onLayout={(e: LayoutChangeEvent) => setH(e.nativeEvent.layout.height)} {...responder.panHandlers}>
         <View pointerEvents="none" style={StyleSheet.absoluteFill}>
           {beats.map((t) => (
             <View key={t} style={[styles.vline, { left: (t - scrollX) * ppt }, t % BAR === 0 && styles.vbar]} />
