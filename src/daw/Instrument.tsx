@@ -344,15 +344,23 @@ function TouchStrip(props: { label: string; onSet: (n: number) => void; onZoomOu
   return (
     <View style={styles.strip} onLayout={(e) => (wRef.current = e.nativeEvent.layout.width)} {...responder.panHandlers} accessibilityLabel="Touch strip">
       <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+        {/* Evenly spaced lines between the ends: a cue that the strip slides (not a value). */}
+        <View style={styles.stripLines}>
+          {Array.from({ length: 25 }, (_, i) => (
+            <View key={i} style={styles.stripLine} />
+          ))}
+        </View>
         <View style={[styles.stripEnd, { left: 0 }]}>
           <Text selectable={false} style={styles.stripEndText}>−</Text>
         </View>
-        <View style={[styles.stripEnd, styles.stripEndRight]}>
+        <View style={[styles.stripEnd, { right: 0 }]}>
           <Text selectable={false} style={styles.stripEndText}>+</Text>
         </View>
-        <Text selectable={false} style={styles.stripLabel}>
-          {props.label}
-        </Text>
+        <View style={styles.stripLabelWrap}>
+          <Text selectable={false} style={styles.stripLabel}>
+            {props.label}
+          </Text>
+        </View>
       </View>
     </View>
   );
@@ -588,10 +596,12 @@ const styles = StyleSheet.create({
   // The strip spans the waveform's width; its end buttons sit just outside it.
   // One piece, with the same inset as the waveform inside the screen (padding 6 + border 2).
   strip: { height: 34, marginHorizontal: 8, borderRadius: 6, backgroundColor: '#0b0c0e', borderWidth: 1, borderColor: '#2a2b30', overflow: 'hidden' },
-  stripEnd: { position: 'absolute', top: 0, bottom: 0, width: STRIP_END, backgroundColor: '#18191d', borderRightWidth: 1, borderRightColor: '#3c3d44', alignItems: 'center', justifyContent: 'center' },
-  stripEndRight: { left: undefined, right: 0, borderRightWidth: 0, borderLeftWidth: 1, borderLeftColor: '#3c3d44' },
+  stripEnd: { position: 'absolute', top: 0, bottom: 0, width: STRIP_END, alignItems: 'center', justifyContent: 'center' },
+  stripLines: { position: 'absolute', left: STRIP_END, right: STRIP_END, top: 7, bottom: 7, flexDirection: 'row', justifyContent: 'space-between' },
+  stripLine: { width: 1, backgroundColor: '#3a3b42' },
+  stripLabelWrap: { position: 'absolute', alignSelf: 'center', top: 8, paddingHorizontal: 6, backgroundColor: '#0b0c0e' },
   stripEndText: { color: '#c8c8d0', fontSize: 18, fontWeight: '600' },
-  stripLabel: { position: 'absolute', alignSelf: 'center', top: 9, color: '#ffffff88', fontSize: 10, fontWeight: '800', letterSpacing: 1 },
+  stripLabel: { color: '#ffffff88', fontSize: 10, fontWeight: '800', letterSpacing: 1 },
   params: { flexDirection: 'row', gap: 6 },
   chip: { flex: 1, borderRadius: 8, backgroundColor: C.panel, paddingVertical: 6, alignItems: 'center', borderWidth: 1.5, borderColor: 'transparent' },
   chipValue: { color: C.text, fontSize: 14, fontWeight: '700', fontVariant: ['tabular-nums'] },
