@@ -324,7 +324,7 @@ export function Transport({ vertical = false }: { vertical?: boolean }) {
       <TButton
         label="⟲"
         onPress={() => update((p) => ({ ...p, loopOn: !p.loopOn }))}
-        active={project.loopOn && project.songMode}
+        active={project.loopOn}
       />
       <TButton
         label="♩"

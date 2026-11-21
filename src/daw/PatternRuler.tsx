@@ -14,10 +14,11 @@ export const RULER_H = 28;
  * In PAT mode the selection is what loops. scrollPx: how far the view is scrolled, in pixels.
  */
 export function PatternRuler({ pattern, ppt, scrollPx }: { pattern: Pattern; ppt: number; scrollPx: number }) {
-  const { update, beginGesture, endGesture } = useStore();
+  const { project, update, beginGesture, endGesture } = useStore();
+  const show = project.loopOn; // the transport's loop button shows / hides the selection
   const [w, setW] = useState(0);
-  const live = useRef({ pattern, ppt, scrollPx });
-  live.current = { pattern, ppt, scrollPx };
+  const live = useRef({ pattern, ppt, scrollPx, show });
+  live.current = { pattern, ppt, scrollPx, show };
   const rg = useRef<{ mode: 'pos' | 'start' | 'end' | 'move'; x: number; s: number; e: number }>({ mode: 'pos', x: 0, s: 0, e: 0 });
   const unit = () => ((BAR * live.current.ppt) / 4 >= 22 ? PPQ : BAR);
   const snap = (t: number) => Math.round(t / unit()) * unit();
@@ -38,7 +39,8 @@ export function PatternRuler({ pattern, ppt, scrollPx }: { pattern: Pattern; ppt
           const xs = start * v.ppt;
           const xe = end * v.ppt;
           let mode: 'pos' | 'start' | 'end' | 'move' = 'pos';
-          if (Math.abs(x - xe) < 20) mode = 'end';
+          if (!v.show) mode = 'pos';
+          else if (Math.abs(x - xe) < 20) mode = 'end';
           else if (Math.abs(x - xs) < 20) mode = 'start';
           else if (x > xs && x < xe) mode = 'move';
           rg.current = { mode, x, s: start, e: end };
@@ -81,7 +83,7 @@ export function PatternRuler({ pattern, ppt, scrollPx }: { pattern: Pattern; ppt
   return (
     <View style={styles.ruler} onLayout={(e: LayoutChangeEvent) => setW(e.nativeEvent.layout.width)} {...responder.panHandlers}>
       <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-        <View style={[styles.loop, { left: start * ppt - scrollPx, width: (end - start) * ppt }]} />
+        {show ? <View style={[styles.loop, { left: start * ppt - scrollPx, width: (end - start) * ppt }]} /> : null}
         {/* Scale: bar lines, beat ticks, and 16th ticks when there is room. */}
         {(() => {
           const beatPx = PPQ * ppt;

@@ -19,7 +19,8 @@ export function serialize(p: Project): number[] {
   // whole song when loop is on).
   const pat = activePattern(p);
   const sel = pat ? patternLoop(pat) : { start: 0, end: 1 };
-  const loop = p.songMode ? [p.loopOn ? 1 : 0, 0, Math.max(1, songLength(p))] : [1, sel.start, sel.end];
+  // Pattern mode always loops: the selection when loop is on, otherwise the whole pattern.
+  const loop = p.songMode ? [p.loopOn ? 1 : 0, 0, Math.max(1, songLength(p))] : p.loopOn ? [1, sel.start, sel.end] : [1, 0, pat?.length ?? 1];
   const out: number[] = [2, p.bpm, loop[0], loop[1], loop[2], p.masterVolume, p.tracks.length];
   for (const t of p.tracks) {
     const f = t.fx;
