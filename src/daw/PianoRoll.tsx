@@ -104,6 +104,8 @@ function Editor({
   const selRef = useRef<string | null>(null);
   const lastTap = useRef({ id: '', at: 0 });
   const laneApi = useRef<NoteLaneApi | null>(null);
+  /** A note is being dragged: the bubble hides until it is let go. */
+  const [moving, setMoving] = useState(false);
   selRef.current = selectedNote;
 
   const preview = (pitch: number, vel = live.current.velocity, pan = 0, cents = 0) => {
@@ -183,6 +185,7 @@ function Editor({
           if (!st.moved && (Math.abs(s.dx) > 4 || Math.abs(s.dy) > 4)) {
             st.moved = true;
             if (selRef.current && selRef.current !== st.id) setSelectedNote(null);
+            if (st.mode === 'move' || st.mode === 'resize') setMoving(true);
           }
           if (!st.moved) return;
           if (st.mode === 'scroll') {
@@ -213,6 +216,7 @@ function Editor({
         },
         onPanResponderRelease: () => {
           stopEdge();
+          setMoving(false);
           const v = live.current;
           const st = g.current;
           if (st.mode === 'attr') {
@@ -257,6 +261,7 @@ function Editor({
         },
         onPanResponderTerminate: () => {
           stopEdge();
+          setMoving(false);
           if (g.current.mode === 'attr') laneApi.current?.release();
           if (g.current.mode === 'move' || g.current.mode === 'resize') endGesture();
         },
@@ -279,6 +284,7 @@ function Editor({
           const n = v.clip.notes.find((x) => x.id === selRef.current);
           if (!n) return;
           mv.current = { id: n.id, t0: n.tick, r0: v.rows.indexOf(n.pitch) };
+          setMoving(true);
           beginGesture();
         },
         onPanResponderMove: (_e, gs) => {
@@ -295,12 +301,14 @@ function Editor({
         onPanResponderRelease: () => {
           if (!mv.current.id) return;
           mv.current.id = '';
+          setMoving(false);
           trimNow();
           endGesture();
         },
         onPanResponderTerminate: () => {
           if (!mv.current.id) return;
           mv.current.id = '';
+          setMoving(false);
           endGesture();
         },
       }),
@@ -454,7 +462,7 @@ function Editor({
             const by = above ? top - 50 : top + rowH + 14;
             return (
               <>
-                <View style={[styles.noteBubble, { left: bx, top: by, width: bw }]}>
+                {moving ? null : <View style={[styles.noteBubble, { left: bx, top: by, width: bw }]}>
                   <NoteBtn icon="arrow-collapse-horizontal" help="Note shorter" onPress={() => setClip((c) => ({ ...c, notes: c.notes.map((x) => (x.id === n.id ? { ...x, length: Math.max(step, x.length - step) } : x)) }))} />
                   <NoteBtn icon="arrow-expand-horizontal" help="Note longer" onPress={() => setClip((c) => ({ ...c, notes: c.notes.map((x) => (x.id === n.id ? { ...x, length: Math.min(c.length - x.tick, x.length + step) } : x)) }))} />
                   <NoteBtn
@@ -475,7 +483,7 @@ function Editor({
                       setSelectedNote(null);
                     }}
                   />
-                </View>
+                </View>}
                 <View
                   ref={moveHelp as never}
                   accessibilityLabel="Move note"
