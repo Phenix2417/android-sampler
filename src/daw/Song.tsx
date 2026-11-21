@@ -7,6 +7,7 @@ import { C } from '../ui';
 import { activePattern, BAR, Project, songLayout, uid } from './model';
 import { useStore, useTransportListener } from './store';
 import { HelpPressable } from './help';
+import { BarPattern, BarSpacer, BottomBar } from './BottomBar';
 
 const fmtTime = (ticks: number, bpm: number) => {
   const sec = Math.round((ticks / BAR) * 4 * (60 / bpm));
@@ -46,26 +47,6 @@ export function Song({ onEditPattern }: { onEditPattern: () => void }) {
 
   return (
     <View style={styles.root}>
-      <View style={styles.top}>
-        <Text style={styles.title}>Song</Text>
-        <Text style={styles.sub}>
-          {Math.round(total / BAR)} bars · {fmtTime(total, project.bpm)}
-        </Text>
-        <View style={{ flex: 1 }} />
-        <HelpPressable
-          help="Song mode"
-          onPress={() => {
-            Daw.setPosition(0);
-            update((p) => ({ ...p, songMode: !p.songMode }));
-          }}
-          style={({ pressed }) => [styles.modeBtn, project.songMode && styles.modeOn, pressed && { opacity: 0.6 }]}
-          accessibilityLabel={project.songMode ? 'Song mode on' : 'Turn on song mode'}
-        >
-          <MaterialCommunityIcons name="playlist-play" size={18} color={project.songMode ? '#000' : C.text} />
-          <Text style={[styles.modeText, project.songMode && { color: '#000' }]}>{project.songMode ? 'Song mode' : 'Song mode off'}</Text>
-        </HelpPressable>
-      </View>
-
       <SongStrip layout={layout} total={total} onJump={jump} />
 
       <ScrollView contentContainerStyle={{ padding: 8, gap: 6, paddingBottom: 64 }}>
@@ -112,6 +93,27 @@ export function Song({ onEditPattern }: { onEditPattern: () => void }) {
         </HelpPressable>
         {project.song.length === 0 ? <Text style={styles.hint}>The song is empty. Add patterns in the order they should play.</Text> : null}
       </ScrollView>
+
+      {/* Bottom bar, same layout as on every page: tools · pattern drop-down · length. */}
+      <BottomBar>
+        <HelpPressable
+            help="Song mode"
+            onPress={() => {
+              Daw.setPosition(0);
+              update((p) => ({ ...p, songMode: !p.songMode }));
+            }}
+            style={({ pressed }) => [styles.modeBtn, project.songMode && styles.modeOn, pressed && { opacity: 0.6 }]}
+            accessibilityLabel={project.songMode ? 'Song mode on' : 'Turn on song mode'}
+          >
+            <MaterialCommunityIcons name="playlist-play" size={18} color={project.songMode ? '#000' : C.text} />
+            <Text style={[styles.modeText, project.songMode && { color: '#000' }]}>{project.songMode ? 'Song mode' : 'Song mode off'}</Text>
+          </HelpPressable>
+        <BarPattern />
+        <BarSpacer />
+        <Text style={styles.sub}>
+          {Math.round(total / BAR)} bars · {fmtTime(total, project.bpm)}
+        </Text>
+      </BottomBar>
 
       <Modal visible={!!choose} transparent animationType="fade" onRequestClose={() => setChoose(null)}>
         <Pressable style={styles.scrim} onPress={() => setChoose(null)}>
@@ -199,7 +201,7 @@ const styles = StyleSheet.create({
   root: { flex: 1 },
   top: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 8, backgroundColor: C.panel, borderBottomWidth: 1, borderBottomColor: C.line, minHeight: 50 },
   title: { color: C.text, fontSize: 18, fontWeight: '800' },
-  sub: { color: C.dim, fontSize: 12 },
+  sub: { color: C.dim, fontSize: 12, paddingRight: 6 },
   modeBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, height: 32, paddingHorizontal: 10, borderRadius: 16, backgroundColor: C.raised },
   modeOn: { backgroundColor: C.accent },
   modeText: { color: C.text, fontSize: 12, fontWeight: '700' },
