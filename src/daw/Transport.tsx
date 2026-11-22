@@ -3,17 +3,20 @@ import { useMemo, useRef, useState } from "react";
 import { useHelp } from "./help";
 import {
   Alert,
-  PanResponder,
+  Modal,
   Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
   View,
+  useWindowDimensions,
 } from "react-native";
 
 import { Daw, PPQ } from "../../modules/daw-engine";
 import { C } from "../ui";
+import { LCD_GLASS, LCD_INK, LcdNumber } from "./Lcd";
+import { MaterialCommunityIcons } from "@expo/vector-icons";
 import {
   addAudioClip,
   partLength,
@@ -59,6 +62,105 @@ const stopListeners = new Set<() => boolean>();
 export function onTransportStop(cb: () => boolean) {
   stopListeners.add(cb);
   return () => void stopListeners.delete(cb);
+}
+
+/**
+ * The tempo, in calculator-style LCD digits. A tap opens a bubble: tempo down / up (hold to
+ * run), tap tempo, and the metronome.
+ */
+function Tempo({ vertical }: { vertical?: boolean }) {
+  const { project, update } = useStore();
+  const help = useHelp("Tempo");
+  type Measurable = { measureInWindow: (cb: (x: number, y: number, w: number, h: number) => void) => void };
+  const btn = useRef<Measurable | null>(null);
+  const [at, setAt] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
+  const [open, setOpen] = useState(false);
+  const live = useRef(project.bpm);
+  live.current = project.bpm;
+  const setBpm = (n: number) => {
+    const bpm = Math.max(40, Math.min(300, Math.round(n)));
+    update((p) => (p.bpm === bpm ? p : { ...p, bpm }));
+  };
+  // Hold − / +: one step, then repeating faster.
+  const hold = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const startHold = (d: number) => {
+    let wait = 120;
+    const tick = () => {
+      setBpm(live.current + d);
+      wait = Math.max(50, wait * 0.8);
+      hold.current = setTimeout(tick, wait);
+    };
+    hold.current = setTimeout(tick, wait);
+  };
+  const stopHold = () => {
+    if (hold.current) clearTimeout(hold.current);
+    hold.current = null;
+  };
+  // Tap tempo: the average of the last few taps (a pause over 2 s starts again).
+  const taps = useRef<number[]>([]);
+  const tap = () => {
+    const now = Date.now();
+    const ts = taps.current.filter((x) => now - x < 2000).concat(now).slice(-5);
+    taps.current = ts;
+    if (ts.length >= 2) setBpm((60000 * (ts.length - 1)) / (ts[ts.length - 1] - ts[0]));
+  };
+  const win = useWindowDimensions();
+  const BW = 236;
+  const pos = at
+    ? vertical
+      ? { left: Math.max(8, at.x - BW - 10), top: Math.max(8, Math.min(win.height - 220, at.y + at.h / 2 - 100)) }
+      : { left: Math.max(8, Math.min(win.width - BW - 8, at.x + at.w / 2 - BW / 2)), bottom: win.height - at.y + 10 }
+    : null;
+  return (
+    <>
+      <Pressable
+        ref={((n: Measurable | null) => {
+          btn.current = n;
+          (help as (n: unknown) => void)(n);
+        }) as never}
+        onPress={() => {
+          btn.current?.measureInWindow((x, y, w, h) => setAt({ x, y, w, h }));
+          setOpen(true);
+        }}
+        accessibilityRole="button"
+        accessibilityLabel={`Tempo ${project.bpm}`}
+        style={({ pressed }) => [styles.lcd, pressed && { opacity: 0.7 }]}
+      >
+        <LcdNumber value={project.bpm} height={20} />
+      </Pressable>
+      <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={() => setOpen(false)}>
+          {pos ? (
+            <Pressable style={[styles.tempoBubble, { width: BW }, pos]} onPress={() => {}}>
+              <View style={[styles.lcd, styles.lcdBig]}>
+                <LcdNumber value={project.bpm} height={40} />
+                <Text style={styles.lcdUnit}>BPM</Text>
+              </View>
+              <View style={styles.tempoRow}>
+                <Pressable onPress={() => setBpm(live.current + -1)} onLongPress={() => startHold(-1)} delayLongPress={350} onPressOut={stopHold} accessibilityLabel="Tempo down" style={({ pressed }) => [styles.tempoBtn, pressed && styles.tempoBtnOn]}>
+                  <Text style={styles.tempoBtnText}>−</Text>
+                </Pressable>
+                <Pressable onPress={tap} accessibilityLabel="Tap tempo" style={({ pressed }) => [styles.tempoBtn, { flex: 1.4 }, pressed && styles.tempoBtnOn]}>
+                  <Text style={styles.tempoBtnSmall}>TAP</Text>
+                </Pressable>
+                <Pressable onPress={() => setBpm(live.current + 1)} onLongPress={() => startHold(1)} delayLongPress={350} onPressOut={stopHold} accessibilityLabel="Tempo up" style={({ pressed }) => [styles.tempoBtn, pressed && styles.tempoBtnOn]}>
+                  <Text style={styles.tempoBtnText}>+</Text>
+                </Pressable>
+              </View>
+              <Pressable
+                onPress={() => update((p) => ({ ...p, metronome: !p.metronome }))}
+                accessibilityLabel="Metronome"
+                style={({ pressed }) => [styles.metro, project.metronome && styles.metroOn, pressed && { opacity: 0.7 }]}
+              >
+                <MaterialCommunityIcons name="metronome" size={20} color={project.metronome ? '#fff' : C.text} />
+                <Text style={[styles.metroText, project.metronome && { color: '#fff' }]}>Metronome {project.metronome ? 'on' : 'off'}</Text>
+              </Pressable>
+            </Pressable>
+          ) : null}
+        </Pressable>
+      </Modal>
+    </>
+  );
 }
 
 function TButton({
@@ -123,40 +225,6 @@ export function Transport({ vertical = false }: { vertical?: boolean }) {
   } = useStore();
   const t = useTransport();
   const busy = useRef(false);
-  // Drag the BPM up/down to change tempo (1 BPM per 6 px).
-  const bpmStart = useRef(0);
-  const bpmLive = useRef({
-    update,
-    beginGesture,
-    endGesture,
-    bpm: project.bpm,
-  });
-  bpmLive.current = { update, beginGesture, endGesture, bpm: project.bpm };
-  const bpmResponder = useMemo(
-    () =>
-      PanResponder.create({
-        onStartShouldSetPanResponder: () => true,
-        onMoveShouldSetPanResponder: () => true,
-        onPanResponderGrant: () => {
-          bpmStart.current = bpmLive.current.bpm;
-          bpmLive.current.beginGesture();
-        },
-        onPanResponderMove: (_e, g) => {
-          const bpm = Math.max(
-            40,
-            Math.min(300, Math.round(bpmStart.current - g.dy / 6)),
-          );
-          bpmLive.current.update(
-            (p) => (p.bpm === bpm ? p : { ...p, bpm }),
-            false,
-          );
-        },
-        onPanResponderRelease: () => bpmLive.current.endGesture(),
-        onPanResponderTerminate: () => bpmLive.current.endGesture(),
-      }),
-    [],
-  );
-
   // MPC Sample transport: STOP stops (double-press: also silences all sounds);
   // PLAY starts from the beginning (also while playing); long-press PLAY = continue from
   // the playhead (MPC's SHIFT+PLAY).
@@ -328,7 +396,6 @@ export function Transport({ vertical = false }: { vertical?: boolean }) {
   };
 
   const modeRef = useHelp("Pattern / Song");
-  const bpmRef = useHelp("Tempo");
   const items = (
     <>
       <TButton label="■" onPress={stop} accessibilityLabel="Stop" />
@@ -366,21 +433,12 @@ export function Transport({ vertical = false }: { vertical?: boolean }) {
         </Text>
       </Pressable>
       <Position />
-      <View ref={bpmRef as never} style={styles.bpm} {...bpmResponder.panHandlers}>
-        <Text style={styles.bpmValue}>{project.bpm}</Text>
-        <Text style={styles.bpmLabel}>BPM ↕</Text>
-      </View>
+      <Tempo vertical={vertical} />
       <TButton
         label="⟲"
         onPress={() => update((p) => ({ ...p, loopOn: !p.loopOn }))}
         active={project.loopOn}
         help="Loop"
-      />
-      <TButton
-        label="♩"
-        onPress={() => update((p) => ({ ...p, metronome: !p.metronome }))}
-        active={project.metronome}
-        help="Metronome"
       />
       <View style={{ flex: 1 }} />
       <TButton label="↶" onPress={undo} disabled={!canUndo} help="Undo" />
@@ -445,19 +503,39 @@ const styles = themed(() => StyleSheet.create({
     minWidth: 46,
     textAlign: "center",
   },
-  bpm: {
+  lcd: {
+    backgroundColor: LCD_GLASS,
+    borderRadius: 6,
+    paddingHorizontal: 7,
+    paddingVertical: 6,
+    borderWidth: 2,
+    borderColor: "#00000040",
     alignItems: "center",
-    minWidth: 46,
-    paddingVertical: 2,
-    borderRadius: 8,
-    backgroundColor: "#ffffff0a",
+    justifyContent: "center",
   },
-  bpmValue: {
-    color: C.text,
-    fontSize: 15,
-    fontWeight: "700",
-    fontVariant: ["tabular-nums"],
+  lcdBig: { flexDirection: "row", alignItems: "flex-end", gap: 8, paddingVertical: 10 },
+  lcdUnit: { color: LCD_INK, fontSize: 11, fontWeight: "800", marginBottom: 2 },
+  tempoBubble: {
+    position: "absolute",
+    padding: 10,
+    gap: 8,
+    borderRadius: 14,
+    backgroundColor: C.panel,
+    borderWidth: 1,
+    borderColor: C.line,
+    shadowColor: "#000",
+    shadowOpacity: 0.4,
+    shadowRadius: 12,
+    elevation: 12,
   },
+  tempoRow: { flexDirection: "row", gap: 8 },
+  tempoBtn: { flex: 1, height: 44, borderRadius: 10, backgroundColor: C.raised, alignItems: "center", justifyContent: "center" },
+  tempoBtnOn: { backgroundColor: C.accent },
+  tempoBtnText: { color: C.text, fontSize: 24, fontWeight: "700" },
+  tempoBtnSmall: { color: C.text, fontSize: 13, fontWeight: "800", letterSpacing: 1 },
+  metro: { height: 44, borderRadius: 10, backgroundColor: C.raised, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 },
+  metroOn: { backgroundColor: C.accent },
+  metroText: { color: C.text, fontSize: 14, fontWeight: "700" },
   mode: {
     height: 36,
     borderRadius: 8,
@@ -473,5 +551,4 @@ const styles = themed(() => StyleSheet.create({
     lineHeight: 13,
   },
   modeOn: { color: C.accent },
-  bpmLabel: { color: C.dim, fontSize: 9 },
 }));

@@ -18,7 +18,7 @@ export const HELP: Record<string, { title: string; text: string }> = {
   Record: { title: 'Record', text: 'Records what you play on the pads or keys into the pattern (audio tracks record sound). Press again to stop.' },
   'Pattern / Song': { title: 'PAT / SONG', text: 'PAT loops the current pattern. SONG plays the patterns in the order set on the Song page.' },
   Position: { title: 'Position', text: 'Where the playhead is: bar . beat . sixteenth.' },
-  Tempo: { title: 'Tempo (BPM)', text: 'Beats per minute. Slide up or down on it to change the tempo.' },
+  Tempo: { title: 'Tempo (BPM)', text: 'Beats per minute. Tap it for tempo down / up (hold to run), tap tempo, and the metronome.' },
   Loop: { title: 'Loop', text: 'Shows or hides the loop selection on the ruler. While shown, playback loops between its two ends.' },
   Metronome: { title: 'Metronome', text: 'Turns the click on or off while playing and recording.' },
   Undo: { title: 'Undo', text: 'Takes back the last change.' },
