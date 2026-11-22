@@ -154,7 +154,13 @@ export const SYNTH_NOTE_COLOR = '#7ed36b';
 export const EMPTY_PAD_COLOR = '#7a7a84';
 export const hasSound = (p: PadState) => p.label !== '';
 /** Note color for a pitch on a sampler track. */
-export const padColor = (t: Track, pitch: number) => t.pads[pitch - 36]?.color ?? EMPTY_PAD_COLOR;
+/** A pad's colour. Slices of one sample all take the colour of their first pad (the sample's). */
+export const padColor = (t: Track, pitch: number) => {
+  const k = pitch - 36;
+  const g = t.chops?.find((c) => k >= c.src && k < c.src + c.markers.length);
+  if (g) return t.pads[g.src]?.color ?? RAINBOW[g.src % RAINBOW.length];
+  return t.pads[k]?.color ?? EMPTY_PAD_COLOR;
+};
 
 /**
  * The 7 rainbow colors, ordered so neighbours contrast (and the last wraps to the first):

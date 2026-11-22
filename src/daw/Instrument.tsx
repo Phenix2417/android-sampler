@@ -718,7 +718,13 @@ function ChopPanel({ track, landscape }: { track: Track; landscape: boolean }) {
     const g = groupOf(k) ?? (k >= src && k < src + N && valid ? chop : undefined);
     return g && g.markers.length > 1 ? `slice:${k - g.src + 1}` : 'sample';
   });
-  const lightColors = track.pads.map((q, k) => (q.label ? (q.color ?? RAINBOW[k % RAINBOW.length]) : ''));
+  // Slices of one sample share its colour (the first pad's).
+  const lightColors = track.pads.map((q, k) => {
+    if (!q.label) return '';
+    const g = groupOf(k) ?? (k >= src && k < src + N && valid ? { src } : undefined);
+    const p0 = g ? g.src : k;
+    return track.pads[p0]?.color ?? RAINBOW[p0 % RAINBOW.length];
+  });
   const lightModes = track.pads.map((_, k) => {
     const i = k - src;
     // The next pad flashes only while the last slice is playing (that's when it can add one).
