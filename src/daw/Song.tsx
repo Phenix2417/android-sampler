@@ -1,3 +1,4 @@
+import { A, themed } from '../theme';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import React, { useMemo, useState } from 'react';
 import { LayoutChangeEvent, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -154,21 +155,21 @@ function SongStrip({ layout, total, onJump }: { layout: ReturnType<typeof songLa
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   root: { flex: 1 },
   top: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 8, backgroundColor: C.panel, borderBottomWidth: 1, borderBottomColor: C.line, minHeight: 50 },
   title: { color: C.text, fontSize: 18, fontWeight: '800' },
   sub: { color: C.dim, fontSize: 11, paddingRight: 4, textAlign: 'right' },
   // Selected: only the outline colour changes, so the layout doesn't move.
-  stepSel: { borderTopColor: '#fff', borderRightColor: '#fff', borderBottomColor: '#fff' },
+  stepSel: { borderTopColor: A('#fff'), borderRightColor: A('#fff'), borderBottomColor: A('#fff') },
   // Same size as every tool-bar button (44 × 40); lit while song mode is on.
   modeBtn: { width: 44, height: 40, alignItems: 'center', justifyContent: 'center', borderRadius: 8, backgroundColor: C.raised },
   modeOn: { backgroundColor: C.accent },
   modeText: { color: C.text, fontSize: 12, fontWeight: '700' },
-  strip: { height: 34, marginHorizontal: 8, marginTop: 8, borderRadius: 6, backgroundColor: '#ffffff0a', overflow: 'hidden' },
+  strip: { height: 34, marginHorizontal: 8, marginTop: 8, borderRadius: 6, backgroundColor: A('#ffffff0a'), overflow: 'hidden' },
   block: { position: 'absolute', top: 0, bottom: 0, justifyContent: 'center', paddingLeft: 4 },
-  blockText: { color: '#000', fontSize: 11, fontWeight: '800' },
-  head: { position: 'absolute', top: 0, bottom: 0, width: 2, backgroundColor: '#fff' },
+  blockText: { color: A('#000'), fontSize: 11, fontWeight: '800' },
+  head: { position: 'absolute', top: 0, bottom: 0, width: 2, backgroundColor: A('#fff') },
   step: { flexDirection: 'row', alignItems: 'center', gap: 2, padding: 6, paddingLeft: 4, borderRadius: 10, backgroundColor: C.panel, borderWidth: 1, borderColor: C.line, borderLeftWidth: 4 },
   num: { width: 26, alignItems: 'center' },
   numText: { color: C.dim, fontSize: 13, fontWeight: '800' },
@@ -180,11 +181,11 @@ const styles = StyleSheet.create({
   rep: { color: C.text, fontSize: 13, fontWeight: '800', minWidth: 28, textAlign: 'center' },
   smallBtn: { width: 30, height: 34, borderRadius: 6, alignItems: 'center', justifyContent: 'center' },
   sep: { width: 1, height: 24, backgroundColor: C.line, marginHorizontal: 2 },
-  add: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, height: 48, borderRadius: 10, borderWidth: 1.5, borderStyle: 'dashed', borderColor: '#ffffff33' },
+  add: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, height: 48, borderRadius: 10, borderWidth: 1.5, borderStyle: 'dashed', borderColor: A('#ffffff33') },
   addText: { color: C.text, fontSize: 14, fontWeight: '700' },
   hint: { color: C.dim, fontSize: 12, textAlign: 'center', padding: 12 },
-  scrim: { flex: 1, backgroundColor: '#000a', justifyContent: 'center', padding: 24 },
+  scrim: { flex: 1, backgroundColor: A('#000a'), justifyContent: 'center', padding: 24 },
   menu: { backgroundColor: C.panel, borderRadius: 14, padding: 8, borderWidth: 1, borderColor: C.line },
   menuTitle: { color: C.dim, fontSize: 12, fontWeight: '700', padding: 10 },
   menuRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, paddingHorizontal: 12, borderRadius: 10 },
-});
+}));

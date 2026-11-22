@@ -1,3 +1,4 @@
+import { A, themed } from '../theme';
 import { BarErase, BarLength, BarPattern, BarSpacer, BottomBar } from "./BottomBar";
 import { HelpPressable, useHelp } from "./help";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
@@ -254,7 +255,7 @@ export function Tracks({
             <IconButton
               icon="trash-can-outline"
               label="Delete audio clip"
-              color="#ff8a80"
+              color={A("#ff8a80")}
               onPress={() => deleteAudio(selAudio.tid, selAudio.c.id)}
             />
           ) : null}
@@ -535,7 +536,7 @@ function Playhead({
   return <View pointerEvents="none" style={[styles.playhead, { left: x }]} />;
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   root: { flex: 1 },
   headers: { width: HEADER_W, borderRightWidth: 1, borderRightColor: C.line },
   corner: {
@@ -669,4 +670,4 @@ const styles = StyleSheet.create({
     borderRadius: 10,
   },
   menuName: { color: C.text, fontSize: 15, fontWeight: "700" },
-});
+}));

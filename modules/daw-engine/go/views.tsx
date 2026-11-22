@@ -1,10 +1,11 @@
+import { A, C, themed } from '../../../src/theme';
 // Expo Go versions of the native PadGridView and KeyboardView, built from plain Views with raw
 // multi-touch events (each finger tracked by its touch identifier).
 import { useRef, useState } from 'react';
 import { GestureResponderEvent, LayoutChangeEvent, StyleSheet, Text, View } from 'react-native';
 
 import type { KeyboardProps, PadGridProps } from '../types';
-import { LIGHT_NEXT, LIGHT_OFF, padFill, parseBadge } from '../padLights';
+import { LIGHT_NEXT, LIGHT_OFF, padFill, padInk, parseBadge } from '../padLights';
 import { FontAwesome5, MaterialCommunityIcons } from '@expo/vector-icons';
 import { PAD_BASE_NOTE } from '../types';
 import { GoDaw } from './GoDaw';
@@ -77,19 +78,19 @@ export function GoPadGrid({ slot, labels, selectedPad = -1, onPadDown, onPadUp, 
           return (
             <View key={pad} style={styles.cell}>
               <View style={[styles.pad, { backgroundColor: padFill(pressed[pad] > 0, label, lightColors?.[pad], mode) }, (pad === selectedPad || mode === LIGHT_NEXT) && styles.padSel]}>
-                <Text style={[styles.num, mode === LIGHT_OFF && { opacity: 0.35 }]}>A{String(pad + 1).padStart(2, '0')}</Text>
+                <Text style={[styles.num, { color: padInk(padFill(pressed[pad] > 0, label, lightColors?.[pad], mode), 0.55) }, mode === LIGHT_OFF && { opacity: 0.35 }]}>A{String(pad + 1).padStart(2, '0')}</Text>
                 {mode === LIGHT_NEXT ? <Text style={styles.next}>NEXT</Text> : null}
                 {(() => {
                   const bd = label ? parseBadge(badges?.[pad]) : null;
                   return bd ? (
                     <View style={styles.badge}>
-                      {bd.icon === 'drum' ? <FontAwesome5 name="drum" size={9} color="#fff" /> : <MaterialCommunityIcons name={bd.icon} size={11} color="#fff" />}
+                      {bd.icon === 'drum' ? <FontAwesome5 name="drum" size={9} color={A("#fff")} /> : <MaterialCommunityIcons name={bd.icon} size={11} color={A("#fff")} />}
                       {bd.num ? <Text style={styles.badgeNum}>{bd.num}</Text> : null}
                     </View>
                   ) : null;
                 })()}
                 {label ? (
-                  <Text style={styles.label} numberOfLines={1}>
+                  <Text style={[styles.label, { color: padInk(padFill(pressed[pad] > 0, label, lightColors?.[pad], mode)) }]} numberOfLines={1}>
                     {label}
                   </Text>
                 ) : null}
@@ -170,7 +171,7 @@ export function GoKeyboard({ slot, baseNote, octaves = 2, style }: KeyboardProps
         {Array.from({ length: whiteCount }, (_, i) => {
           const n = whiteNote(i);
           return (
-            <View key={`w${i}`} style={[styles.white, { left: `${i * ww}%`, width: `${ww}%`, backgroundColor: held[n] ? '#ff5c33' : '#e8e8ec' }]}>
+            <View key={`w${i}`} style={[styles.white, { left: `${i * ww}%`, width: `${ww}%`, backgroundColor: held[n] ? A('#ff5c33') : A('#e8e8ec') }]}>
               {(n - baseNote) % 12 === 0 ? <Text style={styles.c}>C{Math.floor(n / 12) - 1}</Text> : null}
             </View>
           );
@@ -178,24 +179,24 @@ export function GoKeyboard({ slot, baseNote, octaves = 2, style }: KeyboardProps
         {Array.from({ length: whiteCount - 1 }, (_, i) => {
           if (!HAS_BLACK[i % 7]) return null;
           const n = whiteNote(i) + 1;
-          return <View key={`b${i}`} style={[styles.black, { left: `${(i + 1) * ww - ww * 0.31}%`, width: `${ww * 0.62}%`, backgroundColor: held[n] ? '#ff5c33' : '#1e1e22' }]} />;
+          return <View key={`b${i}`} style={[styles.black, { left: `${(i + 1) * ww - ww * 0.31}%`, width: `${ww * 0.62}%`, backgroundColor: held[n] ? A('#ff5c33') : A('#1e1e22') }]} />;
         })}
       </View>
     </View>
   );
 }
 
-const styles = StyleSheet.create({
-  badge: { position: 'absolute', top: 4, right: 4, flexDirection: 'row', alignItems: 'center', gap: 2, paddingHorizontal: 4, paddingVertical: 1, borderRadius: 5, backgroundColor: '#0000006b' },
+const styles = themed(() => StyleSheet.create({
+  badge: { position: 'absolute', top: 4, right: 4, flexDirection: 'row', alignItems: 'center', gap: 2, paddingHorizontal: 4, paddingVertical: 1, borderRadius: 5, backgroundColor: A('#0000006b') },
   badgeNum: { color: '#fff', fontSize: 10, fontWeight: '800' },
-  next: { position: 'absolute', alignSelf: 'center', top: '42%', color: '#fff', fontSize: 13, fontWeight: '800' },
+  next: { position: 'absolute', alignSelf: 'center', top: '42%', color: A('#fff'), fontSize: 13, fontWeight: '800' },
   grid: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', padding: 4 },
   cell: { width: '25%', height: '25%', padding: 4 },
   pad: { flex: 1, borderRadius: 10, padding: 6, justifyContent: 'space-between' },
-  padSel: { borderWidth: 2.5, borderColor: '#fff' },
-  num: { color: '#ffffff80', fontSize: 10 },
-  label: { color: '#ffffffdd', fontSize: 12, fontWeight: '700' },
-  white: { position: 'absolute', top: 0, bottom: 0, borderRadius: 4, borderWidth: 1, borderColor: '#121214', alignItems: 'center', justifyContent: 'flex-end', paddingBottom: 6 },
+  padSel: { borderWidth: 2.5, borderColor: C.text },
+  num: { color: A('#ffffff80'), fontSize: 10 },
+  label: { color: A('#ffffffdd'), fontSize: 12, fontWeight: '700' },
+  white: { position: 'absolute', top: 0, bottom: 0, borderRadius: 4, borderWidth: 1, borderColor: A('#121214'), alignItems: 'center', justifyContent: 'flex-end', paddingBottom: 6 },
   black: { position: 'absolute', top: 0, height: '60%', borderRadius: 4 },
-  c: { color: '#6e6e78', fontSize: 10 },
-});
+  c: { color: A('#6e6e78'), fontSize: 10 },
+}));

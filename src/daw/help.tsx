@@ -1,3 +1,4 @@
+import { A, themed } from '../theme';
 // Help mode: the ? button on the floating bar turns it on; then a tap on anything shows what it
 // does (instead of using it). Elements register a ref under a help key; the overlay measures
 // them on tap and explains the smallest one under the finger.
@@ -147,12 +148,12 @@ export function HelpOverlay() {
   );
 }
 
-const styles = StyleSheet.create({
-  catcher: { zIndex: 1000, elevation: 1000, backgroundColor: '#00000040' },
-  banner: { position: 'absolute', height: 30, justifyContent: 'center', paddingHorizontal: 14, borderRadius: 15, backgroundColor: '#ff5c33', alignItems: 'center' },
-  bannerText: { color: '#fff', fontSize: 12, fontWeight: '800', letterSpacing: 0.5 },
-  outline: { position: 'absolute', borderWidth: 2, borderColor: '#fff', borderRadius: 8 },
-  bubble: { position: 'absolute', left: 14, right: 14, backgroundColor: '#28292f', borderRadius: 10, borderWidth: 1, borderColor: '#ffffff30', padding: 14, gap: 6 },
-  title: { color: '#fff', fontSize: 15, fontWeight: '800' },
-  text: { color: '#dcdce4', fontSize: 13, lineHeight: 19 },
-});
+const styles = themed(() => StyleSheet.create({
+  catcher: { zIndex: 1000, elevation: 1000, backgroundColor: A('#00000040') },
+  banner: { position: 'absolute', height: 30, justifyContent: 'center', paddingHorizontal: 14, borderRadius: 15, backgroundColor: A('#ff5c33'), alignItems: 'center' },
+  bannerText: { color: A('#fff'), fontSize: 12, fontWeight: '800', letterSpacing: 0.5 },
+  outline: { position: 'absolute', borderWidth: 2, borderColor: A('#fff'), borderRadius: 8 },
+  bubble: { position: 'absolute', left: 14, right: 14, backgroundColor: A('#28292f'), borderRadius: 10, borderWidth: 1, borderColor: A('#ffffff30'), padding: 14, gap: 6 },
+  title: { color: A('#fff'), fontSize: 15, fontWeight: '800' },
+  text: { color: A('#dcdce4'), fontSize: 13, lineHeight: 19 },
+}));

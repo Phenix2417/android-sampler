@@ -1,3 +1,4 @@
+import { A, themed } from './theme';
 import { useEffect, useMemo, useState } from 'react';
 import { Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
@@ -79,12 +80,12 @@ export function SampleEditor(props: Props) {
   const markers: Marker[] =
     mode === 'trim'
       ? [
-          { frame: trimStart, color: '#4cd964', draggable: true, label: 'Start' },
-          { frame: trimEnd, color: '#ff5c33', draggable: true, label: 'End' },
+          { frame: trimStart, color: A('#4cd964'), draggable: true, label: 'Start' },
+          { frame: trimEnd, color: A('#ff5c33'), draggable: true, label: 'End' },
         ]
       : slices.map((s, i) => ({
           frame: s.start,
-          color: i === sel ? '#ffb199' : '#ff5c33',
+          color: i === sel ? A('#ffb199') : A('#ff5c33'),
           draggable: i > 0,
           label: String(i + 1),
         }));
@@ -288,14 +289,14 @@ export function SampleEditor(props: Props) {
   );
 }
 
-const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#121214', paddingHorizontal: 12 },
+const styles = themed(() => StyleSheet.create({
+  root: { flex: 1, backgroundColor: A('#121214'), paddingHorizontal: 12 },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 8, gap: 12 },
   title: { color: 'white', fontSize: 18, fontWeight: '700', flexShrink: 1 },
   body: { gap: 10, paddingBottom: 32 },
   empty: { marginTop: 40, textAlign: 'center' },
   info: { color: 'white', fontSize: 14, fontVariant: ['tabular-nums'] },
   small: { fontSize: 12 },
-  section: { color: '#8a8a93', fontSize: 12, fontWeight: '700', marginTop: 8 },
+  section: { color: A('#8a8a93'), fontSize: 12, fontWeight: '700', marginTop: 8 },
   regionsLabel: { minWidth: 56 },
-});
+}));

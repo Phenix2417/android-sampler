@@ -1,3 +1,4 @@
+import { A, isDark } from '../../../src/theme';
 // Browser versions of the native PadGridView and KeyboardView. Audio is triggered first in the
 // pointer handler, then the UI updates.
 import { useRef, useState } from 'react';
@@ -6,7 +7,7 @@ import { View } from 'react-native';
 import type { KeyboardProps, PadGridProps } from '../types';
 import { PAD_BASE_NOTE } from '../types';
 import { Daw } from './WebDaw';
-import { LIGHT_NEXT, LIGHT_OFF, padFill, parseBadge } from '../padLights';
+import { LIGHT_NEXT, LIGHT_OFF, padFill, parseBadge, padInk } from '../padLights';
 import { FontAwesome5, MaterialCommunityIcons } from '@expo/vector-icons';
 
 const NUM_PADS = 16;
@@ -58,12 +59,12 @@ export function PadGrid({ slot, labels, selectedPad = -1, onPadDown, onPadUp, li
               style={{
                 background: padFill(pressed[pad] > 0, label, lightColors?.[pad], mode),
                 borderRadius: 10,
-                outline: pad === selectedPad || mode === LIGHT_NEXT ? '2.5px solid white' : 'none',
+                outline: pad === selectedPad || mode === LIGHT_NEXT ? `2.5px solid ${isDark() ? 'white' : '#141418'}` : 'none',
                 outlineOffset: -2.5,
                 position: 'relative',
                 cursor: 'pointer',
                 fontFamily: 'system-ui, sans-serif',
-                color: 'rgba(255,255,255,0.86)',
+                color: padInk(padFill(pressed[pad] > 0, label, lightColors?.[pad], mode)),
               }}
             >
               <span style={{ position: 'absolute', top: 6, left: 8, fontSize: 10, opacity: mode === LIGHT_OFF ? 0.2 : 0.55 }}>A{String(pad + 1).padStart(2, '0')}</span>
@@ -162,9 +163,9 @@ export function Keyboard({ slot, baseNote, octaves = 2, style }: KeyboardProps) 
         {Array.from({ length: whiteCount }, (_, i) => {
           const n = whiteNote(i);
           return (
-            <div key={`w${i}`} style={{ position: 'absolute', left: `${i * ww}%`, width: `calc(${ww}% - 2px)`, top: 0, bottom: 0, marginLeft: 1, borderRadius: 4, background: held[n] ? '#ff5c33' : '#e8e8ec' }}>
+            <div key={`w${i}`} style={{ position: 'absolute', left: `${i * ww}%`, width: `calc(${ww}% - 2px)`, top: 0, bottom: 0, marginLeft: 1, borderRadius: 4, background: held[n] ? A('#ff5c33') : A('#e8e8ec') }}>
               {(n - baseNote) % 12 === 0 ? (
-                <span style={{ position: 'absolute', bottom: 6, width: '100%', textAlign: 'center', fontSize: 10, color: '#6e6e78', fontFamily: 'system-ui, sans-serif' }}>
+                <span style={{ position: 'absolute', bottom: 6, width: '100%', textAlign: 'center', fontSize: 10, color: A('#6e6e78'), fontFamily: 'system-ui, sans-serif' }}>
                   C{Math.floor(n / 12) - 1}
                 </span>
               ) : null}
@@ -175,7 +176,7 @@ export function Keyboard({ slot, baseNote, octaves = 2, style }: KeyboardProps) 
           if (!HAS_BLACK[i % 7]) return null;
           const n = whiteNote(i) + 1;
           return (
-            <div key={`b${i}`} style={{ position: 'absolute', left: `${(i + 1) * ww - ww * 0.31}%`, width: `${ww * 0.62}%`, top: 0, height: '60%', borderRadius: 4, background: held[n] ? '#ff5c33' : '#1e1e22', pointerEvents: 'none' }} />
+            <div key={`b${i}`} style={{ position: 'absolute', left: `${(i + 1) * ww - ww * 0.31}%`, width: `${ww * 0.62}%`, top: 0, height: '60%', borderRadius: 4, background: held[n] ? A('#ff5c33') : A('#1e1e22'), pointerEvents: 'none' }} />
           );
         })}
       </div>

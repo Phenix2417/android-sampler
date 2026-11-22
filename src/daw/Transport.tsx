@@ -1,3 +1,4 @@
+import { themed } from '../theme';
 import { useMemo, useRef, useState } from "react";
 import { useHelp } from "./help";
 import {
@@ -402,7 +403,7 @@ export function Transport({ vertical = false }: { vertical?: boolean }) {
   return <View style={styles.bar}>{items}</View>;
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   bar: {
     flexDirection: "row",
     alignItems: "center",
@@ -473,4 +474,4 @@ const styles = StyleSheet.create({
   },
   modeOn: { color: C.accent },
   bpmLabel: { color: C.dim, fontSize: 9 },
-});
+}));

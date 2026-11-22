@@ -1,3 +1,4 @@
+import { A, themed } from '../theme';
 // Embedded browser that records the audio of whatever plays in it (YouTube, SoundCloud, ...).
 // An injected script routes each <video>/<audio> element through a Web Audio graph inside the
 // page, taps it with a ScriptProcessor and streams 16-bit PCM chunks back to React Native. On stop
@@ -289,7 +290,7 @@ export function WebRecorderHost() {
 
           <View style={styles.recBar}>
             <View style={styles.meter}>
-              <View style={[styles.meterFill, { width: `${Math.min(100, level.peak * 100)}%`, backgroundColor: level.peak > 0.95 ? C.rec : '#4cd964' }]} />
+              <View style={[styles.meterFill, { width: `${Math.min(100, level.peak * 100)}%`, backgroundColor: level.peak > 0.95 ? C.rec : A('#4cd964') }]} />
             </View>
             <Text style={styles.status} numberOfLines={1}>
               {saving ? 'Saving…' : rec ? `Recording ${mm}` : level.sources ? 'Audio detected — press ● to record' : 'Play something in the page'}
@@ -309,7 +310,7 @@ export function WebRecorderHost() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   root: { flex: 1, backgroundColor: C.bg },
   bar: { flexDirection: 'row', alignItems: 'center', gap: 6, padding: 8, backgroundColor: C.panel },
   url: { flex: 1, height: 36, borderRadius: 8, backgroundColor: C.raised, color: C.text, paddingHorizontal: 10, fontSize: 14 },
@@ -318,8 +319,8 @@ const styles = StyleSheet.create({
   meter: { width: 70, height: 8, borderRadius: 4, backgroundColor: C.raised, overflow: 'hidden' },
   meterFill: { height: '100%' },
   status: { flex: 1, color: C.text, fontSize: 13 },
-  recBtn: { width: 56, height: 56, borderRadius: 28, borderWidth: 3, borderColor: '#fff', alignItems: 'center', justifyContent: 'center' },
+  recBtn: { width: 56, height: 56, borderRadius: 28, borderWidth: 3, borderColor: A('#fff'), alignItems: 'center', justifyContent: 'center' },
   recBtnOn: { borderColor: C.rec },
   recIcon: { width: 40, height: 40, borderRadius: 20, backgroundColor: C.rec },
   stopIcon: { width: 22, height: 22, borderRadius: 4, backgroundColor: C.rec },
-});
+}));

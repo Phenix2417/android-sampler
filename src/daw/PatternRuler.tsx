@@ -1,3 +1,4 @@
+import { A, themed } from '../theme';
 import React, { useMemo, useRef, useState } from 'react';
 import { LayoutChangeEvent, PanResponder, StyleSheet, Text, View } from 'react-native';
 
@@ -117,26 +118,26 @@ export function PatternRuler({ pattern, ppt, scrollPx }: { pattern: Pattern; ppt
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   ruler: { height: RULER_H, backgroundColor: C.panel, borderBottomWidth: 1, borderBottomColor: C.line, overflow: 'hidden' },
   // Dimmed yellow, the usual DAW selection / loop color.
-  loop: { position: 'absolute', top: RULER_H / 2, height: RULER_H / 2 - 2, borderLeftWidth: 3, borderRightWidth: 3, backgroundColor: '#ffcc0040', borderColor: '#d9ad00' },
+  loop: { position: 'absolute', top: RULER_H / 2, height: RULER_H / 2 - 2, borderLeftWidth: 3, borderRightWidth: 3, backgroundColor: A('#ffcc0040'), borderColor: A('#d9ad00') },
   barNum: { position: 'absolute', top: 3, color: C.dim, fontSize: 11 },
   tick: { position: 'absolute', bottom: 0, width: 1 },
   handle: { position: 'absolute', top: 2, width: 14, alignItems: 'center', zIndex: 5 },
   handleHead: { width: 12, height: 12, borderTopLeftRadius: 3, borderTopRightRadius: 3 },
   handleTip: { width: 0, height: 0, borderLeftWidth: 6, borderRightWidth: 6, borderTopWidth: 7, borderLeftColor: 'transparent', borderRightColor: 'transparent' },
-  tickBar: { height: RULER_H, backgroundColor: '#ffffff40' },
-  tickBeat: { height: 9, backgroundColor: '#ffffff40' },
-  tickSub: { height: 5, backgroundColor: '#ffffff26' },
-});
+  tickBar: { height: RULER_H, backgroundColor: A('#ffffff40') },
+  tickBeat: { height: 9, backgroundColor: A('#ffffff40') },
+  tickSub: { height: 5, backgroundColor: A('#ffffff26') },
+}));
 
 /**
  * Handle above the playhead: white, or red while recording.
  * Shows where the transport is inside this pattern (PAT mode, or a block of it in SONG mode).
  */
 function PlayheadHandle({ pattern, project, ppt, scrollPx }: { pattern: Pattern; project: Project; ppt: number; scrollPx: number }) {
-  const [st, setSt] = useState<{ x: number | null; color: string }>({ x: null, color: '#fff' });
+  const [st, setSt] = useState<{ x: number | null; color: string }>({ x: null, color: A('#fff') });
   const layout = useMemo(() => songLayout(project), [project]);
   const live = useRef({ pattern, project, ppt, scrollPx, layout });
   live.current = { pattern, project, ppt, scrollPx, layout };
@@ -149,7 +150,7 @@ function PlayheadHandle({ pattern, project, ppt, scrollPx }: { pattern: Pattern;
       rel = c ? t.tick - c.start : null;
     }
     const x = rel === null ? null : rel * v.ppt - v.scrollPx;
-    const color = t.recording ? C.rec : '#ffffff';
+    const color = t.recording ? C.rec : A('#ffffff');
     setSt((p) => (p.color === color && (p.x === x || (p.x !== null && x !== null && Math.abs(p.x - x) < 0.5)) ? p : { x, color }));
   });
   if (st.x === null) return null;

@@ -1,3 +1,4 @@
+import { A, themed } from '../theme';
 import * as DocumentPicker from 'expo-document-picker';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
@@ -228,7 +229,7 @@ function SamplerPanel({ track }: { track: Track }) {
         <View style={[styles.tools, !frames && styles.unavailable]} pointerEvents={frames ? 'auto' : 'none'}>
           {(
             [
-              ['start', 'ray-start-arrow', '#4cd964'],
+              ['start', 'ray-start-arrow', A('#4cd964')],
               ['end', 'ray-end-arrow', C.accent],
               ['level', 'volume-high', track.color],
               ['tune', 'music-note', track.color],
@@ -273,7 +274,7 @@ function SamplerPanel({ track }: { track: Track }) {
                 : focus === 'tune' ? `TUNE  ${pad.pitch > 0 ? '+' : ''}${pad.pitch} st`
                 : `${fmt(end - start)} · ${(sr / 1000).toFixed(1)}k`
               }
-              color={focus === 'start' ? '#4cd964' : focus === 'end' ? C.accent : C.text}
+              color={focus === 'start' ? A('#4cd964') : focus === 'end' ? C.accent : C.text}
               onDoubleTap={() => {
                 if (focus === 'start') setPad(selected, { start: 0 });
                 else if (focus === 'end') setPad(selected, { end: -1 });
@@ -295,7 +296,7 @@ function SamplerPanel({ track }: { track: Track }) {
             keep={[start, end]}
             cursor={playhead ?? (rest && rest.pad === selected ? Math.min(rest.frame, end) : start)}
             markers={[
-              { frame: start, color: '#4cd964', draggable: true, label: 'S' },
+              { frame: start, color: A('#4cd964'), draggable: true, label: 'S' },
               { frame: end, color: C.accent, draggable: true, label: 'E' },
             ]}
             onTap={() => {
@@ -808,7 +809,7 @@ function ChopPanel({ track, landscape }: { track: Track; landscape: boolean }) {
       <View style={landscape ? styles.mpcLeft : styles.mpcColumn}>
         {/* ---- tools: Start / End of the selected slice, Level, Tune · Fit, Zoom to slice ---- */}
         <View style={[styles.tools, !hasSample && styles.unavailable]} pointerEvents={hasSample ? 'auto' : 'none'}>
-          <ToolButton icon="ray-start-arrow" pointer="S" label="Strip: start" active={focus === 'start'} color="#4cd964" onPress={() => setFocus('start')} />
+          <ToolButton icon="ray-start-arrow" pointer="S" label="Strip: start" active={focus === 'start'} color={A("#4cd964")} onPress={() => setFocus('start')} />
           <ToolButton icon="ray-end-arrow" pointer="E" label="Strip: end" active={focus === 'end'} color={C.accent} onPress={() => setFocus('end')} />
           <ToolButton icon="volume-high" label="Strip: level" active={focus === 'level'} color={track.color} onPress={() => setFocus('level')} />
           <View onLayout={(e) => setTuneX(e.nativeEvent.layout.x)}>
@@ -829,7 +830,7 @@ function ChopPanel({ track, landscape }: { track: Track; landscape: boolean }) {
             {hasSample ? (
               <FocusValue
                 text={headText}
-                color={focus === 'end' ? C.accent : focus === 'start' ? '#4cd964' : C.text}
+                color={focus === 'end' ? C.accent : focus === 'start' ? A('#4cd964') : C.text}
                 onDoubleTap={() => {
                   if (focus === 'threshold') setType('threshold');
                   else if (focus === 'level') setPadAt(src + s, { gain: 1 });
@@ -849,10 +850,10 @@ function ChopPanel({ track, landscape }: { track: Track; landscape: boolean }) {
               height={landscape ? 52 : 84}
               keep={[chop.markers[0], chop.end]}
               highlight={[sel0, sel1]}
-              highlightColor="#4cd964"
+              highlightColor={A("#4cd964")}
               cursor={playhead}
               markers={[
-                ...chop.markers.map((m, i) => ({ frame: m, color: i === s ? '#4cd964' : '#ffffff', draggable: true, label: String(i + 1) })),
+                ...chop.markers.map((m, i) => ({ frame: m, color: i === s ? A('#4cd964') : A('#ffffff'), draggable: true, label: String(i + 1) })),
                 { frame: chop.end, color: C.accent, draggable: true, label: 'E' },
               ]}
               onTap={() => playSlice(s)}
@@ -1079,7 +1080,7 @@ function TouchStrip(props: { label: string; onDrag: (d: number) => void; onZoomO
 type IconName = React.ComponentProps<typeof MaterialCommunityIcons>['name'];
 /** icon2: a second, smaller glyph beside the first (Tune = note + up/down arrow). */
 function ToolButton({ icon, icon2, badge, pointer, label, onPress, active, color = C.text }: { icon: IconName; icon2?: IconName; badge?: IconName; pointer?: 'S' | 'E'; label: string; onPress: () => void; active?: boolean; color?: string }) {
-  const c = active ? color : '#d8d8de';
+  const c = active ? color : A('#d8d8de');
   const ref = useHelp(label);
   return (
     <Pressable
@@ -1331,51 +1332,51 @@ function AudioPanel({ track }: { track: Track }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   mpc: { flex: 1, padding: 8, gap: 6 },
   mpcLandscape: { flexDirection: 'row', paddingRight: 60 },
   mpcColumn: { gap: 6 },
   mpcLeft: { flex: 1, gap: 6 },
   padArea: { flex: 1, justifyContent: 'flex-start' },
-  screen: { backgroundColor: '#0b0c0e', borderRadius: 10, borderWidth: 2, borderColor: '#2a2b30', padding: 6, gap: 4 },
+  screen: { backgroundColor: A('#0b0c0e'), borderRadius: 10, borderWidth: 2, borderColor: A('#2a2b30'), padding: 6, gap: 4 },
   screenHead: { flexDirection: 'row', alignItems: 'baseline', gap: 8 },
   screenPad: { color: C.accent, fontSize: 13, fontWeight: '800', fontVariant: ['tabular-nums'] },
   screenName: { color: C.text, fontSize: 14, fontWeight: '700', flex: 1 },
   screenMeta: { color: C.dim, fontSize: 11, fontVariant: ['tabular-nums'] },
   focusValue: { fontSize: 12, fontWeight: '800', letterSpacing: 1 },
   unavailable: { opacity: 0.35 },
-  screenEmpty: { height: 84, borderRadius: 8, borderWidth: 1, borderStyle: 'dashed', borderColor: '#ffffff22', alignItems: 'center', justifyContent: 'center' },
+  screenEmpty: { height: 84, borderRadius: 8, borderWidth: 1, borderStyle: 'dashed', borderColor: A('#ffffff22'), alignItems: 'center', justifyContent: 'center' },
   screenEmptyText: { color: C.dim, fontSize: 12, fontWeight: '700', letterSpacing: 1 },
   qlinks: { flexDirection: 'row', justifyContent: 'space-around', backgroundColor: C.panel, borderRadius: 10, paddingVertical: 4 },
   funcs: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   funcsOneRow: { flexWrap: 'nowrap' },
-  mpcBtn: { flexGrow: 1, flexBasis: '30%', flexShrink: 1, minHeight: 32, borderRadius: 6, backgroundColor: '#26272c', borderBottomWidth: 3, borderBottomColor: '#141518', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: 6 },
+  mpcBtn: { flexGrow: 1, flexBasis: '30%', flexShrink: 1, minHeight: 32, borderRadius: 6, backgroundColor: A('#26272c'), borderBottomWidth: 3, borderBottomColor: A('#141518'), flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: 6 },
   // The strip spans the waveform's width; its end buttons sit just outside it.
   // One piece, with the same inset as the waveform inside the screen (padding 6 + border 2).
-  strip: { height: 34, marginHorizontal: 8, borderRadius: 6, backgroundColor: '#0b0c0e', borderWidth: 1, borderColor: '#2a2b30', overflow: 'hidden' },
+  strip: { height: 34, marginHorizontal: 8, borderRadius: 6, backgroundColor: A('#0b0c0e'), borderWidth: 1, borderColor: A('#2a2b30'), overflow: 'hidden' },
   stripEnd: { position: 'absolute', top: 0, bottom: 0, width: STRIP_END, alignItems: 'center', justifyContent: 'center' },
   stripLines: { position: 'absolute', left: STRIP_END, right: STRIP_END, top: 7, bottom: 7, flexDirection: 'row', justifyContent: 'space-between' },
-  stripLine: { width: 1, backgroundColor: '#3a3b42' },
-  stripLabelWrap: { position: 'absolute', alignSelf: 'center', top: 8, paddingHorizontal: 6, backgroundColor: '#0b0c0e' },
-  stripEndText: { color: '#c8c8d0', fontSize: 18, fontWeight: '600' },
-  stripLabel: { color: '#ffffff88', fontSize: 10, fontWeight: '800', letterSpacing: 1 },
+  stripLine: { width: 1, backgroundColor: A('#3a3b42') },
+  stripLabelWrap: { position: 'absolute', alignSelf: 'center', top: 8, paddingHorizontal: 6, backgroundColor: A('#0b0c0e') },
+  stripEndText: { color: A('#c8c8d0'), fontSize: 18, fontWeight: '600' },
+  stripLabel: { color: A('#ffffff88'), fontSize: 10, fontWeight: '800', letterSpacing: 1 },
   params: { flexDirection: 'row', gap: 6 },
   tools: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  tool: { width: 40, height: 34, borderRadius: 6, backgroundColor: '#26272c', borderWidth: 1.5, borderColor: 'transparent', alignItems: 'center', justifyContent: 'center' },
+  tool: { width: 40, height: 34, borderRadius: 6, backgroundColor: A('#26272c'), borderWidth: 1.5, borderColor: 'transparent', alignItems: 'center', justifyContent: 'center' },
   ptrHead: { width: 10, height: 10, borderRadius: 2, alignItems: 'center', justifyContent: 'center' },
-  ptrLetter: { color: '#000', fontSize: 7, fontWeight: '900', lineHeight: 9 },
+  ptrLetter: { color: A('#000'), fontSize: 7, fontWeight: '900', lineHeight: 9 },
   ptrLine: { width: 1.5, height: 14 },
   badge: { position: 'absolute', right: -7, bottom: -5 },
   funcs4: { flexWrap: 'nowrap' },
   chopType: { width: 'auto' as never, paddingHorizontal: 8 },
   chopTypeText: { color: C.text, fontSize: 11, fontWeight: '800', letterSpacing: 0.5 },
-  toolSep: { width: 1, height: 22, backgroundColor: '#3c3d44', marginHorizontal: 4 },
+  toolSep: { width: 1, height: 22, backgroundColor: A('#3c3d44'), marginHorizontal: 4 },
   mpcBtnCompact: { paddingHorizontal: 2, gap: 3 },
   mpcBtnTextCompact: { fontSize: 10, letterSpacing: 0 },
-  mpcBtnDown: { borderBottomWidth: 1, marginTop: 2, backgroundColor: '#1f2024' },
-  mpcBtnText: { color: '#d8d8de', fontSize: 11, fontWeight: '800', letterSpacing: 0.8 },
-  led: { width: 7, height: 7, borderRadius: 4, backgroundColor: '#3a2a26' },
-  ledOn: { backgroundColor: '#ff5c33', shadowColor: '#ff5c33', shadowOpacity: 0.9, shadowRadius: 4 },
+  mpcBtnDown: { borderBottomWidth: 1, marginTop: 2, backgroundColor: A('#1f2024') },
+  mpcBtnText: { color: A('#d8d8de'), fontSize: 11, fontWeight: '800', letterSpacing: 0.8 },
+  led: { width: 7, height: 7, borderRadius: 4, backgroundColor: A('#3a2a26') },
+  ledOn: { backgroundColor: A('#ff5c33'), shadowColor: A('#ff5c33'), shadowOpacity: 0.9, shadowRadius: 4 },
   empty: { color: C.dim, padding: 24, textAlign: 'center' },
   title: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 5 },
   dot: { width: 12, height: 12, borderRadius: 6 },
@@ -1397,7 +1398,7 @@ const styles = StyleSheet.create({
   octArrow: { color: C.text, fontSize: 14 },
   octText: { color: C.dim, fontSize: 10 },
   help: { color: C.dim, fontSize: 13, lineHeight: 19 },
-});
+}));
 
 function AudioCount({ track }: { track: Track }) {
   const { project } = useStore();

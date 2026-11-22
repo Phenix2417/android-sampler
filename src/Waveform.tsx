@@ -1,3 +1,4 @@
+import { A, C, themed } from './theme';
 import React, { useMemo, useRef, useState } from 'react';
 import { LayoutChangeEvent, PanResponder, StyleSheet, View } from 'react-native';
 import Svg, { Line, Path, Rect, Text as SvgText } from 'react-native-svg';
@@ -152,23 +153,23 @@ export function Waveform(props: Props) {
       {width > 0 ? (
         <View pointerEvents="none" style={StyleSheet.absoluteFill}>
           <Svg width={width} height={height}>
-            <Rect x={0} y={0} width={width} height={height} fill="#17171b" />
+            <Rect x={0} y={0} width={width} height={height} fill={A("#17171b")} />
             {highlight ? (
               <Rect
                 x={Math.max(0, toX(highlight[0]))}
                 y={0}
                 width={Math.max(1, Math.min(width, toX(highlight[1])) - Math.max(0, toX(highlight[0])))}
                 height={height}
-                fill={props.highlightColor ?? '#ff5c33'}
+                fill={props.highlightColor ?? A('#ff5c33')}
                 opacity={0.16}
               />
             ) : null}
-            <Line x1={0} x2={width} y1={height / 2} y2={height / 2} stroke="#2c2c33" strokeWidth={1} />
-            <Path d={path} stroke="#c9c9d1" strokeWidth={1} />
+            <Line x1={0} x2={width} y1={height / 2} y2={height / 2} stroke={A("#2c2c33")} strokeWidth={1} />
+            <Path d={path} stroke={A("#c9c9d1")} strokeWidth={1} />
             {keep ? (
               <>
-                <Rect x={0} y={0} width={Math.max(0, toX(keep[0]))} height={height} fill="#000" opacity={0.6} />
-                <Rect x={Math.min(width, toX(keep[1]))} y={0} width={Math.max(0, width - toX(keep[1]))} height={height} fill="#000" opacity={0.6} />
+                <Rect x={0} y={0} width={Math.max(0, toX(keep[0]))} height={height} fill={A("#000")} opacity={0.6} />
+                <Rect x={Math.min(width, toX(keep[1]))} y={0} width={Math.max(0, width - toX(keep[1]))} height={height} fill={A("#000")} opacity={0.6} />
               </>
             ) : null}
             {markers.map((m, i) => {
@@ -184,7 +185,7 @@ export function Waveform(props: Props) {
                       x={m.draggable ? Math.max(0, Math.min(width - 16, x - 8)) + 8 : x + 4}
                       y={12}
                       textAnchor={m.draggable ? 'middle' : 'start'}
-                      fill={m.draggable ? '#000' : m.color}
+                      fill={m.draggable ? A('#000') : m.color}
                       fontSize={11}
                       fontWeight="bold"
                     >
@@ -202,8 +203,8 @@ export function Waveform(props: Props) {
                   const hx = Math.max(6, Math.min(width - 6, x));
                   return (
                     <>
-                      <Line x1={x} x2={x} y1={0} y2={height} stroke="#ffffff" strokeWidth={2} />
-                      <Path d={`M${hx - 6} 0H${hx + 6}L${hx} 7Z`} fill="#ffffff" />
+                      <Line x1={x} x2={x} y1={0} y2={height} stroke={C.text} strokeWidth={2} />
+                      <Path d={`M${hx - 6} 0H${hx + 6}L${hx} 7Z`} fill={C.text} />
                     </>
                   );
                 })()
@@ -216,6 +217,6 @@ export function Waveform(props: Props) {
 }
 
 
-const styles = StyleSheet.create({
-  box: { width: '100%', borderRadius: 8, overflow: 'hidden', backgroundColor: '#17171b' },
-});
+const styles = themed(() => StyleSheet.create({
+  box: { width: '100%', borderRadius: 8, overflow: 'hidden', backgroundColor: A('#17171b') },
+}));

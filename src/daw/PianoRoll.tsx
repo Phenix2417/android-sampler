@@ -1,3 +1,4 @@
+import { A, isDark, themed } from '../theme';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { LayoutChangeEvent, PanResponder, StyleSheet, Text, View } from 'react-native';
@@ -764,7 +765,7 @@ function Editor({
                     {...moveResponder.panHandlers}
                     style={[styles.moveHandle, { left: right + 12, top: (top + bottom) / 2 - 15, backgroundColor: color }]}
                   >
-                    <MaterialCommunityIcons name="cursor-move" size={18} color="#111" />
+                    <MaterialCommunityIcons name="cursor-move" size={18} color={A("#111")} />
                   </View>
                 )}
                 {/* Length handle: hangs under the end of the last note. */}
@@ -777,7 +778,7 @@ function Editor({
                       {...lenResponder.panHandlers}
                       style={[styles.lenHandle, { left: right - 14, top: bottom + 12, backgroundColor: color }]}
                     >
-                      <MaterialCommunityIcons name="arrow-left-right" size={18} color="#111" />
+                      <MaterialCommunityIcons name="arrow-left-right" size={18} color={A("#111")} />
                     </View>
                   </>
                 )}
@@ -925,19 +926,19 @@ function ClipPlayhead({ clipStart, clipLength, ppt, scrollX, mirrorOn }: { clipS
   );
 }
 
-const styles = StyleSheet.create({
-  lenStem: { position: 'absolute', width: 2, height: 14, backgroundColor: '#fff' },
-  lenHandle: { position: 'absolute', width: 30, height: 30, borderRadius: 15, borderWidth: 2, borderColor: '#fff', alignItems: 'center', justifyContent: 'center' },
+const styles = themed(() => StyleSheet.create({
+  lenStem: { position: 'absolute', width: 2, height: 14, backgroundColor: A('#fff') },
+  lenHandle: { position: 'absolute', width: 30, height: 30, borderRadius: 15, borderWidth: 2, borderColor: A('#fff'), alignItems: 'center', justifyContent: 'center' },
   stackDots: { position: 'absolute', flexDirection: 'row', gap: 2 },
-  stackDot: { width: 4, height: 4, borderRadius: 2, backgroundColor: '#fff', shadowColor: '#000', shadowOpacity: 0.8, shadowRadius: 1.5, shadowOffset: { width: 0, height: 0 } },
-  mini: { position: 'absolute', top: 6, right: 6, borderRadius: 6, borderWidth: 1, borderColor: '#ffffff40', backgroundColor: '#000000a8', overflow: 'hidden' },
-  miniView: { position: 'absolute', borderWidth: 1.5, borderColor: '#ffffffcc', borderRadius: 2 },
-  selBox: { position: 'absolute', borderWidth: 1.5, borderColor: '#ffffffcc', backgroundColor: '#ffffff1f' },
-  moveHandle: { position: 'absolute', width: 30, height: 30, borderRadius: 15, borderWidth: 2, borderColor: '#fff', alignItems: 'center', justifyContent: 'center' },
+  stackDot: { width: 4, height: 4, borderRadius: 2, backgroundColor: A('#fff'), shadowColor: A('#000'), shadowOpacity: 0.8, shadowRadius: 1.5, shadowOffset: { width: 0, height: 0 } },
+  mini: { position: 'absolute', top: 6, right: 6, borderRadius: 6, borderWidth: 1, borderColor: A('#ffffff40'), backgroundColor: isDark() ? '#000000a8' : '#ffffffd0', overflow: 'hidden' },
+  miniView: { position: 'absolute', borderWidth: 1.5, borderColor: A('#ffffffcc'), borderRadius: 2 },
+  selBox: { position: 'absolute', borderWidth: 1.5, borderColor: A('#ffffffcc'), backgroundColor: A('#ffffff1f') },
+  moveHandle: { position: 'absolute', width: 30, height: 30, borderRadius: 15, borderWidth: 2, borderColor: A('#fff'), alignItems: 'center', justifyContent: 'center' },
   rulerRow: { flexDirection: 'row', height: RULER_H },
   rulerCorner: { width: KEYS_W, backgroundColor: C.panel, borderBottomWidth: 1, borderBottomColor: C.line, borderRightWidth: 1, borderRightColor: C.line },
   moreBtn: { width: 40, height: 32, borderRadius: 8, backgroundColor: C.raised, alignItems: 'center', justifyContent: 'center' },
-  moreScrim: { flex: 1, backgroundColor: '#0006' },
+  moreScrim: { flex: 1, backgroundColor: A('#0006') },
   moreMenu: { width: 230, backgroundColor: C.panel, borderRadius: 12, padding: 8, borderWidth: 1, borderColor: C.line, gap: 4 },
   moreTitle: { color: C.dim, fontSize: 11, fontWeight: '700', paddingHorizontal: 6, paddingTop: 2 },
   moreGrid: { flexDirection: 'row', gap: 6, padding: 4 },
@@ -956,17 +957,17 @@ const styles = StyleSheet.create({
   keyBlack: { backgroundColor: '#222226', right: 18 },
   keyText: { fontSize: 10, color: '#333', fontWeight: '700' },
   grid: { flex: 1, overflow: 'hidden' },
-  row: { position: 'absolute', left: 0, right: 0, borderBottomWidth: 1, borderBottomColor: '#ffffff0a' },
-  rowBlack: { backgroundColor: '#00000033' },
-  vline: { position: 'absolute', top: 0, bottom: 0, width: 1, backgroundColor: '#ffffff0a' },
-  vbeat: { backgroundColor: '#ffffff1a' },
-  vbar: { backgroundColor: '#ffffff40' },
+  row: { position: 'absolute', left: 0, right: 0, borderBottomWidth: 1, borderBottomColor: A('#ffffff0a') },
+  rowBlack: { backgroundColor: A('#00000033') },
+  vline: { position: 'absolute', top: 0, bottom: 0, width: 1, backgroundColor: A('#ffffff0a') },
+  vbeat: { backgroundColor: A('#ffffff1a') },
+  vbar: { backgroundColor: A('#ffffff40') },
   ghost: { borderWidth: 0, opacity: 0.3 },
   beyond: { position: 'absolute', top: 0, bottom: 0, right: -10000, backgroundColor: C.bg },
-  outside: { position: 'absolute', top: 0, bottom: 0, right: -10000, backgroundColor: '#00000088' },
-  note: { position: 'absolute', borderRadius: 3, borderWidth: 1, borderColor: '#ffffff55', overflow: 'hidden' },
-  noteSel: { borderColor: '#fff', borderWidth: 2, opacity: 1 },
-  panel: { backgroundColor: '#24242a', borderTopWidth: 1, borderTopColor: '#ffffff26', paddingHorizontal: 10, paddingTop: 8, paddingBottom: 8, gap: 8 },
+  outside: { position: 'absolute', top: 0, bottom: 0, right: -10000, backgroundColor: A('#00000088') },
+  note: { position: 'absolute', borderRadius: 3, borderWidth: 1, borderColor: A('#ffffff55'), overflow: 'hidden' },
+  noteSel: { borderColor: A('#fff'), borderWidth: 2, opacity: 1 },
+  panel: { backgroundColor: A('#24242a'), borderTopWidth: 1, borderTopColor: A('#ffffff26'), paddingHorizontal: 10, paddingTop: 8, paddingBottom: 8, gap: 8 },
   panelHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   panelKnobs: { flexDirection: 'row', justifyContent: 'space-around', paddingVertical: 2 },
   panelRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
@@ -975,9 +976,9 @@ const styles = StyleSheet.create({
   bubbleSub: { color: C.dim, fontSize: 11 },
   bubbleClose: { width: 28, height: 28, borderRadius: 14, backgroundColor: C.raised, alignItems: 'center', justifyContent: 'center' },
   playheadMirror: { opacity: 0.45 },
-  playhead: { position: 'absolute', top: 0, bottom: 0, width: 2, backgroundColor: '#fff' },
+  playhead: { position: 'absolute', top: 0, bottom: 0, width: 2, backgroundColor: A('#fff') },
   hint: { color: C.dim, fontSize: 10, padding: 6, textAlign: 'center' },
-});
+}));
 
 /**
  * The pad's sound inside a note, in real time: from the pad's Start at the song tempo (and its

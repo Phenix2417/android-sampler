@@ -1,3 +1,4 @@
+import { A, themed } from '../theme';
 // The tool bar every page shows at the bottom, in one layout: the pattern
 // drop-down first, then the page's tools, then the part length (− bars +) on the right.
 import React, { useRef, useState } from 'react';
@@ -60,7 +61,7 @@ export function BarErase({ label, what, onConfirm, disabled }: { label: string; 
         }}
         style={({ pressed }) => [styles.erase, (pressed || disabled) && { opacity: 0.4 }]}
       >
-        <MaterialCommunityIcons name="eraser" size={20} color="#ff8a80" />
+        <MaterialCommunityIcons name="eraser" size={20} color={A("#ff8a80")} />
       </Pressable>
       <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
         <Pressable
@@ -86,8 +87,8 @@ export function BarErase({ label, what, onConfirm, disabled }: { label: string; 
                 style={({ pressed }) => [styles.bBtn, styles.bBtnErase, pressed && { opacity: 0.6 }]}
                 accessibilityLabel="Confirm erase"
               >
-                <MaterialCommunityIcons name="eraser" size={16} color="#fff" />
-                <Text style={[styles.bBtnText, { color: '#fff' }]}>Erase</Text>
+                <MaterialCommunityIcons name="eraser" size={16} color={A("#fff")} />
+                <Text style={[styles.bBtnText, { color: A('#fff') }]}>Erase</Text>
               </Pressable>
             </View>
           </View>
@@ -153,7 +154,7 @@ export function BarPaste({ disabled, conflicts, onPaste }: { disabled?: boolean;
             <Text style={styles.bubbleText}>Notes are already there.</Text>
             <View style={styles.bubbleRow}>
               <Pressable onPress={() => pick('replace')} accessibilityLabel="Paste replace" style={({ pressed }) => [styles.bBtn, styles.bBtnErase, pressed && { opacity: 0.6 }]}>
-                <Text style={[styles.bBtnText, { color: '#fff' }]}>Replace</Text>
+                <Text style={[styles.bBtnText, { color: A('#fff') }]}>Replace</Text>
               </Pressable>
               <Pressable onPress={() => pick('add')} accessibilityLabel="Paste add" style={({ pressed }) => [styles.bBtn, pressed && { opacity: 0.6 }]}>
                 <Text style={styles.bBtnText}>Add</Text>
@@ -243,7 +244,7 @@ export function BarMenu({ label, value, options, onPick, current = value, list =
 
 export const BarSpacer = () => <View style={{ flex: 1 }} />;
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   bar: { flexDirection: 'row', alignItems: 'center', gap: 4, padding: 6, backgroundColor: C.panel, borderTopWidth: 1, borderTopColor: C.line, minHeight: 52 },
   // Always first on the bar; as wide as the name (+ arrow), so the same on every page.
   pattern: { width: 44, height: 40, paddingLeft: 0, paddingRight: 0, justifyContent: 'center' },
@@ -253,13 +254,13 @@ const styles = StyleSheet.create({
   bOpt: { width: 54, paddingHorizontal: 0, justifyContent: 'center' },
   bBtnOn: { backgroundColor: C.accentDim },
   toggleText: { color: C.text, fontSize: 11, fontWeight: '800' },
-  scrim: { flex: 1, backgroundColor: '#0006' },
+  scrim: { flex: 1, backgroundColor: A('#0006') },
   bubble: { position: 'absolute', width: 240, backgroundColor: C.panel, borderRadius: 12, borderWidth: 1, borderColor: C.line, padding: 12, gap: 10 },
   tail: { position: 'absolute', width: 16, height: 16, backgroundColor: C.panel, borderRightWidth: 1, borderBottomWidth: 1, borderColor: C.line, transform: [{ rotate: '45deg' }] },
   bubbleText: { color: C.text, fontSize: 14, fontWeight: '700' },
   bubbleRow: { flexDirection: 'row', gap: 8, justifyContent: 'flex-end' },
   bBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 36, paddingHorizontal: 14, borderRadius: 8, backgroundColor: C.raised },
-  bBtnErase: { backgroundColor: '#d9342b' },
+  bBtnErase: { backgroundColor: A('#d9342b') },
   bBtnText: { color: C.text, fontSize: 13, fontWeight: '800' },
   len: { color: C.text, fontSize: 12, fontWeight: '700', minWidth: 42, textAlign: 'center' },
-});
+}));

@@ -1,3 +1,4 @@
+import { A, themed } from '../theme';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 
 import { Daw } from '../../modules/daw-engine';
@@ -37,7 +38,7 @@ export function Mixer() {
         <View style={[styles.strip, styles.master]}>
           <Text style={styles.name}>Master</Text>
           <Text style={styles.small}>{Math.round(project.masterVolume * 100)}%</Text>
-          <Fader help="Volume fader" height={faderH} value={project.masterVolume} defaultValue={0.9} onStart={beginGesture} onEnd={endGesture} onChange={(v) => update((p) => ({ ...p, masterVolume: v }), false)} color="#ffffff" />
+          <Fader help="Volume fader" height={faderH} value={project.masterVolume} defaultValue={0.9} onStart={beginGesture} onEnd={endGesture} onChange={(v) => update((p) => ({ ...p, masterVolume: v }), false)} color={A("#ffffff")} />
         </View>
       </ScrollView>
 
@@ -85,10 +86,10 @@ function Strip({ track, selected, onSelect, faderH }: { track: Track; selected: 
       <Fader height={faderH} value={track.volume} defaultValue={0.8} color={track.color} onStart={beginGesture} onEnd={endGesture} onChange={(v) => updateTrack(track.id, (t) => ({ ...t, volume: v }), false)} />
       <PanKnob value={track.pan} onStart={beginGesture} onEnd={endGesture} onChange={(pan) => updateTrack(track.id, (t) => ({ ...t, pan }), false)} />
       <View style={styles.ms}>
-        <Pressable ref={muteHelp as never} onPress={() => updateTrack(track.id, (t) => ({ ...t, mute: !t.mute }))} style={[styles.msb, track.mute && { backgroundColor: '#3a6dff' }]}>
+        <Pressable ref={muteHelp as never} onPress={() => updateTrack(track.id, (t) => ({ ...t, mute: !t.mute }))} style={[styles.msb, track.mute && { backgroundColor: A('#3a6dff') }]}>
           <Text style={styles.msText}>M</Text>
         </Pressable>
-        <Pressable ref={soloHelp as never} onPress={() => updateTrack(track.id, (t) => ({ ...t, solo: !t.solo }))} style={[styles.msb, track.solo && { backgroundColor: '#e0b300' }]}>
+        <Pressable ref={soloHelp as never} onPress={() => updateTrack(track.id, (t) => ({ ...t, solo: !t.solo }))} style={[styles.msb, track.solo && { backgroundColor: A('#e0b300') }]}>
           <Text style={styles.msText}>S</Text>
         </Pressable>
       </View>
@@ -101,7 +102,7 @@ function PanKnob({ value, onChange, onStart, onEnd }: { value: number; onChange:
   const label = Math.abs(value) < 0.02 ? 'C' : value < 0 ? `L${Math.round(-value * 100)}` : `R${Math.round(value * 100)}`;
   return (
     <View style={{ width: 76 }}>
-      <Slider compact label="Pan" help="Pan" value={value} min={-1} max={1} defaultValue={0} format={() => label} onChange={(v) => onChange(Math.abs(v) < 0.04 ? 0 : v)} onStart={onStart} onEnd={onEnd} color="#8a8a93" />
+      <Slider compact label="Pan" help="Pan" value={value} min={-1} max={1} defaultValue={0} format={() => label} onChange={(v) => onChange(Math.abs(v) < 0.04 ? 0 : v)} onStart={onStart} onEnd={onEnd} color={A("#8a8a93")} />
     </View>
   );
 }
@@ -165,11 +166,11 @@ function FxEditor({ track, landscape }: { track: Track; landscape: boolean }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   strips: { padding: 8, gap: 8, alignItems: 'flex-start' },
   strip: { width: 92, backgroundColor: C.panel, borderRadius: 10, padding: 6, gap: 5, alignItems: 'center', borderWidth: 1, borderColor: 'transparent', overflow: 'hidden' },
-  stripSel: { borderColor: '#ffffff66' },
-  master: { backgroundColor: '#1f1f25' },
+  stripSel: { borderColor: A('#ffffff66') },
+  master: { backgroundColor: A('#1f1f25') },
   colorTop: { position: 'absolute', top: 0, left: 0, right: 0, height: 4 },
   name: { color: C.text, fontSize: 12, fontWeight: '700', marginTop: 4 },
   small: { color: C.dim, fontSize: 10, fontVariant: ['tabular-nums'] },
@@ -183,4 +184,4 @@ const styles = StyleSheet.create({
   fxBox: { backgroundColor: C.panel, borderRadius: 10, padding: 6, flexDirection: 'row', alignItems: 'center', gap: 6 },
   fxHead: { flexDirection: 'row', gap: 4, alignItems: 'center' },
   fxKnobs: { flex: 1, flexDirection: 'row', justifyContent: 'space-around' },
-});
+}));

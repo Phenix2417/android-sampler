@@ -1,3 +1,4 @@
+import { A, isDark, themed, useScheme } from './src/theme';
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { StatusBar } from "expo-status-bar";
 import { NavigationBar } from "expo-navigation-bar";
@@ -29,18 +30,27 @@ const TABS: { key: Tab; label: string; icon: IconName }[] = [
   { key: "song", label: "Song", icon: "playlist-music" },
 ];
 
+/** The open page, kept when the app redraws for a dark / light switch. */
+let lastTab: Tab = "tracks";
+
 export default function Root() {
+  // Follows the phone's dark / light setting: a switch redraws the app (the project stays).
+  const scheme = useScheme();
   return (
     <SafeAreaProvider>
       <StoreProvider>
-        <App />
+        <App key={scheme} />
       </StoreProvider>
     </SafeAreaProvider>
   );
 }
 
 function App() {
-  const [tab, setTab] = useState<Tab>("tracks");
+  const [tab, setTab0] = useState<Tab>(lastTab);
+  const setTab = (t: Tab) => {
+    lastTab = t;
+    setTab0(t);
+  };
   // For 300 ms after a page opens it ignores touches, so the second tap of a double tap that
   // opened it can't land on it.
   const [opening, setOpening] = useState(true);
@@ -72,7 +82,7 @@ function App() {
       edges={["top", "bottom", "left", "right"]}
     >
       {/* Landscape: no status bar (time, battery) - more room. */}
-      <StatusBar style="light" hidden={width > height} />
+      <StatusBar style={isDark() ? "light" : "dark"} hidden={width > height} />
       {/* Android: hide the system navigation bar (swipe up from the edge to get it back). */}
       <NavigationBar hidden />
       <EngineHost />
@@ -199,7 +209,7 @@ function FloatingBar({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   touchGuard: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 50, elevation: 50 },
   root: { flex: 1, backgroundColor: C.bg },
   content: { flex: 1 },
@@ -211,12 +221,12 @@ const styles = StyleSheet.create({
     width: 44,
     borderRadius: 22,
     paddingVertical: 2,
-    backgroundColor: "#2a2a3199",
+    backgroundColor: A("#2a2a3199"),
     borderWidth: 1,
-    borderColor: "#ffffff26",
+    borderColor: A("#ffffff26"),
     zIndex: 20,
     elevation: 8,
-    shadowColor: "#000",
+    shadowColor: A("#000"),
     shadowOpacity: 0.35,
     shadowRadius: 8,
     shadowOffset: { width: 0, height: 3 },
@@ -229,7 +239,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   barBtnLit: { backgroundColor: C.accent, borderRadius: 20 },
-  barSep: { width: 24, height: 1, backgroundColor: "#ffffff22" },
+  barSep: { width: 24, height: 1, backgroundColor: A("#ffffff22") },
   tabs: {
     flexDirection: "row",
     backgroundColor: C.panel,
@@ -242,4 +252,4 @@ const styles = StyleSheet.create({
     borderBottomColor: C.accent,
     marginBottom: -1,
   },
-});
+}));

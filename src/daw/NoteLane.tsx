@@ -1,3 +1,4 @@
+import { A, themed } from '../theme';
 import React, { useMemo, useRef, useState } from 'react';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Dimensions, LayoutChangeEvent, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -349,21 +350,21 @@ export function NoteLane(props: {
   );
 }
 
-const styles = StyleSheet.create({
-  lane: { height: 130, flexDirection: 'row', backgroundColor: '#16161a', borderTopWidth: 1, borderTopColor: C.line },
+const styles = themed(() => StyleSheet.create({
+  lane: { height: 130, flexDirection: 'row', backgroundColor: A('#16161a'), borderTopWidth: 1, borderTopColor: C.line },
   left: { alignItems: 'center', paddingVertical: 8, borderRightWidth: 1, borderRightColor: C.line },
   arrow: { width: 44, height: 32, borderRadius: 8, backgroundColor: C.raised, alignItems: 'center', justifyContent: 'center' },
-  closed: { height: 22, flexDirection: 'row', alignItems: 'center', backgroundColor: '#16161a', borderTopWidth: 1, borderTopColor: C.line },
+  closed: { height: 22, flexDirection: 'row', alignItems: 'center', backgroundColor: A('#16161a'), borderTopWidth: 1, borderTopColor: C.line },
   arrowSmall: { width: 40, height: 18, borderRadius: 6, backgroundColor: C.raised, alignItems: 'center', justifyContent: 'center' },
   closedLeft: { alignItems: 'center' },
   closedText: { color: C.dim, fontSize: 11, fontWeight: '700', marginLeft: 8 },
   area: { flex: 1, overflow: 'hidden' },
-  vline: { position: 'absolute', top: 0, bottom: 0, width: 1, backgroundColor: '#ffffff12' },
-  vbar: { backgroundColor: '#ffffff33' },
-  mid: { position: 'absolute', left: 0, right: 0, height: 1, backgroundColor: '#ffffff30' },
-  outside: { position: 'absolute', top: 0, bottom: 0, right: -10000, backgroundColor: '#00000088' },
+  vline: { position: 'absolute', top: 0, bottom: 0, width: 1, backgroundColor: A('#ffffff12') },
+  vbar: { backgroundColor: A('#ffffff33') },
+  mid: { position: 'absolute', left: 0, right: 0, height: 1, backgroundColor: A('#ffffff30') },
+  outside: { position: 'absolute', top: 0, bottom: 0, right: -10000, backgroundColor: A('#00000088') },
   stem: { position: 'absolute', width: 3, borderRadius: 1.5 },
-  head: { position: 'absolute', width: 11, height: 11, borderRadius: 6, borderWidth: 1, borderColor: '#ffffff80' },
-  headSel: { borderColor: '#fff', borderWidth: 2 },
-  readout: { position: 'absolute', top: 4, left: 8, color: C.text, fontSize: 12, fontWeight: '800', backgroundColor: '#000a', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6, overflow: 'hidden' },
-});
+  head: { position: 'absolute', width: 11, height: 11, borderRadius: 6, borderWidth: 1, borderColor: A('#ffffff80') },
+  headSel: { borderColor: A('#fff'), borderWidth: 2 },
+  readout: { position: 'absolute', top: 4, left: 8, color: C.text, fontSize: 12, fontWeight: '800', backgroundColor: A('#000a'), paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6, overflow: 'hidden' },
+}));

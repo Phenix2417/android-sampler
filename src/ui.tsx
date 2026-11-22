@@ -5,17 +5,8 @@ import Svg, { Circle, Path } from 'react-native-svg';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import type { ComponentProps } from 'react';
 
-export const C = {
-  bg: '#121214',
-  panel: '#1a1a1e',
-  raised: '#2a2a30',
-  line: '#2c2c33',
-  text: '#ffffff',
-  dim: '#8a8a93',
-  accent: '#ff5c33',
-  accentDim: '#5a3326',
-  rec: '#ff3b30',
-};
+export { C } from './theme';
+import { A, C, themed } from './theme';
 
 export function Button({
   label,
@@ -363,10 +354,10 @@ export function Knob(props: {
       <View style={{ width: size, height: size }} {...responder.panHandlers}>
         <View pointerEvents="none">
           <Svg width={size} height={size}>
-            <Path d={arc(-135, 135)} stroke="#3a3a42" strokeWidth={5} strokeLinecap="round" fill="none" />
+            <Path d={arc(-135, 135)} stroke={A("#3a3a42")} strokeWidth={5} strokeLinecap="round" fill="none" />
             <Path d={arc(origin, angle)} stroke={color} strokeWidth={5} strokeLinecap="round" fill="none" />
-            <Circle cx={c} cy={c} r={r - 8} fill="#2e2e35" />
-            <Path d={`M${c + (r - 16) * Math.cos(ia)} ${c + (r - 16) * Math.sin(ia)} L${c + (r - 9) * Math.cos(ia)} ${c + (r - 9) * Math.sin(ia)}`} stroke="#fff" strokeWidth={3} strokeLinecap="round" />
+            <Circle cx={c} cy={c} r={r - 8} fill={A("#2e2e35")} />
+            <Path d={`M${c + (r - 16) * Math.cos(ia)} ${c + (r - 16) * Math.sin(ia)} L${c + (r - 9) * Math.cos(ia)} ${c + (r - 9) * Math.sin(ia)}`} stroke={A("#fff")} strokeWidth={3} strokeLinecap="round" />
           </Svg>
         </View>
       </View>
@@ -380,7 +371,7 @@ export function Knob(props: {
   );
 }
 
-export const ui = StyleSheet.create({
+export const ui = themed(() => StyleSheet.create({
   row: { flexDirection: 'row', gap: 8, flexWrap: 'wrap', alignItems: 'center' },
   button: { backgroundColor: C.raised, paddingVertical: 10, paddingHorizontal: 14, borderRadius: 8, alignItems: 'center', justifyContent: 'center', minHeight: 40 },
   small: { paddingVertical: 6, paddingHorizontal: 10, minHeight: 32 },
@@ -400,10 +391,10 @@ export const ui = StyleSheet.create({
   sliderCompact: { gap: 4, alignSelf: 'stretch' },
   knobWrap: { alignItems: 'center', minWidth: 64 },
   knobWrapActive: { zIndex: 10, elevation: 10 },
-  knobBubble: { position: 'absolute', minWidth: 96, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 12, backgroundColor: '#2c2c33', borderWidth: 1, borderColor: '#ffffff30', alignItems: 'center', shadowColor: '#000', shadowOpacity: 0.5, shadowRadius: 12, shadowOffset: { width: 0, height: 4 }, elevation: 12 },
+  knobBubble: { position: 'absolute', minWidth: 96, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 12, backgroundColor: A('#2c2c33'), borderWidth: 1, borderColor: A('#ffffff30'), alignItems: 'center', shadowColor: A('#000'), shadowOpacity: 0.5, shadowRadius: 12, shadowOffset: { width: 0, height: 4 }, elevation: 12 },
   knobBubbleLabel: { color: C.dim, fontSize: 11, fontWeight: '600' },
   knobBubbleValue: { fontSize: 22, fontWeight: '800', fontVariant: ['tabular-nums'] },
-  knobBubbleTail: { position: 'absolute', bottom: -6, width: 12, height: 12, backgroundColor: '#2c2c33', borderRightWidth: 1, borderBottomWidth: 1, borderColor: '#ffffff30', transform: [{ rotate: '45deg' }] },
+  knobBubbleTail: { position: 'absolute', bottom: -6, width: 12, height: 12, backgroundColor: A('#2c2c33'), borderRightWidth: 1, borderBottomWidth: 1, borderColor: A('#ffffff30'), transform: [{ rotate: '45deg' }] },
   knobValue: { color: C.text, fontSize: 12, fontWeight: '600', fontVariant: ['tabular-nums'], marginTop: 2 },
   knobLabel: { color: C.dim, fontSize: 11 },
   sliderHead: { flexDirection: 'row', justifyContent: 'space-between' },
@@ -413,5 +404,5 @@ export const ui = StyleSheet.create({
   sliderFill: { position: 'absolute', left: 0, top: 0, bottom: 0, opacity: 0.85 },
   fader: { width: 36, borderRadius: 8, backgroundColor: C.raised, overflow: 'hidden', alignSelf: 'center' },
   faderFill: { position: 'absolute', left: 0, right: 0, bottom: 0, opacity: 0.7 },
-  faderCap: { position: 'absolute', left: 0, right: 0, height: 4, backgroundColor: '#fff', marginBottom: -2 },
-});
+  faderCap: { position: 'absolute', left: 0, right: 0, height: 4, backgroundColor: A('#fff'), marginBottom: -2 },
+}));
