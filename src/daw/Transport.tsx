@@ -124,9 +124,10 @@ function Tempo({ vertical }: { vertical?: boolean }) {
         }}
         accessibilityRole="button"
         accessibilityLabel={`Tempo ${project.bpm}`}
-        style={({ pressed }) => [styles.lcd, pressed && { opacity: 0.7 }]}
+        hitSlop={6}
+        style={({ pressed }) => [styles.lcdBare, pressed && { opacity: 0.6 }]}
       >
-        <LcdNumber value={project.bpm} height={20} />
+        <LcdNumber value={project.bpm} height={20} ink={C.text.length === 7 ? C.text : '#ffffff'} />
       </Pressable>
       <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
         <Pressable style={StyleSheet.absoluteFill} onPress={() => setOpen(false)}>
@@ -513,6 +514,7 @@ const styles = themed(() => StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  lcdBare: { paddingHorizontal: 4, paddingVertical: 6, alignItems: "center", justifyContent: "center" },
   lcdBig: { flexDirection: "row", alignItems: "flex-end", gap: 8, paddingVertical: 10 },
   lcdUnit: { color: LCD_INK, fontSize: 11, fontWeight: "800", marginBottom: 2 },
   tempoBubble: {

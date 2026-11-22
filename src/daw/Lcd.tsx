@@ -25,9 +25,8 @@ const DIGITS: Record<string, string> = {
 
 export const LCD_GLASS = '#a9b597';
 export const LCD_INK = '#1c2316';
-const LCD_GHOST = '#1c231614';
 
-function Digit({ ch, h }: { ch: string; h: number }) {
+function Digit({ ch, h, ink }: { ch: string; h: number; ink: string }) {
   const w = h * 0.55;
   const t = h * 0.12; // segment thickness
   const g = t * 0.18; // gap at the joints
@@ -49,19 +48,19 @@ function Digit({ ch, h }: { ch: string; h: number }) {
   return (
     <Svg width={w + h * 0.08} height={h} viewBox={`${-h * 0.08} 0 ${w + h * 0.08} ${h}`}>
       {Object.entries(segs).map(([k, pts]) => (
-        <Polygon key={k} points={pts} fill={on.includes(k) ? LCD_INK : LCD_GHOST} transform={`skewX(-6) translate(${h * 0.05} 0)`} />
+        <Polygon key={k} points={pts} fill={on.includes(k) ? ink : ink + '14'} transform={`skewX(-6) translate(${h * 0.05} 0)`} />
       ))}
     </Svg>
   );
 }
 
 /** A number on calculator-style digits, right-aligned in `width` digit places. */
-export function LcdNumber({ value, digits = 3, height = 22 }: { value: number | string; digits?: number; height?: number }) {
+export function LcdNumber({ value, digits = 3, height = 22, ink = LCD_INK }: { value: number | string; digits?: number; height?: number; ink?: string }) {
   const s = String(value).padStart(digits, ' ').slice(-digits);
   return (
     <View style={{ flexDirection: 'row', gap: height * 0.12 }}>
       {s.split('').map((ch, i) => (
-        <Digit key={i} ch={ch} h={height} />
+        <Digit key={i} ch={ch} h={height} ink={ink} />
       ))}
     </View>
   );
