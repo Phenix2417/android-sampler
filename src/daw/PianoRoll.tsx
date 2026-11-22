@@ -710,6 +710,22 @@ function Editor({
             ))}
             <ClipPlayhead clipStart={clip.start} clipLength={clip.length} ppt={ppt} scrollX={scroll.x} mirrorOn={!hideGhost} />
           </View>
+          <MiniMap
+            notes={clip.notes}
+            length={clip.length}
+            rows={rows}
+            rowH={rowH}
+            ppt={ppt}
+            scroll={scroll}
+            view={size}
+            colorOf={(p) => (drum ? padColor(track, p) : SYNTH_NOTE_COLOR)}
+            onJump={(x, y) =>
+              setScroll({
+                x: Math.max(0, Math.min(maxScrollX(), x - size.w / ppt / 2)),
+                y: Math.max(0, Math.min(Math.max(0, rows.length * rowH - size.h), y - size.h / 2)),
+              })
+            }
+          />
           {box ? (
             <View
               pointerEvents="none"
@@ -807,6 +823,80 @@ function Editor({
   );
 }
 
+/**
+ * A small map of the whole part in the grid's top-right corner: every note as a dot-line, and a
+ * frame for what is on screen. Tap or drag on it to jump there.
+ */
+function MiniMap(props: {
+  notes: Note[];
+  length: number;
+  rows: number[];
+  rowH: number;
+  ppt: number;
+  scroll: { x: number; y: number };
+  view: { w: number; h: number };
+  colorOf: (pitch: number) => string;
+  onJump: (tick: number, y: number) => void;
+}) {
+  const W = 96;
+  const H = Math.min(120, Math.max(48, props.rows.length * 4));
+  const help = useHelp('Mini map');
+  const live = useRef(props);
+  live.current = props;
+  const start = useRef({ x: 0, y: 0 });
+  const jump = (lx: number, ly: number) => {
+    const p = live.current;
+    p.onJump((Math.max(0, Math.min(W, lx)) / W) * p.length, (Math.max(0, Math.min(H, ly)) / H) * p.rows.length * p.rowH);
+  };
+  const responder = useMemo(
+    () =>
+      PanResponder.create({
+        onStartShouldSetPanResponder: () => true,
+        onMoveShouldSetPanResponder: () => true,
+        onPanResponderTerminationRequest: () => false,
+        onPanResponderGrant: (e) => {
+          start.current = { x: e.nativeEvent.locationX, y: e.nativeEvent.locationY };
+          jump(start.current.x, start.current.y);
+        },
+        onPanResponderMove: (_e, g) => jump(start.current.x + g.dx, start.current.y + g.dy),
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
+  const { length, rows, rowH, ppt, scroll, view } = props;
+  if (!length || !rows.length || !view.w) return null;
+  const totalH = rows.length * rowH;
+  const fx = W / length;
+  const fy = H / rows.length;
+  return (
+    <View ref={help as never} accessibilityLabel="Mini map" style={[styles.mini, { width: W, height: H }]} {...responder.panHandlers}>
+      <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+        {props.notes.map((n) => {
+          const r = rows.indexOf(n.pitch);
+          if (r < 0 || n.tick >= length) return null;
+          return (
+            <View
+              key={n.id}
+              style={{ position: 'absolute', left: n.tick * fx, top: r * fy, width: Math.max(2, Math.min(n.length, length - n.tick) * fx), height: Math.max(2, fy), backgroundColor: props.colorOf(n.pitch) }}
+            />
+          );
+        })}
+        <View
+          style={[
+            styles.miniView,
+            {
+              left: Math.max(0, scroll.x * fx),
+              top: Math.max(0, (scroll.y / totalH) * H),
+              width: Math.min(W, (view.w / ppt) * fx),
+              height: Math.min(H, (view.h / totalH) * H),
+            },
+          ]}
+        />
+      </View>
+    </View>
+  );
+}
+
 function ClipPlayhead({ clipStart, clipLength, ppt, scrollX, mirrorOn }: { clipStart: number; clipLength: number; ppt: number; scrollX: number; mirrorOn: boolean }) {
   const [pos, setPos] = useState<{ x: number; mirror: number | null } | null>(null);
   const live = useRef({ clipStart, clipLength, ppt, scrollX });
@@ -840,6 +930,8 @@ const styles = StyleSheet.create({
   lenHandle: { position: 'absolute', width: 30, height: 30, borderRadius: 15, borderWidth: 2, borderColor: '#fff', alignItems: 'center', justifyContent: 'center' },
   stackDots: { position: 'absolute', flexDirection: 'row', gap: 2 },
   stackDot: { width: 4, height: 4, borderRadius: 2, backgroundColor: '#fff', shadowColor: '#000', shadowOpacity: 0.8, shadowRadius: 1.5, shadowOffset: { width: 0, height: 0 } },
+  mini: { position: 'absolute', top: 6, right: 6, borderRadius: 6, borderWidth: 1, borderColor: '#ffffff40', backgroundColor: '#000000a8', overflow: 'hidden' },
+  miniView: { position: 'absolute', borderWidth: 1.5, borderColor: '#ffffffcc', borderRadius: 2 },
   selBox: { position: 'absolute', borderWidth: 1.5, borderColor: '#ffffffcc', backgroundColor: '#ffffff1f' },
   moveHandle: { position: 'absolute', width: 30, height: 30, borderRadius: 15, borderWidth: 2, borderColor: '#fff', alignItems: 'center', justifyContent: 'center' },
   rulerRow: { flexDirection: 'row', height: RULER_H },

@@ -88,6 +88,7 @@ export const HELP: Record<string, { title: string; text: string }> = {
   'Note tune': { title: 'Tune', text: 'Fine pitch of this note, in cents (−50…+50).' },
   'Knob Pan': { title: 'Pan', text: 'Left / right position of this note.' },
   'Note length': { title: 'Length', text: 'Drag sideways to make the selected note longer or shorter, by grid steps.' },
+  'Mini map': { title: 'Map', text: 'The whole part in small: each note, and a frame around what is on screen. Tap or drag on it to go there.' },
   'Note move': { title: 'Move', text: 'Drag to move the selected note: sideways in time (by grid steps), up and down in pitch.' },
   'Note shorter': { title: 'Shorter', text: 'Makes the note one grid step shorter.' },
   'Note longer': { title: 'Longer', text: 'Makes the note one grid step longer.' },
