@@ -631,7 +631,10 @@ function ChopPanel({ track, landscape }: { track: Track; landscape: boolean }) {
     // A pad of another sample: that sample comes on screen and the hit works the same there.
     const g = groupOf(pad);
     const gsrc = g ? g.src : track.pads[pad]?.label ? pad : -1;
-    if (gsrc >= 0 && gsrc !== src && !(pass.current && pad === src + N)) {
+    // (The pad right after the last slice is the NEXT pad while a pass plays, unless another
+    // sample already sits there: then it switches to that sample like any other pad.)
+    const nextIsFree = src + N < MAX_SLICES && !track.pads[src + N]?.label;
+    if (gsrc >= 0 && gsrc !== src && !(pass.current && pad === src + N && nextIsFree)) {
       stop();
       setCur(gsrc);
       setSel(pad - gsrc);
