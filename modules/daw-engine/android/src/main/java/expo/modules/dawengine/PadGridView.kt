@@ -107,7 +107,7 @@ class PadGridView(context: Context, appContext: AppContext) : ExpoView(context, 
         pressedCount[pad] > 0 -> light ?: Color.rgb(255, 92, 51)
         mode == 3 && light != null -> light
         mode == 2 && light != null -> dim(light)
-        mode == 1 -> Color.rgb(42, 42, 48)
+        mode == 1 -> Color.rgb(32, 32, 36)
         mode == 4 -> Color.rgb(43, 43, 49)
         label.isNotEmpty() -> Color.rgb(58, 58, 64)
         else -> Color.rgb(32, 32, 36)

@@ -14,7 +14,7 @@ export function padFill(pressed: boolean, label: string, color: string | undefin
   if (pressed) return c || '#ff5c33';
   if (mode === LIGHT_BRIGHT && c) return c;
   if (mode === LIGHT_DIM && c) return dim(c);
-  if (mode === LIGHT_OFF) return '#2a2a30'; // empty pad: dark grey
+  if (mode === LIGHT_OFF) return '#202024'; // empty pad: same dark grey as the drum view
   if (mode === LIGHT_NEXT) return '#2b2b31';
   return label ? '#3a3a40' : '#202024';
 }
