@@ -52,7 +52,7 @@ export const HELP: Record<string, { title: string; text: string }> = {
   Split: { title: 'Split', text: 'Cuts the selected slice in half, making two slices.' },
   Merge: { title: 'Merge', text: 'Joins the selected slice to the one before it.' },
   Extract: { title: 'Extract', text: 'Copies the selected slice to the first empty pad as its own sample. The chop stays as it is.' },
-  Erase: { title: 'Erase', text: 'While lit, tapping a slice pad removes that slice (it joins the one before).' },
+  Erase: { title: 'Erase', text: 'While lit, tapping a slice pad removes that slice (it joins the one before). Tapping the sample’s first pad erases the whole sample with all its slices.' },
   LOAD: { title: 'Load', text: 'Loads an audio file onto the selected pad.' },
   'SAMPLE EDIT': { title: 'Sample edit', text: 'Opens the trim editor for the selected pad.' },
   EDIT: { title: 'Sample edit', text: 'Opens the trim editor for the selected pad.' },

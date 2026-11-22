@@ -9,7 +9,7 @@ import { detectTransients, type Slice } from '../chop';
 import { SampleEditor } from '../SampleEditor';
 import { Button, C, Knob, Slider, ui } from '../ui';
 import { Waveform } from '../Waveform';
-import { addAudioClip, hasPads, AudioClip, ChopState, ChopType, framesToTicks, PadState, RAINBOW, Track, uid } from './model';
+import { addAudioClip, hasPads, AudioClip, ChopState, ChopType, emptyPad, framesToTicks, PadState, RAINBOW, Track, uid } from './model';
 import { LIGHT_BRIGHT, LIGHT_DIM, LIGHT_NEXT, LIGHT_OFF } from '../../modules/daw-engine/padLights';
 import { getTransportNow, KIT_NAMES, useStore } from './store';
 import { SYNTH_DEFAULT, SYNTH_PARAMS, SYNTH_PRESETS, WAVE_NAMES } from './synth';
@@ -662,8 +662,21 @@ function ChopPanel({ track, landscape }: { track: Track; landscape: boolean }) {
     }
     if (!hasSample || p < 0) return;
     if (erase) {
-      // ERASE + pad: the slice merges into the previous one.
+      // ERASE + pad: the slice merges into the previous one; on slice 1 (the sample's pad) the
+      // whole sample goes, with all its slices.
       if (p > 0 && p < N) commit({ type: 'manual', markers: chop.markers.filter((_, i) => i !== p) });
+      else if (p === 0) {
+        stop();
+        for (let i = 0; i < N; i++) Daw.clearPad(track.slot, src + i);
+        updateTrack(track.id, (t) => ({
+          ...t,
+          chop: undefined,
+          chops: (t.chops ?? []).filter((x) => x.src !== src),
+          pads: t.pads.map((q, k) => (k >= src && k < src + N ? { ...emptyPad(), version: q.version + 1 } : q)),
+        }));
+        setSel(0);
+        setErase(false);
+      }
       return;
     }
     if (chop.type === 'manual') {
