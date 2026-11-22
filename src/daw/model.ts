@@ -97,6 +97,8 @@ export type ChopState = {
   threshold: number; // 0-100
   /** pads[0].version this chop belongs to (a new sample on pad 1 starts a new chop). */
   version: number;
+  /** Kept colour for the slices (when the first pad moved on, e.g. slice 1 erased). */
+  color?: string;
 };
 
 /**
@@ -158,7 +160,7 @@ export const hasSound = (p: PadState) => p.label !== '';
 export const padColor = (t: Track, pitch: number) => {
   const k = pitch - 36;
   const g = t.chops?.find((c) => k >= c.src && k < c.src + c.markers.length);
-  if (g) return t.pads[g.src]?.color ?? RAINBOW[g.src % RAINBOW.length];
+  if (g) return g.color ?? t.pads[g.src]?.color ?? RAINBOW[g.src % RAINBOW.length];
   return t.pads[k]?.color ?? EMPTY_PAD_COLOR;
 };
 

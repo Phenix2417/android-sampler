@@ -662,12 +662,23 @@ function ChopPanel({ track, landscape }: { track: Track; landscape: boolean }) {
     }
     if (!hasSample || p < 0) return;
     if (erase) {
-      // ERASE + pad: the slice merges into the previous one. Slice 1 is cut away instead: slice 2
-      // becomes slice 1, every other mark stays. A sample with one slice goes completely.
+      // ERASE + pad: the slice merges into the previous one. Slice 1 is cut away instead: its pad
+      // empties, slice 2 (on its same pad) becomes the first slice, every other mark and pad stays.
+      // A sample with one slice goes completely.
       if (p > 0 && p < N) commit({ type: 'manual', markers: chop.markers.filter((_, i) => i !== p) });
       else if (p === 0 && N > 1) {
-        commit({ type: 'manual', markers: chop.markers.slice(1) });
+        stop();
+        Daw.clearPad(track.slot, src);
+        const color = chop.color ?? track.pads[src]?.color ?? RAINBOW[src % RAINBOW.length];
+        updateTrack(track.id, (t) => ({
+          ...t,
+          chop: undefined,
+          chops: [...(t.chops ?? []).filter((x) => x.src !== src), { ...chop, src: src + 1, markers: chop.markers.slice(1), color }],
+          pads: t.pads.map((q, k) => (k === src ? { ...emptyPad(), version: q.version + 1 } : q)),
+        }));
+        setCur(src + 1);
         setSel(0);
+        setErase(false);
       } else if (p === 0) {
         stop();
         for (let i = 0; i < N; i++) Daw.clearPad(track.slot, src + i);
@@ -737,9 +748,9 @@ function ChopPanel({ track, landscape }: { track: Track; landscape: boolean }) {
   // Slices of one sample share its colour (the first pad's).
   const lightColors = track.pads.map((q, k) => {
     if (!q.label) return '';
-    const g = groupOf(k) ?? (k >= src && k < src + N && valid ? { src } : undefined);
+    const g: { src: number; color?: string } | undefined = groupOf(k) ?? (k >= src && k < src + N && valid ? { src, color: chop.color } : undefined);
     const p0 = g ? g.src : k;
-    return track.pads[p0]?.color ?? RAINBOW[p0 % RAINBOW.length];
+    return g?.color ?? track.pads[p0]?.color ?? RAINBOW[p0 % RAINBOW.length];
   });
   const lightModes = track.pads.map((_, k) => {
     const i = k - src;
