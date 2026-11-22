@@ -662,10 +662,13 @@ function ChopPanel({ track, landscape }: { track: Track; landscape: boolean }) {
     }
     if (!hasSample || p < 0) return;
     if (erase) {
-      // ERASE + pad: the slice merges into the previous one; on slice 1 (the sample's pad) the
-      // whole sample goes, with all its slices.
+      // ERASE + pad: the slice merges into the previous one. Slice 1 is cut away instead: slice 2
+      // becomes slice 1, every other mark stays. A sample with one slice goes completely.
       if (p > 0 && p < N) commit({ type: 'manual', markers: chop.markers.filter((_, i) => i !== p) });
-      else if (p === 0) {
+      else if (p === 0 && N > 1) {
+        commit({ type: 'manual', markers: chop.markers.slice(1) });
+        setSel(0);
+      } else if (p === 0) {
         stop();
         for (let i = 0; i < N; i++) Daw.clearPad(track.slot, src + i);
         updateTrack(track.id, (t) => ({
