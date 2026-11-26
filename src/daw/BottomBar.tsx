@@ -248,8 +248,8 @@ export function BarMenu({ label, value, options, onPick, current = value, list =
 
 export const BarSpacer = () => <View style={{ flex: 1 }} />;
 
-/** Zoom levels: 1x = fully zoomed out, then 1.5x, 2x, 3x, 4x (as far as the page zooms). */
-const ZOOM_STEPS = [1, 1.5, 2, 3, 4];
+/** Zoom levels: 1x = fully zoomed out, then 2x … 7x (as far as the page zooms). */
+const ZOOM_STEPS = [1, 2, 3, 4, 5, 6, 7];
 /**
  * Last on every tool bar: a tap opens the zoom levels (pages that zoom) and Full screen in a
  * bubble right above it.
@@ -263,7 +263,7 @@ function BarZoom() {
   const [at, setAt] = useState<{ right: number; bottom: number } | null>(null);
   const [open, setOpen] = useState(false);
   const { width: winW, height: winH } = useWindowDimensions();
-  const r = open && hasZoom ? zoomRange() : null;
+  const r = hasZoom ? zoomRange() : null;
   const steps = r ? ZOOM_STEPS.filter((k) => k === 1 || r.min * k <= r.max * 1.001) : [];
   const now = r ? r.value / r.min : 1;
   // The level closest to the current zoom is lit.
@@ -288,7 +288,8 @@ function BarZoom() {
         }}
         style={({ pressed }) => [styles.erase, (pressed || open) && { opacity: 0.6 }]}
       >
-        <MaterialCommunityIcons name={focus.on ? 'fullscreen-exit' : 'magnify'} size={20} color={C.text} />
+        {/* Shows the current zoom level (pages without zoom: the full screen icon). */}
+        {r ? <Text style={styles.toggleText}>{`${nearest}x`}</Text> : <MaterialCommunityIcons name={focus.on ? 'fullscreen-exit' : 'fullscreen'} size={20} color={C.text} />}
         <MenuArrow />
       </Pressable>
       <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
