@@ -6,8 +6,7 @@ import React from 'react';
 import { PanResponder, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { Daw, IS_EXPO_GO, Keyboard, PAD_BASE_NOTE, PadGrid, useEngineCacheVersion } from '../../modules/daw-engine';
-import { detectTransients, type Slice } from '../chop';
-import { SampleEditor } from '../SampleEditor';
+import { detectTransients } from '../chop';
 import { Button, C, Knob, Slider, ui } from '../ui';
 import { Waveform } from '../Waveform';
 import { addAudioClip, hasPads, AudioClip, ChopState, ChopType, emptyPad, framesToTicks, PadState, RAINBOW, Track, uid } from './model';
@@ -98,11 +97,10 @@ function SamplerPanel({ track }: { track: Track }) {
   const mode = usePanelMode();
   const toggle = usePanelToggle();
   const editingPage = usePanelEditing();
-  const { updateTrack, update, beginGesture, endGesture } = useStore();
+  const { updateTrack, beginGesture, endGesture } = useStore();
   // The selected pad is kept per track, so the pads and the edit page show the same one.
   const [selected, setSelected] = useShared(`${track.id}:pad`, 0);
   const [loading, setLoading] = useState(false);
-  const [editing, setEditing] = useState(false);
   const screenHelp = useHelp('Screen');
   const padsHelp = useHelp('Pads');
   const pad = track.pads[selected];
@@ -129,33 +127,6 @@ function SamplerPanel({ track }: { track: Track }) {
     const names = await Daw.loadDefaultKit(track.slot);
     updateTrack(track.id, (t) => ({ ...t, pads: t.pads.map((p, i) => (names[i] ? { ...p, label: names[i] ?? KIT_NAMES[i], start: 0, end: -1, chop: [0], version: p.version + 1 } : p)) }));
   };
-
-  const assignSlices = (slices: Slice[], firstPad: number) => {
-    const src = track.pads[selected];
-    const base = src.label.replace(/ \d+$/, '') || `Pad ${selected + 1}`;
-    slices.forEach((_, i) => {
-      const dst = firstPad + i;
-      if (dst !== selected) Daw.copyPad(track.slot, selected, dst);
-    });
-    update((p) => ({
-      ...p,
-      tracks: p.tracks.map((t) =>
-        t.id !== track.id
-          ? t
-          : {
-              ...t,
-              pads: t.pads.map((pd, k) => {
-                const i = k - firstPad;
-                if (i < 0 || i >= slices.length) return pd;
-                return { ...pd, label: `${base} ${i + 1}`, start: slices[i].start, end: slices[i].end, gain: 1, pitch: 0, gate: false, mono: true, chop: k === selected ? src.chop : [0], version: pd.version + 1 };
-              }),
-            },
-      ),
-    }));
-    setEditing(false);
-    setSelected(firstPad);
-  };
-
   const hasSample = pad.label !== '';
   const cacheVersion = useEngineCacheVersion();
   const info0 = useMemo(() => Daw.getSampleInfo(track.slot, selected), [track.slot, selected, pad.version, cacheVersion]);
@@ -446,7 +417,7 @@ function SamplerPanel({ track }: { track: Track }) {
       {/* ---- function buttons ---- */}
       <View style={[styles.funcs, styles.funcsOneRow, fixedPads && styles.funcsBottom, mode === 'sample' && { display: 'none' }]}>
         <MpcButton compact={landscape} label={loading ? 'LOADING' : 'LOAD'} onPress={load} disabled={loading} />
-        <MpcButton compact={landscape} label="SAMPLE EDIT" led={editingPage} onPress={() => (toggle ? toggle() : setEditing(true))} onLongPress={() => setEditing(true)} disabled={!hasSample && !editingPage} />
+        <MpcButton compact={landscape} label="SAMPLE EDIT" led={editingPage} onPress={() => toggle?.()} disabled={!hasSample && !editingPage} />
         <MpcButton compact={landscape} label="NOTE ON" led={pad.gate} onPress={() => setPad(selected, { gate: !pad.gate })} disabled={!hasSample} />
         <MpcButton compact={landscape} label="CHOKE" led={pad.mono} onPress={() => setPad(selected, { mono: !pad.mono })} disabled={!hasSample} />
         <MpcButton
@@ -469,19 +440,6 @@ function SamplerPanel({ track }: { track: Track }) {
         </View>
       ) : null}
 
-      <SampleEditor
-        visible={editing}
-        slot={track.slot}
-        pad={selected}
-        padState={pad}
-        version={pad.version}
-        chopMarkers={pad.chop}
-        onChopMarkersChange={(chop) => setPad(selected, { chop })}
-        onTrim={(s, e) => setPad(selected, { start: s, end: e })}
-        onAssign={assignSlices}
-        canChop={false}
-        onClose={() => setEditing(false)}
-      />
     </View>
   );
 }
