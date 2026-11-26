@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { A, themed } from '../theme';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 
@@ -21,17 +22,26 @@ const pct = (v: number) => `${Math.round(v * 100)}%`;
 const hz = (v: number) => (v >= 1000 ? `${(v / 1000).toFixed(1)} kHz` : `${Math.round(v)} Hz`);
 const db = (v: number) => (v <= 0.0001 ? '-∞' : `${(20 * Math.log10(v / 0.8)).toFixed(1)} dB`);
 
-export function Mixer() {
+/**
+ * rack: the channel strips (control surface, bottom half); controls: the selected track's name
+ * and effects (top half). Without a part: both, stacked.
+ */
+export function Mixer({ part }: { part?: 'rack' | 'controls' } = {}) {
   const { project, update, updateTrack, selectedTrackId, selectTrack, beginGesture, endGesture } = useStore();
   const track = project.tracks.find((t) => t.id === selectedTrackId);
   // Everything fits on one screen. Landscape: strips on the left, the track's FX on the right.
   const { width: winW, height: winH } = useWindowDimensions();
   const landscape = winW > winH;
-  const faderH = landscape ? Math.max(50, winH - 300) : 120;
+  // The rack alone: the faders take all the height there is.
+  const [rackH, setRackH] = useState(0);
+  const faderH = part === 'rack' && rackH ? Math.max(50, rackH - 190) : landscape ? Math.max(50, winH - 300) : 120;
+  const showRack = part !== 'controls';
+  const showControls = part !== 'rack';
 
   return (
     <View style={[{ flex: 1 }, landscape && { flexDirection: 'row' }]}>
-      <ScrollView horizontal style={{ flexGrow: 0, flexShrink: 1 }} contentContainerStyle={styles.strips}>
+      {showRack ? (
+      <ScrollView horizontal style={part === 'rack' ? { flex: 1 } : { flexGrow: 0, flexShrink: 1 }} contentContainerStyle={styles.strips} onLayout={part === 'rack' ? (e) => setRackH(e.nativeEvent.layout.height) : undefined}>
         {project.tracks.map((t) => (
           <Strip key={t.id} track={t} selected={t.id === selectedTrackId} onSelect={() => selectTrack(t.id)} faderH={faderH} />
         ))}
@@ -41,9 +51,10 @@ export function Mixer() {
           <Fader help="Volume fader" height={faderH} value={project.masterVolume} defaultValue={0.9} onStart={beginGesture} onEnd={endGesture} onChange={(v) => update((p) => ({ ...p, masterVolume: v }), false)} color={A("#ffffff")} />
         </View>
       </ScrollView>
+      ) : null}
 
-      {track ? (
-        <View style={[styles.inspector, landscape && { flex: 1, paddingRight: 60 }]}>
+      {track && showControls ? (
+        <ScrollView style={{ flex: 1 }} contentContainerStyle={[styles.inspector, part === 'controls' && { paddingTop: 8 }, landscape && part !== 'controls' && { paddingRight: 60 }]}>
           <View style={ui.row}>
             <View style={[styles.swatch, { backgroundColor: track.color }]} />
             <TextInput
@@ -64,7 +75,7 @@ export function Mixer() {
             />
           </View>
           <FxEditor track={track} landscape={landscape} />
-        </View>
+        </ScrollView>
       ) : null}
     </View>
   );

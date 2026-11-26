@@ -101,11 +101,12 @@ function App() {
         <View style={[styles.split, landscape && styles.splitRow]}>
           {/* ---- main view: tracks, piano roll, song ---- */}
           {/* Edit (scissors / knobs): the top half shows the sound's screen; the pads stay below. */}
-          {editing && !focus && control !== "mixer" ? (
+          {/* Mixer: the top half shows the selected track's controls (name, effects); the rack below. */}
+          {(editing || control === "mixer") && !focus ? (
             <View style={styles.half}>
               <View style={styles.content}>
-                <HelpArea k="Page Instrument" style={{ flex: 1 }}>
-                  <InstrumentPanel screen />
+                <HelpArea k={control === "mixer" ? "Page Mixer" : "Page Instrument"} style={{ flex: 1 }}>
+                  {control === "mixer" ? <Mixer part="controls" /> : <InstrumentPanel screen />}
                 </HelpArea>
               </View>
             </View>
@@ -141,7 +142,7 @@ function App() {
               {tabs(CONTROL, control, setControl)}
               <View style={styles.content}>
                 <HelpArea k={`Page ${label(control)}`} style={{ flex: 1 }}>
-                  {control === "mixer" ? <Mixer /> : <InstrumentPanel split editing={editing} onToggleEdit={() => setEditing((e) => !e)} />}
+                  {control === "mixer" ? <Mixer part="rack" /> : <InstrumentPanel split editing={editing} onToggleEdit={() => setEditing((e) => !e)} />}
                 </HelpArea>
                 {controlOpening ? <View style={styles.touchGuard} onStartShouldSetResponder={() => true} onResponderTerminationRequest={() => false} /> : null}
               </View>
