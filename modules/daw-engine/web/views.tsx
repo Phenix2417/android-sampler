@@ -97,7 +97,7 @@ export function PadGrid({ slot, labels, selectedPad = -1, onPadDown, onPadUp, li
 const WHITE_STEPS = [0, 2, 4, 5, 7, 9, 11];
 const HAS_BLACK = [true, true, false, true, true, true, false];
 
-export function Keyboard({ slot, baseNote, octaves = 2, style, scale, chord, chordSteps, strum = 0, arp = 0, arpStep, arpOctaves, arpPattern, rows = 1, lit: litFromProps }: KeyboardProps) {
+export function Keyboard({ slot, baseNote, octaves = 2, style, scale, chord, chordSteps, strum = 0, arp = 0, arpStep, arpOctaves, arpPattern, rows = 1, lit: litFromProps, marks }: KeyboardProps) {
   const ref = useRef<HTMLDivElement>(null);
   // Each finger: the key it is on and the notes that key plays (a chord plays several).
   const pointers = useRef(new Map<number, { key: number; notes: number[]; played: number[]; timers: ReturnType<typeof setTimeout>[]; arp?: boolean }>());
@@ -223,6 +223,7 @@ export function Keyboard({ slot, baseNote, octaves = 2, style, scale, chord, cho
             const n = whiteNote(i) + off;
             return (
               <div key={`w${i}`} style={{ position: 'absolute', left: `${i * ww}%`, width: `calc(${ww}% - 2px)`, top: 0, bottom: 0, marginLeft: 1, borderRadius: 4, background: keyColor(n, inScale(n, scale) ? A('#e8e8ec') : A('#8e8e96')) }}>
+                {marks?.[n % 12] ? <span style={{ position: 'absolute', bottom: '22%', width: '100%', textAlign: 'center', fontSize: 13, fontWeight: 800, color: '#ff5c33', fontFamily: 'system-ui, sans-serif' }}>{marks[n % 12]}</span> : null}
                 {(n - baseNote) % 12 === 0 ? (
                   <span style={{ position: 'absolute', bottom: 6, width: '100%', textAlign: 'center', fontSize: 10, color: A('#6e6e78'), fontFamily: 'system-ui, sans-serif' }}>
                     C{Math.floor(n / 12) - 1}
@@ -235,7 +236,9 @@ export function Keyboard({ slot, baseNote, octaves = 2, style, scale, chord, cho
             if (!HAS_BLACK[i % 7]) return null;
             const n = whiteNote(i) + 1 + off;
             return (
-              <div key={`b${i}`} style={{ position: 'absolute', left: `${(i + 1) * ww - ww * 0.31}%`, width: `${ww * 0.62}%`, top: 0, height: '60%', borderRadius: 4, background: keyColor(n, inScale(n, scale) ? A('#1e1e22') : A('#55555c')), pointerEvents: 'none' }} />
+              <div key={`b${i}`} style={{ position: 'absolute', left: `${(i + 1) * ww - ww * 0.31}%`, width: `${ww * 0.62}%`, top: 0, height: '60%', borderRadius: 4, background: keyColor(n, inScale(n, scale) ? A('#1e1e22') : A('#55555c')), pointerEvents: 'none' }}>
+                {marks?.[n % 12] ? <span style={{ position: 'absolute', bottom: 6, width: '100%', textAlign: 'center', fontSize: 11, fontWeight: 800, color: '#ff8a66', fontFamily: 'system-ui, sans-serif' }}>{marks[n % 12]}</span> : null}
+              </div>
             );
           })}
             </div>

@@ -35,6 +35,20 @@ class KeyboardView(context: Context, appContext: AppContext) : ExpoView(context,
       field = value
       invalidate()
     }
+  /** A label per pitch class (C … B; "" = none), drawn on every key of that note. */
+  var marks: List<String> = emptyList()
+    set(value) {
+      if (field == value) return
+      field = value
+      invalidate()
+    }
+  private val markPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    color = Color.rgb(255, 92, 51)
+    textAlign = Paint.Align.CENTER
+    isFakeBoldText = true
+  }
+  private fun mark(note: Int): String = if (marks.size == 12) marks[((note % 12) + 12) % 12] else ""
+
   /** Rows of keys (portrait: 2), each `octaves` wide, the higher ones on top. */
   var rows: Int = 1
     set(value) {
@@ -243,6 +257,12 @@ class KeyboardView(context: Context, appContext: AppContext) : ExpoView(context,
         rect.set(i * ww + gap / 2, top, (i + 1) * ww - gap / 2, top + h)
         canvas.drawRoundRect(rect, r, r, white)
         if ((note - baseNote) % 12 == 0) canvas.drawText("C${note / 12 - 1}", i * ww + ww / 2, top + h - 8 * density, label)
+        val m = mark(note)
+        if (m.isNotEmpty()) {
+          markPaint.textSize = 13f * density
+          markPaint.color = Color.rgb(255, 92, 51)
+          canvas.drawText(m, i * ww + ww / 2, top + h * 0.78f, markPaint)
+        }
       }
       val bw = ww * 0.62f
       val bh = h * 0.6f
@@ -253,6 +273,12 @@ class KeyboardView(context: Context, appContext: AppContext) : ExpoView(context,
         val cx = (i + 1) * ww
         rect.set(cx - bw / 2, top, cx + bw / 2, top + bh)
         canvas.drawRoundRect(rect, r, r, black)
+        val m = mark(note)
+        if (m.isNotEmpty()) {
+          markPaint.textSize = 11f * density
+          markPaint.color = Color.rgb(255, 138, 102)
+          canvas.drawText(m, cx, top + bh - 8 * density, markPaint)
+        }
       }
     }
   }

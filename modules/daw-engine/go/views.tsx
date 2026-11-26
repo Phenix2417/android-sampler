@@ -107,7 +107,7 @@ export function GoPadGrid({ slot, labels, selectedPad = -1, onPadDown, onPadUp, 
 const WHITE_STEPS = [0, 2, 4, 5, 7, 9, 11];
 const HAS_BLACK = [true, true, false, true, true, true, false];
 
-export function GoKeyboard({ slot, baseNote, octaves = 2, style, scale, chord, chordSteps, strum = 0, arp = 0, arpStep, arpOctaves, arpPattern, rows = 1, lit: litFromProps }: KeyboardProps) {
+export function GoKeyboard({ slot, baseNote, octaves = 2, style, scale, chord, chordSteps, strum = 0, arp = 0, arpStep, arpOctaves, arpPattern, rows = 1, lit: litFromProps, marks }: KeyboardProps) {
   const t = useLocalTouches();
   // Each finger: the key it is on and the notes that key plays (a chord plays several).
   const fingers = useRef(new Map<string, { key: number; notes: number[]; played: number[]; timers: ReturnType<typeof setTimeout>[]; arp?: boolean }>());
@@ -231,6 +231,7 @@ export function GoKeyboard({ slot, baseNote, octaves = 2, style, scale, chord, c
                 const n = whiteNote(i) + off;
                 return (
                   <View key={`w${i}`} style={[styles.white, { left: `${i * ww}%`, width: `${ww}%`, backgroundColor: keyColor(n, inScale(n, scale) ? A('#e8e8ec') : A('#8e8e96')) }]}>
+                    {marks?.[n % 12] ? <Text style={styles.mark}>{marks[n % 12]}</Text> : null}
                     {(n - baseNote) % 12 === 0 ? <Text style={styles.c}>C{Math.floor(n / 12) - 1}</Text> : null}
                   </View>
                 );
@@ -238,7 +239,9 @@ export function GoKeyboard({ slot, baseNote, octaves = 2, style, scale, chord, c
               {Array.from({ length: whiteCount - 1 }, (_, i) => {
                 if (!HAS_BLACK[i % 7]) return null;
                 const n = whiteNote(i) + 1 + off;
-                return <View key={`b${i}`} style={[styles.black, { left: `${(i + 1) * ww - ww * 0.31}%`, width: `${ww * 0.62}%`, backgroundColor: keyColor(n, inScale(n, scale) ? A('#1e1e22') : A('#55555c')) }]} />;
+                return <View key={`b${i}`} style={[styles.black, { left: `${(i + 1) * ww - ww * 0.31}%`, width: `${ww * 0.62}%`, backgroundColor: keyColor(n, inScale(n, scale) ? A('#1e1e22') : A('#55555c')) }]}>
+                  {marks?.[n % 12] ? <Text style={styles.markB}>{marks[n % 12]}</Text> : null}
+                </View>;
               })}
             </View>
           );
@@ -261,4 +264,6 @@ const styles = themed(() => StyleSheet.create({
   white: { position: 'absolute', top: 0, bottom: 0, borderRadius: 4, borderWidth: 1, borderColor: A('#121214'), alignItems: 'center', justifyContent: 'flex-end', paddingBottom: 6 },
   black: { position: 'absolute', top: 0, height: '60%', borderRadius: 4 },
   c: { color: A('#6e6e78'), fontSize: 10 },
+  mark: { color: '#ff5c33', fontSize: 13, fontWeight: '800', marginBottom: 14 },
+  markB: { position: 'absolute', bottom: 6, left: 0, right: 0, textAlign: 'center', color: '#ff8a66', fontSize: 11, fontWeight: '800' },
 }));

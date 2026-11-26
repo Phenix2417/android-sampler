@@ -1287,6 +1287,7 @@ const SCALE_CHORDS: { name: string; steps: number }[] = [
   { name: '9th', steps: 5 },
 ];
 const NO_NOTES: number[] = [];
+const NO_MARKS: string[] = [];
 /** Arpeggiator patterns (index = the keyboard's arp mode, 0 = off) and rates (in beats). */
 const ARP_MODES = ['Off', 'Up', 'Down', 'Up-Dn', 'Random', 'Played', 'Custom'];
 /** Custom pattern: rows = which held note (1 = lowest), columns = steps. */
@@ -1420,10 +1421,22 @@ function SynthPanel({ track }: { track: Track }) {
   const chordIv = chordSteps ? NO_NOTES : CHORDS.find((c) => c.name === chordSel)?.iv ?? NO_NOTES;
   const [strum, setStrum] = useShared(`${track.id}:strum`, 0);
   // Chord progression pads (top panel): key, progression, 7ths.
-  const [progSel, setProgSel] = useShared(`${track.id}:prog`, { root: 0, prog: 0, sevenths: false, minor: false, degrees: [0, 4, 5, 3] });
+  // The key (root) is shared with the Scale page.
+  const keyRoot = scaleSel.root;
+  const [progSel, setProgSel] = useShared(`${track.id}:prog`, { prog: 0, sevenths: false, minor: false, degrees: [0, 4, 5, 3] });
   // The pad whose chord is being changed (long-press a pad), and the notes lit on the keyboard while a pad plays.
   const [editPad, setEditPad] = useShared<number | null>(`${track.id}:progEdit`, null);
   const [litKeys, setLitKeys] = useShared<number[]>(`${track.id}:lit`, NO_NOTES);
+  // While the Progression page is open: its chords' numerals (I, V, vi …) on their root keys.
+  const progMarks = useMemo(() => {
+    if (page !== 'prog') return NO_MARKS;
+    const m = Array<string>(12).fill('');
+    for (const d of progSel.degrees) {
+      const c = progChord(keyRoot, progSel.minor, d, false);
+      m[c.notes[0] % 12] = c.roman;
+    }
+    return m;
+  }, [page, progSel, keyRoot]);
   // Arpeggiator: pattern, rate (synced to the tempo) and range.
   const [arpSel, setArpSel] = useShared(`${track.id}:arp`, { mode: 0, rate: 3, octaves: 1 });
   const arpStep = Math.round((60000 / Math.max(20, bpm)) * ARP_RATES[arpSel.rate].beats);
@@ -1576,7 +1589,7 @@ function SynthPanel({ track }: { track: Track }) {
         <View style={styles.arpLine}>
           <Text style={styles.segLabel}>Key</Text>
           <View style={{ flex: 1 }}>
-            <Seg items={ROOTS} on={progSel.root} onPick={(i) => setProgSel({ ...progSel, root: i })} />
+            <Seg items={ROOTS} on={keyRoot} onPick={(i) => setScaleSel({ ...scaleSel, root: i })} />
           </View>
         </View>
         {editPad === null ? (
@@ -1598,7 +1611,7 @@ function SynthPanel({ track }: { track: Track }) {
               <Text style={styles.segLabel}>{`Pad ${editPad + 1}`}</Text>
               <View style={{ flex: 1 }}>
                 <Seg
-                  items={Array.from({ length: 7 }, (_, d) => progChord(progSel.root, progSel.minor, d, false).roman)}
+                  items={Array.from({ length: 7 }, (_, d) => progChord(keyRoot, progSel.minor, d, false).roman)}
                   on={degrees[editPad]}
                   onPick={(d) => setProgSel({ ...progSel, degrees: degrees.map((x, k) => (k === editPad ? d : x)) })}
                 />
@@ -1628,7 +1641,7 @@ function SynthPanel({ track }: { track: Track }) {
         )}
         <View style={styles.progPads}>
           {degrees.map((d, i) => {
-            const c = progChord(progSel.root, progSel.minor, d, progSel.sevenths);
+            const c = progChord(keyRoot, progSel.minor, d, progSel.sevenths);
             return (
               <ChordPad
                 key={i}
@@ -1706,7 +1719,7 @@ function SynthPanel({ track }: { track: Track }) {
         <HelpArea k="Keyboard" style={{ flex: 1, gap: 4 }}>
           {/* Portrait: two rows of one octave each (big keys), the higher octave on top; landscape: one row of two.
               One keyboard, so chords and the arpeggiator light notes in either row. */}
-          <Keyboard slot={track.slot} baseNote={(octave + 1) * 12} octaves={landscape ? 2 : 1} rows={landscape ? 1 : 2} scale={mask} chord={chordIv} chordSteps={chordSteps} strum={chordOn ? strum : 0} arp={arpSel.mode} arpStep={arpStep} arpOctaves={arpSel.octaves} arpPattern={arpPattern} lit={litKeys} style={{ flex: 1 }} />
+          <Keyboard slot={track.slot} baseNote={(octave + 1) * 12} octaves={landscape ? 2 : 1} rows={landscape ? 1 : 2} scale={mask} chord={chordIv} chordSteps={chordSteps} strum={chordOn ? strum : 0} arp={arpSel.mode} arpStep={arpStep} arpOctaves={arpSel.octaves} arpPattern={arpPattern} lit={litKeys} marks={progMarks} style={{ flex: 1 }} />
         </HelpArea>
         <HelpPressable help="Octave up" onPress={() => setOctave((o) => Math.min(7, o + 1))} style={({ pressed }) => [styles.octBtn, pressed && { opacity: 0.6 }]} accessibilityLabel="Octave up">
           <Text style={styles.octArrow}>▶</Text>
