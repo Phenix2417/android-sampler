@@ -98,16 +98,18 @@ function App() {
       <WebRecorderHost />
       <View style={{ flex: 1, flexDirection: sideBar ? "row-reverse" : "column" }}>
         {sideBar ? <Transport vertical /> : null}
-        {editing ? (
-          <View style={styles.content}>
-            <FitPatternRuler />
-            <HelpArea k="Page Instrument" style={{ flex: 1 }}>
-              <InstrumentPanel editing onToggleEdit={() => setEditing(false)} />
-            </HelpArea>
-          </View>
-        ) : (
         <View style={[styles.split, landscape && styles.splitRow]}>
           {/* ---- main view: tracks, piano roll, song ---- */}
+          {/* Edit (scissors / knobs): the top half shows the sound's screen; the pads stay below. */}
+          {editing && !focus && control !== "mixer" ? (
+            <View style={styles.half}>
+              <View style={styles.content}>
+                <HelpArea k="Page Instrument" style={{ flex: 1 }}>
+                  <InstrumentPanel screen />
+                </HelpArea>
+              </View>
+            </View>
+          ) : (
           <View style={styles.half}>
             {focus ? null : tabs(MAIN, main, setMain)}
             <View style={styles.content}>
@@ -132,20 +134,20 @@ function App() {
               {mainOpening ? <View style={styles.touchGuard} onStartShouldSetResponder={() => true} onResponderTerminationRequest={() => false} /> : null}
             </View>
           </View>
+          )}
           {/* ---- control surface: instrument (pads, knobs), mixer ---- */}
           {focus ? null : (
             <View style={[styles.half, styles.controlHalf, landscape && styles.controlHalfRow]}>
               {tabs(CONTROL, control, setControl)}
               <View style={styles.content}>
                 <HelpArea k={`Page ${label(control)}`} style={{ flex: 1 }}>
-                  {control === "mixer" ? <Mixer /> : <InstrumentPanel split onToggleEdit={() => setEditing(true)} />}
+                  {control === "mixer" ? <Mixer /> : <InstrumentPanel split editing={editing} onToggleEdit={() => setEditing((e) => !e)} />}
                 </HelpArea>
                 {controlOpening ? <View style={styles.touchGuard} onStartShouldSetResponder={() => true} onResponderTerminationRequest={() => false} /> : null}
               </View>
             </View>
           )}
         </View>
-        )}
         {sideBar ? null : <Transport />}
       </View>
       <HelpOverlay />

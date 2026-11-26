@@ -1,6 +1,6 @@
 import { A, themed } from '../theme';
 import * as DocumentPicker from 'expo-document-picker';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import React from 'react';
 import { PanResponder, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
@@ -27,7 +27,34 @@ export type PanelMode = 'all' | 'pads' | 'sample';
 /** Waveform height on the sample screen (portrait); an empty pad's screen is the same size. */
 const SCREEN_H = 84;
 /** Selected pad / sample / slice per track, kept across the pads view and the edit page. */
-const remembered = new Map<string, number>();
+const remembered = new Map<string, unknown>();
+const sharedSubs = new Map<string, Set<() => void>>();
+/**
+ * State shared by every panel showing the same track (the sample screen on top and the pads
+ * below), and kept when a panel closes: selected pad, slice, playhead, …
+ */
+function useShared<T>(key: string, init: T): [T, (v: T | ((prev: T) => T)) => void] {
+  const [, force] = useReducer((x: number) => x + 1, 0);
+  useEffect(() => {
+    let subs = sharedSubs.get(key);
+    if (!subs) sharedSubs.set(key, (subs = new Set()));
+    subs.add(force);
+    return () => void subs!.delete(force);
+  }, [key]);
+  const value = (remembered.has(key) ? remembered.get(key) : init) as T;
+  const set = useCallback(
+    (v: T | ((prev: T) => T)) => {
+      const prev = (remembered.has(key) ? remembered.get(key) : init) as T;
+      const next = typeof v === 'function' ? (v as (p: T) => T)(prev) : v;
+      if (Object.is(next, prev)) return;
+      remembered.set(key, next);
+      sharedSubs.get(key)?.forEach((f) => f());
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [key],
+  );
+  return [value, set];
+}
 /** Pad grid height in the split view (portrait); the edit page uses it so the pads don't move. */
 let splitPadH = 0;
 /** Edit page in portrait: function buttons and pads sit exactly where they are in the split. */
@@ -43,8 +70,8 @@ const usePanelEditing = () => React.useContext(ModeCtx).editing;
  * page (sample screen, tools, strip and pads), opened by the Edit button. onToggleEdit opens /
  * closes it.
  */
-export function InstrumentPanel({ split = false, editing = false, onToggleEdit }: { split?: boolean; editing?: boolean; onToggleEdit?: () => void }) {
-  const mode: PanelMode = split ? 'pads' : 'all';
+export function InstrumentPanel({ split = false, screen = false, editing = false, onToggleEdit }: { split?: boolean; screen?: boolean; editing?: boolean; onToggleEdit?: () => void }) {
+  const mode: PanelMode = screen ? 'sample' : split ? 'pads' : 'all';
   const toggle = onToggleEdit;
   const { project, selectedTrackId } = useStore();
   const track = project.tracks.find((t) => t.id === selectedTrackId);
@@ -73,11 +100,7 @@ function SamplerPanel({ track }: { track: Track }) {
   const editingPage = usePanelEditing();
   const { updateTrack, update, beginGesture, endGesture } = useStore();
   // The selected pad is kept per track, so the pads and the edit page show the same one.
-  const [selected, setSelected0] = useState(remembered.get(`${track.id}:pad`) ?? 0);
-  const setSelected = (p: number) => {
-    remembered.set(`${track.id}:pad`, p);
-    setSelected0(p);
-  };
+  const [selected, setSelected] = useShared(`${track.id}:pad`, 0);
   const [loading, setLoading] = useState(false);
   const [editing, setEditing] = useState(false);
   const screenHelp = useHelp('Screen');
@@ -171,9 +194,9 @@ function SamplerPanel({ track }: { track: Track }) {
 
   // Playhead on the screen: runs through the pad's region when the pad is hit.
   // Where the playhead rests: it stays where the last play stopped (per pad), else on Start.
-  const [playhead, setPlayhead] = useState<number | undefined>(undefined);
+  const [playhead, setPlayhead] = useShared<number | undefined>(`${track.id}:head`, undefined);
   const [tuneX, setTuneX] = useState(132); // Tune icon's x, to put TIME LOCK under it
-  const [rest, setRest] = useState<{ pad: number; frame: number } | null>(null);
+  const [rest, setRest] = useShared<{ pad: number; frame: number } | null>(`${track.id}:rest`, null);
   const anim = useRef<{ raf: number; t0: number } | null>(null);
   const playing = useRef<{ pad: number; frame: number } | null>(null);
   const stopPlayhead = () => {
@@ -233,6 +256,10 @@ function SamplerPanel({ track }: { track: Track }) {
   const padSize = Math.max(0, Math.min(padArea.w, padArea.h));
   const padW = padArea.w;
   const fixedPads = useFixedPads(mode, landscape);
+  // Edit (top half): the screen fills the space, and the waveform with it.
+  const fillScreen = mode === 'sample' && !landscape;
+  const [screenH, setScreenH] = useState(0);
+  const waveH = landscape ? 52 : fillScreen && screenH ? Math.max(SCREEN_H, screenH - 72) : SCREEN_H;
   const pads = (
     <PadGrid
       slot={track.slot}
@@ -261,7 +288,7 @@ function SamplerPanel({ track }: { track: Track }) {
 
   return (
     <View style={[styles.mpc, landscape && mode === 'all' && styles.mpcLandscape]}>
-      <View style={landscape && mode === 'all' ? styles.mpcLeft : [styles.mpcColumn, fixedPads && styles.mpcFill]}>
+      <View style={landscape && mode === 'all' ? styles.mpcLeft : [styles.mpcColumn, (fixedPads || fillScreen) && styles.mpcFill]}>
       {mode !== 'pads' ? (<>
       {/* ---- strip tools (above the screen): what the strip edits, and zoom ---- */}
       {/* Always shown (greyed out on an empty pad) so the screen looks the same. */}
@@ -299,7 +326,7 @@ function SamplerPanel({ track }: { track: Track }) {
       )}
 
       {/* ---- screen ---- */}
-      <View ref={screenHelp as never} style={styles.screen}>
+      <View ref={screenHelp as never} style={[styles.screen, fillScreen && { flex: 1 }]} onLayout={fillScreen ? (e) => setScreenH(e.nativeEvent.layout.height) : undefined}>
         <View style={styles.screenHead}>
           <Text style={styles.screenPad}>{padName(selected)}</Text>
           <Text style={styles.screenName} numberOfLines={1}>
@@ -332,7 +359,7 @@ function SamplerPanel({ track }: { track: Track }) {
             frames={frames}
             viewStart={vs}
             viewEnd={ve}
-            height={landscape ? 52 : SCREEN_H}
+            height={waveH}
             keep={[start, end]}
             cursor={playhead ?? (rest && rest.pad === selected ? Math.min(rest.frame, end) : start)}
             markers={[
@@ -366,13 +393,12 @@ function SamplerPanel({ track }: { track: Track }) {
             }}
           />
         ) : (
-          <Pressable onPress={load} style={[styles.screenEmpty, { height: landscape ? 52 : SCREEN_H }]}>
+          <Pressable onPress={load} style={[styles.screenEmpty, { height: waveH }]}>
             <Text style={styles.screenEmptyText}>{loading ? 'LOADING…' : 'NO SAMPLE · TAP TO LOAD'}</Text>
           </Pressable>
         )}
-      </View>
 
-      {/* ---- touch strip: one piece, as wide as the waveform; its ends zoom ---- */}
+      {/* ---- touch strip (inside the screen frame): one piece, as wide as the waveform; its ends zoom ---- */}
       {(
         <View style={!frames && styles.unavailable} pointerEvents={frames ? 'auto' : 'none'}>
         <TouchStrip
@@ -404,6 +430,7 @@ function SamplerPanel({ track }: { track: Track }) {
         />
         </View>
       )}
+      </View>
 
       {/* ---- buttons for the selected tool only (Start/End/Level have none; Tune: TIME LOCK) ---- */}
       {focus === 'tune' && frames ? (
@@ -417,7 +444,7 @@ function SamplerPanel({ track }: { track: Track }) {
 
       </>) : null}
       {/* ---- function buttons ---- */}
-      <View style={[styles.funcs, styles.funcsOneRow, fixedPads && styles.funcsBottom]}>
+      <View style={[styles.funcs, styles.funcsOneRow, fixedPads && styles.funcsBottom, mode === 'sample' && { display: 'none' }]}>
         <MpcButton compact={landscape} label={loading ? 'LOADING' : 'LOAD'} onPress={load} disabled={loading} />
         <MpcButton compact={landscape} label="SAMPLE EDIT" led={editingPage} onPress={() => (toggle ? toggle() : setEditing(true))} onLongPress={() => setEditing(true)} disabled={!hasSample && !editingPage} />
         <MpcButton compact={landscape} label="NOTE ON" led={pad.gate} onPress={() => setPad(selected, { gate: !pad.gate })} disabled={!hasSample} />
@@ -492,12 +519,7 @@ function ChopPanel({ track, landscape }: { track: Track; landscape: boolean }) {
   const stored = track.chops ?? (track.chop ? [{ ...track.chop, src: 0 }] : []);
   const chops = stored.filter((c) => track.pads[c.src]?.label && c.version === track.pads[c.src].version);
   const groupOf = (p: number) => chops.find((c) => p >= c.src && p < c.src + c.markers.length);
-  const [cur0, setCur0] = useState(remembered.get(`${track.id}:cur`) ?? 0);
-  const setCur = (p: number) => {
-    remembered.set(`${track.id}:cur`, p);
-    setCur0(p);
-  };
-  const cur = cur0;
+  const [cur, setCur] = useShared(`${track.id}:cur`, 0);
   const src = cur;
   const pad0 = track.pads[src];
   const cacheVersion = useEngineCacheVersion();
@@ -531,11 +553,7 @@ function ChopPanel({ track, landscape }: { track: Track; landscape: boolean }) {
   }, [valid, src, pad0.label, frames]);
   const N = chop.markers.length;
   const hasSample = !!pad0.label && frames > 0;
-  const [sel, setSel0] = useState(remembered.get(`${track.id}:sel`) ?? 0);
-  const setSel = (k: number) => {
-    remembered.set(`${track.id}:sel`, k);
-    setSel0(k);
-  };
+  const [sel, setSel] = useShared(`${track.id}:sel`, 0);
   const s = Math.min(sel, N - 1);
   const sliceStart = (i: number) => chop.markers[i];
   const sliceEnd = (i: number) => (i + 1 < N ? chop.markers[i + 1] : chop.end);
@@ -570,7 +588,7 @@ function ChopPanel({ track, landscape }: { track: Track; landscape: boolean }) {
       setLoading(false);
     }
   };
-  const [erase, setErase] = useState(false);
+  const [erase, setErase] = useShared(`${track.id}:erase`, false);
   const fmt = (f: number) => {
     const ms = (f / sr) * 1000;
     return ms >= 1000 ? `${(ms / 1000).toFixed(2)}s` : `${Math.round(ms)}ms`;
@@ -633,10 +651,10 @@ function ChopPanel({ track, landscape }: { track: Track; landscape: boolean }) {
   };
 
   // ---- playback + playhead ----
-  const [playhead, setPlayhead] = useState<number | undefined>(undefined);
+  const [playhead, setPlayhead] = useShared<number | undefined>(`${track.id}:chopHead`, undefined);
   const anim = useRef(0);
   const pass = useRef(false); // manual chop pass running (pad 1 playing the whole sample)
-  const [passOn, setPassOn] = useState(false);
+  const [passOn, setPassOn] = useShared(`${track.id}:pass`, false);
   const head = useRef(0);
   const run = (a: number, b: number, isPass: boolean, pad = 0) => {
     cancelAnimationFrame(anim.current);
@@ -866,10 +884,14 @@ function ChopPanel({ track, landscape }: { track: Track; landscape: boolean }) {
   const headText = focus === 'threshold' ? valueText : `SLICE ${s + 1}  ${valueText.replace(/^START {2}/, '')}`;
   const [tuneX, setTuneX] = useState(132);
   const fixedPads = useFixedPads(mode, landscape);
+  // Edit (top half): the screen fills the space, and the waveform with it.
+  const fillScreen = mode === 'sample' && !landscape;
+  const [screenH, setScreenH] = useState(0);
+  const waveH = landscape ? 52 : fillScreen && screenH ? Math.max(SCREEN_H, screenH - 72) : SCREEN_H;
 
   return (
     <View style={[styles.mpc, landscape && mode === 'all' && styles.mpcLandscape]}>
-      <View style={landscape && mode === 'all' ? styles.mpcLeft : [styles.mpcColumn, fixedPads && styles.mpcFill]}>
+      <View style={landscape && mode === 'all' ? styles.mpcLeft : [styles.mpcColumn, (fixedPads || fillScreen) && styles.mpcFill]}>
         {mode !== 'pads' ? (<>
         {/* ---- tools: Start / End of the selected slice, Level, Tune · Fit, Zoom to slice ---- */}
         <View style={[styles.tools, !hasSample && styles.unavailable]} pointerEvents={hasSample ? 'auto' : 'none'}>
@@ -885,7 +907,7 @@ function ChopPanel({ track, landscape }: { track: Track; landscape: boolean }) {
         </View>
 
         {/* ---- screen: the whole sample with numbered slice markers ---- */}
-        <View ref={screenHelp as never} style={styles.screen}>
+        <View ref={screenHelp as never} style={[styles.screen, fillScreen && { flex: 1 }]} onLayout={fillScreen ? (e) => setScreenH(e.nativeEvent.layout.height) : undefined}>
           <View style={styles.screenHead}>
             <Text style={styles.screenPad}>{padName(src + s)}</Text>
             <Text style={styles.screenName} numberOfLines={1}>
@@ -911,7 +933,7 @@ function ChopPanel({ track, landscape }: { track: Track; landscape: boolean }) {
               frames={frames}
               viewStart={vs}
               viewEnd={ve}
-              height={landscape ? 52 : SCREEN_H}
+              height={waveH}
               keep={[chop.markers[0], chop.end]}
               highlight={[sel0, sel1]}
               highlightColor={A("#4cd964")}
@@ -929,12 +951,12 @@ function ChopPanel({ track, landscape }: { track: Track; landscape: boolean }) {
               }}
             />
           ) : (
-            <Pressable onPress={load} style={[styles.screenEmpty, { height: landscape ? 52 : SCREEN_H }]}>
+            <Pressable onPress={load} style={[styles.screenEmpty, { height: waveH }]}>
               <Text style={styles.screenEmptyText}>{loading ? 'LOADING…' : 'NO SAMPLE · TAP TO LOAD'}</Text>
             </Pressable>
           )}
-        </View>
 
+          {/* ---- touch strip, inside the screen frame ---- */}
         <View style={!hasSample && styles.unavailable} pointerEvents={hasSample ? 'auto' : 'none'}>
           <TouchStrip
             label={valueText}
@@ -957,6 +979,7 @@ function ChopPanel({ track, landscape }: { track: Track; landscape: boolean }) {
             onZoomOut={() => zoomBy(1 / 1.6)}
             onZoomIn={() => zoomBy(1.6)}
           />
+        </View>
         </View>
 
         {/* ---- TIME LOCK, right under the Tune icon (Tune selected) ---- */}
@@ -1006,7 +1029,7 @@ function ChopPanel({ track, landscape }: { track: Track; landscape: boolean }) {
 
         </>) : null}
         {/* ---- function buttons ---- */}
-        <View style={[styles.funcs, styles.funcs4, fixedPads && styles.funcsBottom]}>
+        <View style={[styles.funcs, styles.funcs4, fixedPads && styles.funcsBottom, mode === 'sample' && { display: 'none' }]}>
           <MpcButton compact={landscape} label={loading ? 'LOADING' : 'LOAD'} onPress={load} disabled={loading} />
           {toggle ? <MpcButton label="SAMPLE EDIT" led={editingPage} onPress={toggle} /> : null}
           <MpcButton compact={landscape} label="NOTE ON" led={!!sp.gate} disabled={!hasSample} onPress={() => setPadAt(src + s, { gate: !sp.gate })} />
