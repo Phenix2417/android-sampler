@@ -64,7 +64,15 @@ object MidiOut {
   }
 
   @Suppress("DEPRECATION")
-  private fun infos(m: MidiManager): List<MidiDeviceInfo> = m.devices.filter { it.inputPortCount > 0 }
+  private fun all(m: MidiManager): List<MidiDeviceInfo> =
+    if (android.os.Build.VERSION.SDK_INT >= 33) m.getDevicesForTransport(MidiManager.TRANSPORT_MIDI_BYTE_STREAM).toList() else m.devices.toList()
+  private fun infos(m: MidiManager): List<MidiDeviceInfo> = all(m).filter { it.inputPortCount > 0 }
+
+  /** For the MIDI page when the list is empty: is MIDI supported, and what Android sees at all. */
+  fun status(ctx: Context): Map<String, Any> {
+    val m = manager(ctx) ?: return mapOf("supported" to false, "all" to emptyList<String>())
+    return mapOf("supported" to true, "all" to all(m).map { "${nameOf(it)} (in ${it.inputPortCount}, out ${it.outputPortCount})" })
+  }
 
   /** Devices that take MIDI in: name, its input port names, and the kind (virtual = an app, usb, bluetooth). */
   fun list(ctx: Context): List<Map<String, Any>> {

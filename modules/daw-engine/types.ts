@@ -49,6 +49,8 @@ export interface DawApi {
 
   // MIDI out tracks (Android build only): apps / devices that take MIDI in, and where a track's notes go.
   midiDevices?(): MidiDevice[];
+  /** Diagnostics: MIDI supported, and every device Android sees (with its port counts). */
+  midiStatus?(): { supported: boolean; all: string[] };
   /** device null = nowhere; channel 0-15. */
   setMidiOut?(slot: number, device: string | null, port: number, channel: number): void;
 

@@ -1446,7 +1446,12 @@ export function MidiOutPage({ track, bare }: { track: Track; bare?: boolean }) {
         {!Daw.midiDevices
           ? 'MIDI out works in the installed app (APK), not in Expo Go or the web preview.'
           : devices.length === 0
-            ? 'Nothing takes MIDI in right now. Open the synth app (it has to offer MIDI input), or plug in a USB / Bluetooth MIDI device, then tap Refresh.'
+            ? `Nothing takes MIDI in right now. Open the synth app (it has to offer MIDI input), or plug in a USB / Bluetooth MIDI device, then tap Refresh.\n${(() => {
+                const st = Daw.midiStatus?.();
+                if (!st) return '';
+                if (!st.supported) return 'This phone reports no MIDI support.';
+                return st.all.length ? `Android sees: ${st.all.join(', ')}` : 'Android sees no MIDI devices or apps at all.';
+              })()}`
             : 'The other app makes the sound: keep it open in the background. Its audio does not go through this mixer.'}
       </Text>
     </Box>
