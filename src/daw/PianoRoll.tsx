@@ -11,7 +11,7 @@ import { getTransportNow, useStore, useTransportListener } from './store';
 import { useHelp } from './help';
 import { PatternRuler, RULER_H } from './PatternRuler';
 import { useZoomHandler } from './zoom';
-import { BarEdit, BarMenu, BarLength, BarPaste, BarPattern, BarSpacer, BottomBar } from './BottomBar';
+import { BarErase, BarMenu, BarLength, BarPaste, BarPattern, BarSpacer, BottomBar } from './BottomBar';
 import { IconButton } from '../ui';
 import { NoteLane, NoteLaneApi } from './NoteLane';
 
@@ -814,15 +814,14 @@ function Editor({
       {
         <BottomBar>
           <BarPattern />
-          {/* Edit: Quantize and Clear in one bubble. */}
-          <BarEdit onQuantize={quantize} clearWhat={`${track.name}'s notes`} onClear={() => setClip((c) => ({ ...c, notes: [] }))} />
+          <BarErase label="Clear this track's notes" what={`${track.name}'s notes`} onConfirm={() => setClip((c) => ({ ...c, notes: [] }))} />
           {/* Selection: copy / paste (at the playhead) / delete. */}
           <IconButton icon="content-copy" label="Copy" onPress={copySel} disabled={!sel.length} />
           <BarPaste disabled={!hasClip} conflicts={pasteConflicts} onPaste={paste} />
           <IconButton icon="trash-can-outline" label="Delete notes" onPress={deleteSel} disabled={!sel.length} />
           <BarSpacer />
-          {/* Grid: a tap opens the choices (1/4 … 1/32) above the button. */}
-          <BarMenu label="Grid" value={GRIDS[grid].label} options={GRIDS.map((g) => g.label)} onPick={setGrid} />
+          {/* Grid: a tap opens the choices (1/4 … 1/32) and Quantize above the button. */}
+          <BarMenu label="Grid" value={GRIDS[grid].label} options={GRIDS.map((g) => g.label)} onPick={setGrid} action={{ label: 'Quantize', icon: 'format-align-justify', onPress: quantize }} />
           <BarLength bars={Math.round(clip.length / BAR)} onChange={(n) => setLength(Math.max(1, Math.min(64, n)))} max={64} />
         </BottomBar>
       }
