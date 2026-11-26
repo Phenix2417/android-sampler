@@ -160,11 +160,25 @@ bool DawEngine::setSong(const double *data, size_t n) {
     return true;
 }
 
+int DawEngine::drainMidi(int32_t *out, int maxMessages) {
+    int n = 0;
+    MidiMsg m;
+    while (n < maxMessages && midiOut_.pop(m)) {
+        out[n * 4] = m.slot;
+        out[n * 4 + 1] = m.status;
+        out[n * 4 + 2] = m.data1;
+        out[n * 4 + 3] = m.data2;
+        ++n;
+    }
+    return n;
+}
+
 bool DawEngine::setTrackInstrument(int slot, int type) {
     if (!validSlot(slot)) return false;
     Instrument *inst = nullptr;
     if (type == kSampler) inst = new SamplerInstrument(this);
     else if (type == kSynth) inst = new SynthInstrument();
+    else if (type == kMidi) inst = new MidiOutInstrument(slot, &midiOut_);
     if (!push(make(Cmd::SetInstrument, slot, type, 0, 0, 0, inst))) {
         delete inst;
         return false;
@@ -713,6 +727,7 @@ void DawEngine::processChunk(float *out, int n) {
                     renderAudioClips(tr, trackL_, trackR_, segs[s].frameStart, segs[s].frames, segs[s].tick, tpf);
                 }
             } else if (Instrument *inst = inst_[slot]) {
+                if (inst->type() == kMidi) static_cast<MidiOutInstrument *>(inst)->muted = tr.mute || (song->anySolo && !tr.solo);
                 int pos = 0;
                 for (int e = 0; e < evCount_[slot]; ++e) {
                     const Ev &ev = evs_[slot][e];

@@ -49,6 +49,9 @@ object DawNative {
   @JvmStatic external fun nativeStopRecording(): DoubleArray
   @JvmStatic external fun nativeTakeRecordedNotes(): DoubleArray
 
+  /** MIDI out tracks: (slot, status, data1, data2) per message into out; returns the count. */
+  @JvmStatic external fun nativeDrainMidi(out: IntArray): Int
+
   @JvmStatic external fun nativeAddAsset(stereo: FloatArray, sampleRate: Int): Int
   @JvmStatic external fun nativeGetAssetPeaks(id: Int, start: Long, end: Long, buckets: Int): FloatArray
 }

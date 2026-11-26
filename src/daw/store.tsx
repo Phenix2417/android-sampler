@@ -223,6 +223,10 @@ function useEngineSync(project: Project) {
       }
       const old = st.tracks.get(t.slot);
       if (t.type === 'synth' && old?.synth !== t.synth) Daw.setSynthParams(t.slot, t.synth);
+      if (t.midi !== old?.midi || t.type !== old?.type) {
+        const m = t.type === 'midi' ? t.midi : undefined;
+        Daw.setMidiOut?.(t.slot, m?.device ?? null, m?.port ?? 0, m?.channel ?? 0);
+      }
       if (hasPads(t)) {
         t.pads.forEach((p, i) => {
           if (old?.pads[i] !== p) {

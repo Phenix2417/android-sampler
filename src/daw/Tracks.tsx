@@ -148,13 +148,13 @@ export function Tracks({
   const replaceInstrument = async (t: Track, type: TrackType) => {
     if (t.type === type) return;
     Daw.allNotesOff();
-    const names: Record<TrackType, string> = { drum: "Drums", sampler: "Sampler", synth: "Synth", audio: "Audio" };
+    const names: Record<TrackType, string> = { drum: "Drums", sampler: "Sampler", synth: "Synth", audio: "Audio", midi: "MIDI" };
     // Same track (notes, mixer, colour); a fresh instrument of the new kind.
     const fresh = newTrack(project, type, SYNTH_DEFAULT);
     updateTrack(t.id, (x) => ({
       ...x,
       type,
-      name: /^(Drums|Sampler|Synth|Audio) \d+$/.test(x.name) ? `${names[type]} ${x.name.split(" ")[1]}` : x.name,
+      name: /^(Drums|Sampler|Synth|Audio|MIDI) \d+$/.test(x.name) ? `${names[type]} ${x.name.split(" ")[1]}` : x.name,
       synth: fresh ? [...fresh.synth] : x.synth,
       pads: fresh ? fresh.pads.map((p, i) => ({ ...p, version: (x.pads[i]?.version ?? 0) + 1 })) : x.pads,
       chop: undefined,
@@ -184,6 +184,7 @@ export function Tracks({
     });
   const deleteTrack = (t: Track) => {
     Daw.allNotesOff();
+    Daw.setMidiOut?.(t.slot, null, 0, 0);
     update((p) => ({ ...p, tracks: p.tracks.filter((x) => x.id !== t.id) }));
     selectTrack(project.tracks.find((x) => x.id !== t.id)?.id ?? null);
   };
@@ -345,6 +346,7 @@ export function Tracks({
                 ["sampler", "Sampler", "content-cut"],
                 ["synth", "Synth", "sine-wave"],
                 ["audio", "Audio", "microphone"],
+                ["midi", "MIDI out", "midi-port"],
               ] as const
             ).map(([type, name, icon]) => (
               <Pressable
@@ -445,12 +447,14 @@ const TYPE_ICON: Record<TrackType, React.ComponentProps<typeof MaterialCommunity
   sampler: "content-cut",
   synth: "sine-wave",
   audio: "microphone",
+  midi: "midi-port",
 };
 const TYPES: [TrackType, string][] = [
   ["drum", "Drums"],
   ["sampler", "Sampler"],
   ["synth", "Synth"],
   ["audio", "Audio"],
+  ["midi", "MIDI out"],
 ];
 
 function Header({

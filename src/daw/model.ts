@@ -56,7 +56,8 @@ export type PadState = {
 };
 
 /** drum: pads + kit, trim only. sampler: pads that can chop one sample into slices. */
-export type TrackType = 'drum' | 'sampler' | 'synth' | 'audio';
+/** midi: no sound of its own; its notes go out to another app or device (MIDI out). */
+export type TrackType = 'drum' | 'sampler' | 'synth' | 'audio' | 'midi';
 /** Pad-based tracks (both use the engine's sampler instrument). */
 export const hasPads = (t: { type: TrackType }) => t.type === 'drum' || t.type === 'sampler';
 
@@ -71,6 +72,8 @@ export type Track = {
   mute: boolean;
   solo: boolean;
   armed: boolean;
+  /** MIDI out tracks: where the notes go (device by name, so it survives restarts); channel 0-15. */
+  midi?: { device: string | null; port: number; channel: number };
   /** Audio tracks: record from the microphone or from what other apps play. */
   inputSource?: 'mic' | 'phone' | 'browser';
   fx: Fx;
@@ -216,7 +219,7 @@ export const defaultFx = (): Fx => ({
 
 export const emptyPad = (): PadState => ({ label: '', gain: 1, pitch: 0, gate: false, mono: false, start: 0, end: -1, version: 0, chop: [0] });
 
-export const TYPE_CODE: Record<TrackType, number> = { drum: 0, sampler: 0, synth: 1, audio: 2 };
+export const TYPE_CODE: Record<TrackType, number> = { drum: 0, sampler: 0, synth: 1, audio: 2, midi: 3 };
 
 /** Picks an engine slot: never-used slots first so undoing a delete finds its instrument intact. */
 const everUsed = new Set<number>();
@@ -232,7 +235,7 @@ export function newTrack(project: Project, type: TrackType, synthDefaults: numbe
   const slot = freeSlot(project);
   if (slot < 0) return null;
   const n = project.tracks.filter((t) => t.type === type).length + 1;
-  const names: Record<TrackType, string> = { drum: 'Drums', sampler: 'Sampler', synth: 'Synth', audio: 'Audio' };
+  const names: Record<TrackType, string> = { drum: 'Drums', sampler: 'Sampler', synth: 'Synth', audio: 'Audio', midi: 'MIDI' };
   return {
     id: uid('t'),
     slot,

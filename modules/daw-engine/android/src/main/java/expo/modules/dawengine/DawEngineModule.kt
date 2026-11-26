@@ -66,6 +66,10 @@ class DawEngineModule : Module() {
       DawNative.nativeSetSong(data.toDoubleArray())
       DawNative.nativeCollectGarbage()
     }
+    // MIDI out tracks: the devices / apps that take MIDI in, and where a track's notes go.
+    Function("midiDevices") { MidiOut.list(context) }
+    Function("setMidiOut") { slot: Int, device: String?, port: Int, channel: Int -> MidiOut.setTarget(context, slot, device, port, channel) }
+
     Function("setTrackInstrument") { slot: Int, type: Int ->
       DawNative.nativeSetTrackInstrument(slot, type)
       DawNative.nativeCollectGarbage()

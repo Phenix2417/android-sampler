@@ -6,7 +6,7 @@ import React from 'react';
 import Svg, { Rect } from 'react-native-svg';
 import { PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
-import { Daw, IS_EXPO_GO, Keyboard, PAD_BASE_NOTE, PadGrid, useEngineCacheVersion } from '../../modules/daw-engine';
+import { Daw, IS_EXPO_GO, Keyboard, MidiDevice, PAD_BASE_NOTE, PadGrid, useEngineCacheVersion } from '../../modules/daw-engine';
 import { detectTransients } from '../chop';
 import { Button, C, Knob, Slider, ui } from '../ui';
 import { useTouchZone } from './touchZones';
@@ -87,9 +87,9 @@ export function InstrumentPanel({ split = false, screen = false, page = null, on
       {mode !== 'pads' ? <View style={styles.title}>
         <View style={[styles.dot, { backgroundColor: track.color }]} />
         <Text style={styles.titleText}>{track.name}</Text>
-        <Text style={ui.dim}>{track.type === 'drum' ? 'Drums' : track.type === 'sampler' ? 'Sampler' : track.type === 'synth' ? 'Synth' : 'Audio track'}</Text>
+        <Text style={ui.dim}>{track.type === 'drum' ? 'Drums' : track.type === 'sampler' ? 'Sampler' : track.type === 'synth' ? 'Synth' : track.type === 'midi' ? 'MIDI out' : 'Audio track'}</Text>
       </View> : null}
-      {hasPads(track) ? <SamplerPanel track={track} /> : track.type === 'synth' ? <SynthPanel track={track} /> : <AudioPanel track={track} />}
+      {hasPads(track) ? <SamplerPanel track={track} /> : track.type === 'synth' || track.type === 'midi' ? <SynthPanel track={track} /> : <AudioPanel track={track} />}
     </View>
     </ModeCtx.Provider>
   );
@@ -1386,6 +1386,64 @@ function customChord(notes: number[], keyRoot: number, steps: number[]) {
   return { notes, roman, name, root };
 }
 
+const MIDI_KIND_ICON: Record<string, React.ComponentProps<typeof MaterialCommunityIcons>['name']> = { virtual: 'application', usb: 'usb', bluetooth: 'bluetooth', other: 'midi-port' };
+/** MIDI out track: the app or device its notes go to, and the channel. */
+function MidiOutPage({ track }: { track: Track }) {
+  const { updateTrack } = useStore();
+  const [devices, setDevices] = useState<MidiDevice[]>(() => Daw.midiDevices?.() ?? []);
+  const refresh = () => setDevices(Daw.midiDevices?.() ?? []);
+  const m = track.midi ?? { device: null, port: 0, channel: 0 };
+  const set = (x: Partial<typeof m>) => updateTrack(track.id, (t) => ({ ...t, midi: { ...m, ...x } }));
+  const missing = m.device !== null && !devices.some((d) => d.name === m.device);
+  const test = () => {
+    Daw.noteOn(track.slot, 60, 0.8);
+    setTimeout(() => Daw.noteOff(track.slot, 60), 400);
+  };
+  const row = (key: string, icon: React.ComponentProps<typeof MaterialCommunityIcons>['name'], name: string, on: boolean, onPress: () => void, dim = false) => (
+    <Pressable key={key} onPress={onPress} accessibilityLabel={`MIDI out ${name}`} style={[styles.midiRow, on && { borderColor: C.accent }]}>
+      <MaterialCommunityIcons name={icon} size={20} color={on ? C.accent : C.dim} />
+      <Text style={[styles.midiName, dim && { color: C.dim }]} numberOfLines={1}>{name}</Text>
+      {on ? <MaterialCommunityIcons name="check" size={18} color={C.accent} /> : null}
+    </Pressable>
+  );
+  return (
+    <ScrollView style={styles.synth} contentContainerStyle={{ gap: 8, paddingTop: 10, paddingBottom: 12 }}>
+      <View style={styles.midiHead}>
+        <Text style={styles.midiTitle}>Send notes to</Text>
+        <Button small label="Refresh" help="MIDI out" onPress={refresh} />
+        <Button small label="Test" help="MIDI out" onPress={test} />
+      </View>
+      {row('none', 'close', 'Nowhere', m.device === null, () => set({ device: null }))}
+      {devices.map((d) => row(d.name, MIDI_KIND_ICON[d.kind] ?? 'midi-port', d.name, m.device === d.name, () => set({ device: d.name, port: 0 })))}
+      {missing ? row('missing', 'alert-circle-outline', `${m.device} (not found)`, true, refresh, true) : null}
+      {(() => {
+        const ports = devices.find((d) => d.name === m.device)?.ports ?? [];
+        return ports.length > 1 ? (
+          <View style={styles.synthTop}>
+            <Text style={styles.midiLabel}>Port</Text>
+            {ports.map((p, i) => <Button key={i} small label={p} active={m.port === i} onPress={() => set({ port: i })} />)}
+          </View>
+        ) : null;
+      })()}
+      <Text style={styles.midiLabel}>Channel</Text>
+      <View style={styles.midiChannels}>
+        {Array.from({ length: 16 }, (_, ch) => (
+          <Pressable key={ch} onPress={() => set({ channel: ch })} accessibilityLabel={`MIDI channel ${ch + 1}`} style={[styles.midiCh, m.channel === ch && { backgroundColor: C.accent }]}>
+            <Text style={[styles.midiChText, m.channel === ch && { color: '#fff' }]}>{ch + 1}</Text>
+          </Pressable>
+        ))}
+      </View>
+      <Text style={styles.midiNote}>
+        {!Daw.midiDevices
+          ? 'MIDI out works in the installed app (APK), not in Expo Go or the web preview.'
+          : devices.length === 0
+            ? 'Nothing takes MIDI in right now. Open the synth app (it has to offer MIDI input), or plug in a USB / Bluetooth MIDI device, then tap Refresh.'
+            : 'The other app makes the sound: keep it open in the background. Its audio does not go through this mixer.'}
+      </Text>
+    </ScrollView>
+  );
+}
+
 /** Per track: the notes the fingers hold on the keyboard now (the keyboard and the pads sit in different panels). */
 const heldNotes = new Map<string, number[]>();
 
@@ -1753,6 +1811,9 @@ function SynthPanel({ track }: { track: Track }) {
     );
   }
 
+  // MIDI out: its sound page picks where the notes go.
+  if (mode === 'sample' && track.type === 'midi') return <MidiOutPage track={track} />;
+
   const Box = mode === 'sample' ? ScrollView : View;
   return (
     <Box style={styles.synth} {...(mode === 'sample' ? { contentContainerStyle: { gap: 8, paddingBottom: 12 } } : {})}>
@@ -1984,6 +2045,15 @@ const styles = themed(() => StyleSheet.create({
   keysBar: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   keyboard: { height: 150, marginHorizontal: 8 },
   synth: { flex: 1, paddingHorizontal: 8, paddingBottom: 8, gap: 4 },
+  midiHead: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  midiTitle: { flex: 1, color: C.text, fontSize: 15, fontWeight: '700' },
+  midiRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, height: 46, borderRadius: 10, borderWidth: 1.5, borderColor: 'transparent', backgroundColor: C.panel },
+  midiName: { flex: 1, color: C.text, fontSize: 14, fontWeight: '600' },
+  midiLabel: { color: C.dim, fontSize: 12, fontWeight: '600' },
+  midiChannels: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
+  midiCh: { width: '11.5%', height: 34, borderRadius: 8, backgroundColor: C.panel, alignItems: 'center', justifyContent: 'center' },
+  midiChText: { color: C.text, fontSize: 13, fontWeight: '700' },
+  midiNote: { color: C.dim, fontSize: 12, lineHeight: 17 },
   synthTop: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'center' },
   waveRow: { flexDirection: 'row', gap: 4, alignItems: 'center' },
   waveLabel: { color: C.dim, fontSize: 11, width: 36 },

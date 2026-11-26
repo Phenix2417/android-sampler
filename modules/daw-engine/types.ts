@@ -30,6 +30,9 @@ export type RecordResult = {
   notes: number[];
 };
 
+/** A MIDI destination: another app's synth (virtual), or a USB / Bluetooth device. */
+export type MidiDevice = { name: string; ports: string[]; kind: 'virtual' | 'usb' | 'bluetooth' | 'other' };
+
 export type RecordSource = 'none' | 'mic' | 'phone';
 
 export type AssetInfo = { assetId: number; frames: number; sampleRate: number };
@@ -43,6 +46,11 @@ export interface DawApi {
   setSong(data: number[]): void;
   setTrackInstrument(slot: number, type: number): void;
   setSynthParams(slot: number, values: number[]): void;
+
+  // MIDI out tracks (Android build only): apps / devices that take MIDI in, and where a track's notes go.
+  midiDevices?(): MidiDevice[];
+  /** device null = nowhere; channel 0-15. */
+  setMidiOut?(slot: number, device: string | null, port: number, channel: number): void;
 
   // sampler plugin
   loadDefaultKit(slot: number): Promise<string[]>;

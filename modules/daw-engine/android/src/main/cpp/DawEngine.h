@@ -13,6 +13,7 @@
 
 #include "Effects.h"
 #include "Instrument.h"
+#include "MidiOutInstrument.h"
 #include "MpmcQueue.h"
 #include "SamplerInstrument.h"
 #include "Song.h"
@@ -108,6 +109,9 @@ public:
     void noteOn(int slot, int pitch, float velocity, float pan = 0.0f, float cents = 0.0f);
     void noteOff(int slot, int pitch);
     void allNotesOff();
+
+    // ---- MIDI out tracks: fills out with (slot, status, data1, data2) per message; returns the count.
+    int drainMidi(int32_t *out, int maxMessages);
 
     // ---- transport ----
     void play();
@@ -208,6 +212,7 @@ private:
     MpmcQueue<Command, 2048> commands_;
     MpmcQueue<Deletable *, 1024> garbage_;
     MpmcQueue<RecordedNote, 4096> recordedNotes_;
+    MidiQueue midiOut_;
 
     // ---- audio thread state ----
     Song *song_ = nullptr;

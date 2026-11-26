@@ -173,6 +173,16 @@ JNIEXPORT jdoubleArray JNICALL JNI_FN(nativeTakeRecordedNotes)(JNIEnv *env, jcla
     return doubles(env, v);
 }
 
+// ---- MIDI out ----
+
+JNIEXPORT jint JNICALL JNI_FN(nativeDrainMidi)(JNIEnv *env, jclass, jintArray out) {
+    const jsize len = env->GetArrayLength(out);
+    jint *p = env->GetIntArrayElements(out, nullptr);
+    const int n = E().drainMidi(reinterpret_cast<int32_t *>(p), len / 4);
+    env->ReleaseIntArrayElements(out, p, 0);
+    return n;
+}
+
 // ---- audio assets ----
 
 JNIEXPORT jint JNICALL JNI_FN(nativeAddAsset)(JNIEnv *env, jclass, jfloatArray stereo, jint sr) {
