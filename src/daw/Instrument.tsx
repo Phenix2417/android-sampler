@@ -3,7 +3,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import React from 'react';
-import Svg, { Polyline, Rect } from 'react-native-svg';
+import Svg, { Circle, Rect } from 'react-native-svg';
 import { PanResponder, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { Daw, IS_EXPO_GO, Keyboard, PAD_BASE_NOTE, PadGrid, useEngineCacheVersion } from '../../modules/daw-engine';
@@ -1223,11 +1223,19 @@ function ChordIcon({ size, color }: { size: number; color: string }) {
   );
 }
 
-/** The arpeggiator's icon: a dotted zig-zag (notes played one after another, up and down). */
+/** The arpeggiator's icon: a few notes in a zig-zag (played one after another, up and down). */
 function ArpIcon({ size, color }: { size: number; color: string }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24">
-      <Polyline points="2.5,18 7.5,7 12,15 16.5,5 21.5,13" stroke={color} strokeWidth={2.6} fill="none" strokeLinecap="round" strokeLinejoin="round" strokeDasharray="0.1 3.6" />
+      {/* One dot per note, up and down, evenly spaced. */}
+      {[
+        [3.5, 17],
+        [8.75, 8],
+        [14, 14],
+        [19.25, 5],
+      ].map(([x, y]) => (
+        <Circle key={x} cx={x} cy={y} r={2.4} fill={color} />
+      ))}
     </Svg>
   );
 }
