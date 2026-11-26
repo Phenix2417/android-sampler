@@ -163,6 +163,6 @@ export const HELP: Record<string, { title: string; text: string }> = {
   SCALE: { title: 'Scale', text: 'Keyboard scale: pick a scale and its root. Keys outside it are dimmed and silent.' },
   CHORD: { title: 'Chord', text: 'Each key plays a chord: pick a chord type (or, with a scale, Triad / 7th / 9th from the scale) and the strum time.' },
   ARP: { title: 'Arpeggiator', text: 'Hold keys and their notes play one at a time: pick the pattern (Up, Down, Up-Dn, Random, Played, or Custom: draw which held note plays on each step, empty steps rest), the rate (synced to the tempo) and the range in octaves.' },
-  PROG: { title: 'Progression', text: 'Chord pads for a progression in the Scale page’s key and scale (Major when Scale is off): pick a progression, turn on 7th for four-note chords, then tap the big pads to play each chord (its keys light on the keyboard). Long-press a pad to change its chord or add and remove pads; Done to finish.' },
+  PROG: { title: 'Progression', text: 'Chord pads for a progression in the Scale page’s key and scale (Major when Scale is off): pick a progression, turn on 7th for four-note chords, then tap the big pads to play each chord (its keys light on the keyboard). Tap a pad to select it, then change its chord in the row above it, or remove (−) or copy (+) it.' },
   'Part length (bars)': { title: 'Part length', text: 'How many bars the selected track’s part is in this pattern: tap for the list. Notes past the end are kept, just not played.' },
 };

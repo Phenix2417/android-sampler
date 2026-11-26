@@ -1617,57 +1617,50 @@ function SynthPanel({ track }: { track: Track }) {
   if (mode === 'sample' && page === 'arp') return <View style={[styles.synth, { paddingTop: 8 }]}>{settings.arp}</View>;
   if (mode === 'sample' && page === 'prog') {
     // Chord progression in the Scale page's key: pick a progression; tap the big pads to play its chords.
-    // Long-press a pad to change its chord (or add / remove pads).
+    // Tap a pad to play it and select it; change its chord, or remove (−) / copy (+) it, in the row above.
     const pickProg = (i: number) => setProgSel({ ...progSel, prog: i, degrees: PROGRESSIONS[i] });
     const degrees = progSel.degrees;
     const edited = !PROGRESSIONS.some((p) => p.join() === degrees.join());
     const progName = (p: number[]) => p.map((d) => progChord(keyRoot, keySteps, d, false).roman).join('–');
+    // The selected pad (its chord can be changed below the progressions).
+    const sel = Math.min(editPad ?? 0, degrees.length - 1);
     return (
       <View style={[styles.synth, styles.arpPage, { paddingTop: 8 }]}>
-        {editPad === null ? (
-          <>
-            <Seg items={PROGRESSIONS.slice(0, 4).map(progName)} on={edited ? -1 : progSel.prog} onPick={pickProg} />
-            <View style={styles.arpLine}>
-              <View style={{ flex: 4 }}>
-                <Seg items={PROGRESSIONS.slice(4).map(progName)} on={edited ? -1 : progSel.prog - 4} onPick={(i) => pickProg(i + 4)} />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Seg items={['7th']} on={progSel.sevenths ? 0 : -1} onPick={() => setProgSel({ ...progSel, sevenths: !progSel.sevenths })} />
-              </View>
-            </View>
-          </>
-        ) : (
-          <>
-            {/* Editing one pad: its chord (the key's chords), add / remove pads. */}
-            <View style={styles.arpLine}>
-              <Text style={styles.segLabel}>{`Pad ${editPad + 1}`}</Text>
-              <View style={{ flex: 1 }}>
-                <Seg
-                  items={Array.from({ length: keySteps.length }, (_, d) => progChord(keyRoot, keySteps, d, false).roman)}
-                  on={degrees[editPad]}
-                  onPick={(d) => setProgSel({ ...progSel, degrees: degrees.map((x, k) => (k === editPad ? d : x)) })}
-                />
-              </View>
-            </View>
-            <View style={styles.arpLine}>
-              <View style={{ flex: 1 }}>
-                <Seg
-                  items={['− Pad', '+ Pad', 'Done']}
-                  on={-1}
-                  onPick={(i) => {
-                    if (i === 0 && degrees.length > 1) {
-                      setProgSel({ ...progSel, degrees: degrees.filter((_, k) => k !== editPad) });
-                      setEditPad(Math.min(editPad, degrees.length - 2));
-                    } else if (i === 1 && degrees.length < 8) {
-                      setProgSel({ ...progSel, degrees: [...degrees.slice(0, editPad + 1), degrees[editPad], ...degrees.slice(editPad + 1)] });
-                      setEditPad(editPad + 1);
-                    } else if (i === 2) setEditPad(null);
-                  }}
-                />
-              </View>
-            </View>
-          </>
-        )}
+        {/* Progressions and the selected pad's chord, both shown (tap a pad to select it). */}
+        <Seg items={PROGRESSIONS.slice(0, 4).map(progName)} on={edited ? -1 : progSel.prog} onPick={pickProg} />
+        <View style={styles.arpLine}>
+          <View style={{ flex: 4 }}>
+            <Seg items={PROGRESSIONS.slice(4).map(progName)} on={edited ? -1 : progSel.prog - 4} onPick={(i) => pickProg(i + 4)} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Seg items={['7th']} on={progSel.sevenths ? 0 : -1} onPick={() => setProgSel({ ...progSel, sevenths: !progSel.sevenths })} />
+          </View>
+        </View>
+        <View style={styles.arpLine}>
+          <Text style={styles.segLabel}>{`Pad ${sel + 1}`}</Text>
+          <View style={{ flex: keySteps.length }}>
+            <Seg
+              items={Array.from({ length: keySteps.length }, (_, d) => progChord(keyRoot, keySteps, d, false).roman)}
+              on={degrees[sel] % keySteps.length}
+              onPick={(d) => setProgSel({ ...progSel, degrees: degrees.map((x, k) => (k === sel ? d : x)) })}
+            />
+          </View>
+          <View style={{ flex: 2 }}>
+            <Seg
+              items={['−', '+']}
+              on={-1}
+              onPick={(i) => {
+                if (i === 0 && degrees.length > 1) {
+                  setProgSel({ ...progSel, degrees: degrees.filter((_, k) => k !== sel) });
+                  setEditPad(Math.min(sel, degrees.length - 2));
+                } else if (i === 1 && degrees.length < 8) {
+                  setProgSel({ ...progSel, degrees: [...degrees.slice(0, sel + 1), degrees[sel], ...degrees.slice(sel + 1)] });
+                  setEditPad(sel + 1);
+                }
+              }}
+            />
+          </View>
+        </View>
         <View style={styles.progPads}>
           {degrees.map((d, i) => {
             const c = progChord(keyRoot, keySteps, d, progSel.sevenths);
@@ -1679,8 +1672,11 @@ function SynthPanel({ track }: { track: Track }) {
                 roman={c.roman}
                 name={c.name}
                 color={track.color}
-                editing={editPad === i}
-                onDown={() => setLitKeys(c.notes)}
+                editing={sel === i}
+                onDown={() => {
+                  setLitKeys(c.notes);
+                  setEditPad(i);
+                }}
                 onUp={() => setLitKeys(NO_NOTES)}
                 onEdit={() => setEditPad(i)}
               />
