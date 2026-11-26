@@ -6,6 +6,8 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
+import android.os.Handler
+import android.os.Looper
 import android.view.MotionEvent
 import expo.modules.kotlin.AppContext
 import expo.modules.kotlin.views.ExpoView
@@ -56,8 +58,14 @@ class KeyboardView(context: Context, appContext: AppContext) : ExpoView(context,
       field = value
     }
 
+  /** Strum: ms between a chord's notes (low to high); 0 = all at once. */
+  var strum: Int = 0
+
   private val pointerKey = HashMap<Int, Int>()
-  private val pointerNotes = HashMap<Int, IntArray>()
+  /** Notes actually sounding for each finger (a strum adds them one by one). */
+  private val pointerPlayed = HashMap<Int, ArrayList<Int>>()
+  private val pointerTimers = HashMap<Int, ArrayList<Runnable>>()
+  private val handler = Handler(Looper.getMainLooper())
   private val held = IntArray(128)
   private val density = resources.displayMetrics.density
   private val white = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -150,18 +158,31 @@ class KeyboardView(context: Context, appContext: AppContext) : ExpoView(context,
   private fun press(pointerId: Int, key: Int, velocity: Float) {
     if (key !in 0..127) return
     val notes = keyNotes(key)
-    for (n in notes) {
-      DawNative.nativeNoteOn(slot, n, velocity)
-      held[n]++
-    }
+    val played = ArrayList<Int>()
+    val timers = ArrayList<Runnable>()
     pointerKey[pointerId] = key
-    pointerNotes[pointerId] = notes
+    pointerPlayed[pointerId] = played
+    pointerTimers[pointerId] = timers
+    notes.forEachIndexed { i, n ->
+      val play = Runnable {
+        DawNative.nativeNoteOn(slot, n, velocity)
+        held[n]++
+        played.add(n)
+        invalidate()
+      }
+      if (i == 0 || strum <= 0) play.run()
+      else {
+        timers.add(play)
+        handler.postDelayed(play, (i * strum).toLong())
+      }
+    }
   }
 
   private fun release(pointerId: Int) {
     pointerKey.remove(pointerId)
-    val notes = pointerNotes.remove(pointerId) ?: return
-    for (n in notes) {
+    pointerTimers.remove(pointerId)?.forEach { handler.removeCallbacks(it) }
+    val played = pointerPlayed.remove(pointerId) ?: return
+    for (n in played) {
       held[n] = maxOf(0, held[n] - 1)
       if (held[n] == 0) DawNative.nativeNoteOff(slot, n)
     }

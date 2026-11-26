@@ -247,6 +247,7 @@ class DawEngineModule : Module() {
       Prop("scale") { view: KeyboardView, v: List<Int> -> view.scale = v.toIntArray() }
       Prop("chord") { view: KeyboardView, v: List<Int> -> view.chord = v.toIntArray() }
       Prop("chordSteps") { view: KeyboardView, n: Int -> view.chordSteps = n }
+      Prop("strum") { view: KeyboardView, ms: Int -> view.strum = ms }
     }
   }
 

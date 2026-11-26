@@ -111,6 +111,8 @@ export type KeyboardProps = ViewProps & {
   chord?: number[];
   /** With a scale: number of notes stacked in thirds of the scale (3 = triad, 4 = 7th). 0 = off. */
   chordSteps?: number;
+  /** Strum: ms between a chord's notes (low to high). 0 = all at once. */
+  strum?: number;
 };
 
 /** The notes one key plays (scale / chord), or null when the key is outside the scale. */

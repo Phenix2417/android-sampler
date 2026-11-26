@@ -1251,19 +1251,34 @@ const ROOTS = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 const CHORDS: { name: string; iv: number[] }[] = [
   { name: 'Maj', iv: [0, 4, 7] },
   { name: 'Min', iv: [0, 3, 7] },
+  { name: 'Dim', iv: [0, 3, 6] },
+  { name: 'Aug', iv: [0, 4, 8] },
+  { name: 'Sus2', iv: [0, 2, 7] },
+  { name: 'Sus4', iv: [0, 5, 7] },
+  { name: '5', iv: [0, 7] },
+  { name: '6', iv: [0, 4, 7, 9] },
+  { name: 'm6', iv: [0, 3, 7, 9] },
   { name: '7', iv: [0, 4, 7, 10] },
   { name: 'Maj7', iv: [0, 4, 7, 11] },
   { name: 'm7', iv: [0, 3, 7, 10] },
-  { name: 'Sus2', iv: [0, 2, 7] },
-  { name: 'Sus4', iv: [0, 5, 7] },
-  { name: 'Dim', iv: [0, 3, 6] },
-  { name: 'Aug', iv: [0, 4, 8] },
-  { name: '5', iv: [0, 7] },
+  { name: 'mMaj7', iv: [0, 3, 7, 11] },
+  { name: 'dim7', iv: [0, 3, 6, 9] },
+  { name: 'm7b5', iv: [0, 3, 6, 10] },
+  { name: '7sus4', iv: [0, 5, 7, 10] },
+  { name: 'add9', iv: [0, 4, 7, 14] },
+  { name: 'madd9', iv: [0, 3, 7, 14] },
+  { name: '9', iv: [0, 4, 7, 10, 14] },
+  { name: 'Maj9', iv: [0, 4, 7, 11, 14] },
+  { name: 'm9', iv: [0, 3, 7, 10, 14] },
+  { name: '11', iv: [0, 4, 7, 10, 14, 17] },
+  { name: '13', iv: [0, 4, 7, 10, 14, 21] },
+  { name: 'Oct', iv: [0, 12] },
 ];
 /** Chords in a scale: notes stacked in the scale's thirds. */
 const SCALE_CHORDS: { name: string; steps: number }[] = [
   { name: 'Triad', steps: 3 },
   { name: '7th', steps: 4 },
+  { name: '9th', steps: 5 },
 ];
 const NO_NOTES: number[] = [];
 const scaleMasks = new Map<string, number[]>();
@@ -1331,7 +1346,9 @@ function SynthPanel({ track }: { track: Track }) {
   const scaleOn = scaleSel.scale >= 0;
   const mask = scaleMask(scaleSel.root, scaleSel.scale);
   const chordSteps = scaleOn ? SCALE_CHORDS.find((c) => c.name === chordSel)?.steps ?? 0 : 0;
-  const chordIv = scaleOn ? NO_NOTES : CHORDS.find((c) => c.name === chordSel)?.iv ?? NO_NOTES;
+  // Fixed chords work with or without a scale (their notes may leave the scale).
+  const chordIv = chordSteps ? NO_NOTES : CHORDS.find((c) => c.name === chordSel)?.iv ?? NO_NOTES;
+  const [strum, setStrum] = useShared(`${track.id}:strum`, 0);
   const chordOn = chordSteps > 0 || chordIv.length > 0;
   const { width: winW, height: winH } = useWindowDimensions();
   const landscape = winW > winH;
@@ -1407,14 +1424,30 @@ function SynthPanel({ track }: { track: Track }) {
           ))}
         </View>
       </ChoiceBubble>
-      <ChoiceBubble open={bubble === 'chord'} onClose={() => setBubble(null)} anchor={anchor}>
-        <Text style={styles.choiceTitle}>{scaleOn ? `Chord (in ${ROOTS[scaleSel.root]} ${SCALES[scaleSel.scale].name})` : 'Chord'}</Text>
-        <View style={styles.choiceRow}>
-          <Choice label="Off" on={!chordOn} onPress={() => setChordSel('Off')} wide />
-          {(scaleOn ? SCALE_CHORDS : CHORDS).map((c) => (
-            <Choice key={c.name} label={c.name} on={chordSel === c.name} onPress={() => setChordSel(c.name)} wide />
-          ))}
-        </View>
+      <ChoiceBubble open={bubble === 'chord'} onClose={() => setBubble(null)} anchor={anchor} width={340}>
+        <ScrollView style={{ maxHeight: winH * 0.46, flexGrow: 0 }} contentContainerStyle={{ gap: 8 }}>
+          <View style={styles.choiceRow}>
+            <Choice label="Off" on={!chordOn} onPress={() => setChordSel('Off')} />
+          </View>
+          {scaleOn ? (
+            <>
+              <Text style={styles.choiceTitle}>{`In ${ROOTS[scaleSel.root]} ${SCALES[scaleSel.scale].name}`}</Text>
+              <View style={styles.choiceRow}>
+                {SCALE_CHORDS.map((c) => (
+                  <Choice key={c.name} label={c.name} on={chordSel === c.name} onPress={() => setChordSel(c.name)} />
+                ))}
+              </View>
+            </>
+          ) : null}
+          <Text style={styles.choiceTitle}>Chords</Text>
+          <View style={styles.choiceRow}>
+            {CHORDS.map((c) => (
+              <Choice key={c.name} label={c.name} on={chordSel === c.name} onPress={() => setChordSel(c.name)} />
+            ))}
+          </View>
+          {/* Strum: the chord's notes one after another, low to high. */}
+          <Slider compact label="Strum" help="Strum" value={strum} min={0} max={200} step={5} defaultValue={0} format={(v) => (v ? `${Math.round(v)} ms` : 'Off')} onChange={(v) => setStrum(Math.round(v))} />
+        </ScrollView>
       </ChoiceBubble>
       {mode !== 'pads' ? (<>
       <View style={[styles.synthTop, landscape && { flexWrap: 'nowrap' }]}>
@@ -1450,7 +1483,7 @@ function SynthPanel({ track }: { track: Track }) {
         </HelpPressable>
         <HelpArea k="Keyboard" style={{ flex: 1 }}>
           {/* Portrait: one octave, so the keys are big; landscape: two. */}
-          <Keyboard slot={track.slot} baseNote={(octave + 1) * 12} octaves={landscape ? 2 : 1} scale={mask} chord={chordIv} chordSteps={chordSteps} style={{ flex: 1 }} />
+          <Keyboard slot={track.slot} baseNote={(octave + 1) * 12} octaves={landscape ? 2 : 1} scale={mask} chord={chordIv} chordSteps={chordSteps} strum={chordOn ? strum : 0} style={{ flex: 1 }} />
         </HelpArea>
         <HelpPressable help="Octave up" onPress={() => setOctave((o) => Math.min(7, o + 1))} style={({ pressed }) => [styles.octBtn, pressed && { opacity: 0.6 }]} accessibilityLabel="Octave up">
           <Text style={styles.octArrow}>▶</Text>
@@ -1585,7 +1618,7 @@ const styles = themed(() => StyleSheet.create({
   choiceBubble: { position: 'absolute', backgroundColor: C.panel, borderRadius: 12, borderWidth: 1, borderColor: C.line, padding: 10, gap: 8 },
   choiceTitle: { color: C.dim, fontSize: 12, fontWeight: '700' },
   choiceRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  choice: { minWidth: 38, height: 34, paddingHorizontal: 6, borderRadius: 8, backgroundColor: C.raised, alignItems: 'center', justifyContent: 'center' },
+  choice: { minWidth: 48, height: 34, paddingHorizontal: 6, borderRadius: 8, backgroundColor: C.raised, alignItems: 'center', justifyContent: 'center' },
   choiceWide: { minWidth: 82 },
   choiceOn: { backgroundColor: C.accentDim },
   choiceText: { color: C.text, fontSize: 12, fontWeight: '800' },

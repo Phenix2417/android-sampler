@@ -96,10 +96,10 @@ export function PadGrid({ slot, labels, selectedPad = -1, onPadDown, onPadUp, li
 const WHITE_STEPS = [0, 2, 4, 5, 7, 9, 11];
 const HAS_BLACK = [true, true, false, true, true, true, false];
 
-export function Keyboard({ slot, baseNote, octaves = 2, style, scale, chord, chordSteps }: KeyboardProps) {
+export function Keyboard({ slot, baseNote, octaves = 2, style, scale, chord, chordSteps, strum = 0 }: KeyboardProps) {
   const ref = useRef<HTMLDivElement>(null);
   // Each finger: the key it is on and the notes that key plays (a chord plays several).
-  const pointers = useRef(new Map<number, { key: number; notes: number[] }>());
+  const pointers = useRef(new Map<number, { key: number; notes: number[]; played: number[]; timers: ReturnType<typeof setTimeout>[] }>());
   const [held, setHeld] = useState<Record<number, number>>({});
   const whiteCount = octaves * 7 + 1;
   const whiteNote = (i: number) => baseNote + Math.floor(i / 7) * 12 + WHITE_STEPS[i % 7];
@@ -123,16 +123,23 @@ export function Keyboard({ slot, baseNote, octaves = 2, style, scale, chord, cho
   const setCount = (note: number, d: number) => setHeld((prev) => ({ ...prev, [note]: Math.max(0, (prev[note] ?? 0) + d) }));
   const press = (id: number, key: number, vel: number) => {
     const notes = keyNotes(key, scale, chord, chordSteps) ?? [];
-    notes.forEach((n) => Daw.noteOn(slot, n, vel));
-    pointers.current.set(id, { key, notes });
-    notes.forEach((n) => setCount(n, 1));
+    const f = { key, notes, played: [] as number[], timers: [] as ReturnType<typeof setTimeout>[] };
+    pointers.current.set(id, f);
+    // Strum: each note of the chord a little after the one below it.
+    const play = (n: number) => {
+      Daw.noteOn(slot, n, vel);
+      f.played.push(n);
+      setCount(n, 1);
+    };
+    notes.forEach((n, i) => (i === 0 || !strum ? play(n) : f.timers.push(setTimeout(() => play(n), i * strum))));
   };
   const release = (id: number) => {
-    const p = pointers.current.get(id);
-    if (!p) return;
+    const r = pointers.current.get(id);
+    if (!r) return;
     pointers.current.delete(id);
-    const still = new Set([...pointers.current.values()].flatMap((q) => q.notes));
-    p.notes.forEach((n) => {
+    r.timers.forEach(clearTimeout);
+    const still = new Set([...pointers.current.values()].flatMap((q) => q.played));
+    r.played.forEach((n) => {
       if (!still.has(n)) Daw.noteOff(slot, n);
       setCount(n, -1);
     });
