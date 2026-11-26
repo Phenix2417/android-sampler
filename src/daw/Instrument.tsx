@@ -24,6 +24,8 @@ import { openWebRecorder } from './WebRecorder';
  * selected pad carries over. 'all' shows everything (one page).
  */
 export type PanelMode = 'all' | 'pads' | 'sample';
+/** Waveform height on the sample screen (portrait); an empty pad's screen is the same size. */
+const SCREEN_H = 84;
 /** Selected pad / sample / slice per track, kept across the pads view and the edit page. */
 const remembered = new Map<string, number>();
 const ModeCtx = React.createContext<{ mode: PanelMode; toggle?: () => void; editing: boolean }>({ mode: 'all', editing: false });
@@ -325,7 +327,7 @@ function SamplerPanel({ track }: { track: Track }) {
             frames={frames}
             viewStart={vs}
             viewEnd={ve}
-            height={landscape ? 52 : 60}
+            height={landscape ? 52 : SCREEN_H}
             keep={[start, end]}
             cursor={playhead ?? (rest && rest.pad === selected ? Math.min(rest.frame, end) : start)}
             markers={[
@@ -359,7 +361,7 @@ function SamplerPanel({ track }: { track: Track }) {
             }}
           />
         ) : (
-          <Pressable onPress={load} style={[styles.screenEmpty, { height: landscape ? 52 : 84 }]}>
+          <Pressable onPress={load} style={[styles.screenEmpty, { height: landscape ? 52 : SCREEN_H }]}>
             <Text style={styles.screenEmptyText}>{loading ? 'LOADING…' : 'NO SAMPLE · TAP TO LOAD'}</Text>
           </Pressable>
         )}
@@ -903,7 +905,7 @@ function ChopPanel({ track, landscape }: { track: Track; landscape: boolean }) {
               frames={frames}
               viewStart={vs}
               viewEnd={ve}
-              height={landscape ? 52 : 60}
+              height={landscape ? 52 : SCREEN_H}
               keep={[chop.markers[0], chop.end]}
               highlight={[sel0, sel1]}
               highlightColor={A("#4cd964")}
@@ -921,7 +923,7 @@ function ChopPanel({ track, landscape }: { track: Track; landscape: boolean }) {
               }}
             />
           ) : (
-            <Pressable onPress={load} style={[styles.screenEmpty, { height: landscape ? 52 : 84 }]}>
+            <Pressable onPress={load} style={[styles.screenEmpty, { height: landscape ? 52 : SCREEN_H }]}>
               <Text style={styles.screenEmptyText}>{loading ? 'LOADING…' : 'NO SAMPLE · TAP TO LOAD'}</Text>
             </Pressable>
           )}
@@ -1205,8 +1207,8 @@ const padName = (p: number) => `A${String(p + 1).padStart(2, '0')}`;
 const MPC_ICON: Record<string, React.ComponentProps<typeof MaterialCommunityIcons>['name']> = {
   LOAD: 'folder-music-outline',
   LOADING: 'timer-sand',
-  'SAMPLE EDIT': 'waveform',
-  EDIT: 'waveform',
+  'SAMPLE EDIT': 'pencil-outline',
+  EDIT: 'pencil-outline',
   'NOTE ON': 'gesture-tap-hold',
   CHOKE: 'volume-variant-off',
   CLEAR: 'broom',
@@ -1228,7 +1230,7 @@ function MpcButton({ label, onPress, onLongPress, disabled, led }: { label: stri
       accessibilityLabel={key}
       style={({ pressed }) => [styles.mpcBtn, led && styles.mpcBtnOn, pressed && styles.mpcBtnDown, disabled && { opacity: 0.35 }]}
     >
-      <MaterialCommunityIcons name={MPC_ICON[label] ?? 'help'} size={22} color={led ? '#fff' : C.text} />
+      <MaterialCommunityIcons name={led && key === 'SAMPLE EDIT' ? 'pencil' : (MPC_ICON[label] ?? 'help')} size={22} color={led ? '#fff' : C.text} />
     </Pressable>
   );
 }
