@@ -1235,12 +1235,12 @@ function ArpIcon({ size, color }: { size: number; color: string }) {
   );
 }
 
-/** The progression's icon: 4 tall pads side by side (outlined), like its chord pads. */
+/** The progression's icon: 4 solid tall pads side by side, like its chord pads. */
 function ProgIcon({ size, color }: { size: number; color: string }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24">
       {[0, 1, 2, 3].map((i) => (
-        <Rect key={i} x={1.8 + i * 5.6} y={3.5} width={3.2} height={17} rx={1.2} stroke={color} strokeWidth={1.5} fill="none" />
+        <Rect key={i} x={1.6 + i * 5.6} y={3.5} width={4} height={17} rx={1.2} fill={color} />
       ))}
     </Svg>
   );
