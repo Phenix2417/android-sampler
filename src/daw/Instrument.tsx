@@ -3,7 +3,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import React from 'react';
-import Svg, { Rect } from 'react-native-svg';
+import Svg, { Polyline, Rect } from 'react-native-svg';
 import { PanResponder, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { Daw, IS_EXPO_GO, Keyboard, PAD_BASE_NOTE, PadGrid, useEngineCacheVersion } from '../../modules/daw-engine';
@@ -1223,6 +1223,26 @@ function ChordIcon({ size, color }: { size: number; color: string }) {
   );
 }
 
+/** The arpeggiator's icon: a dotted zig-zag (notes played one after another, up and down). */
+function ArpIcon({ size, color }: { size: number; color: string }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24">
+      <Polyline points="2.5,18 7.5,7 12,15 16.5,5 21.5,13" stroke={color} strokeWidth={2.6} fill="none" strokeLinecap="round" strokeLinejoin="round" strokeDasharray="0.1 3.6" />
+    </Svg>
+  );
+}
+
+/** The progression's icon: tall pads side by side, like its chord pads. */
+function ProgIcon({ size, color }: { size: number; color: string }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24">
+      {[0, 1, 2, 3].map((i) => (
+        <Rect key={i} x={2 + i * 5.3} y={3.5} width={4.3} height={17} rx={1.2} fill={color} />
+      ))}
+    </Svg>
+  );
+}
+
 /** text: shown beside the icon (e.g. the current scale / chord). */
 function MpcButton({ label, onPress, onLongPress, disabled, led, text }: { label: string; onPress: () => void; onLongPress?: () => void; disabled?: boolean; led?: boolean; compact?: boolean; text?: string }) {
   const key = label === 'LOADING' ? 'LOAD' : label === 'EDIT' ? 'SAMPLE EDIT' : label;
@@ -1239,7 +1259,7 @@ function MpcButton({ label, onPress, onLongPress, disabled, led, text }: { label
       // No pressed look: the control surface stays perfectly still (only the LED changes).
       style={[styles.mpcBtn, led && styles.mpcBtnOn, disabled && { opacity: 0.35 }]}
     >
-      {text ? null : label === 'CHORD' ? <ChordIcon size={24} color={led ? '#fff' : C.text} /> : <MaterialCommunityIcons name={MPC_ICON[label] ?? 'help'} size={22} color={led ? '#fff' : C.text} />}
+      {text ? null : label === 'CHORD' ? <ChordIcon size={24} color={led ? '#fff' : C.text} /> : label === 'ARP' ? <ArpIcon size={24} color={led ? '#fff' : C.text} /> : label === 'PROG' ? <ProgIcon size={24} color={led ? '#fff' : C.text} /> : <MaterialCommunityIcons name={MPC_ICON[label] ?? 'help'} size={22} color={led ? '#fff' : C.text} />}
       {text ? (
         <Text numberOfLines={1} style={[styles.mpcBtnLabel, led && { color: '#fff' }]}>
           {text}
