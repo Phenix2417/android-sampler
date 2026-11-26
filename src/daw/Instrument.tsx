@@ -1287,7 +1287,10 @@ const SCALE_CHORDS: { name: string; steps: number }[] = [
 ];
 const NO_NOTES: number[] = [];
 /** Arpeggiator patterns (index = the keyboard's arp mode, 0 = off) and rates (in beats). */
-const ARP_MODES = ['Off', 'Up', 'Down', 'Up-Dn', 'Random', 'Played'];
+const ARP_MODES = ['Off', 'Up', 'Down', 'Up-Dn', 'Random', 'Played', 'Custom'];
+/** Custom pattern: rows = which held note (1 = lowest), columns = steps. */
+const ARP_ROWS = 4;
+const ARP_LENGTHS = [4, 8, 12, 16];
 const ARP_RATES: { name: string; beats: number }[] = [
   { name: '1/4', beats: 1 },
   { name: '1/8', beats: 0.5 },
@@ -1347,6 +1350,11 @@ function SynthPanel({ track }: { track: Track }) {
   // Arpeggiator: pattern, rate (synced to the tempo) and range.
   const [arpSel, setArpSel] = useShared(`${track.id}:arp`, { mode: 0, rate: 3, octaves: 1 });
   const arpStep = Math.round((60000 / Math.max(20, bpm)) * ARP_RATES[arpSel.rate].beats);
+  // Custom pattern: per step the held note to play (0 = lowest), -1 = rest.
+  const [arpPat, setArpPat] = useShared(`${track.id}:arpPat`, { len: 8, steps: [0, 1, 2, 3, 2, 1, 0, -1, 0, 1, 2, 3, 2, 1, 0, -1] });
+  const arpPattern = useMemo(() => arpPat.steps.slice(0, arpPat.len), [arpPat]);
+  const setStepNote = (i: number, row: number) =>
+    setArpPat({ ...arpPat, steps: arpPat.steps.map((v, k) => (k === i ? (v === row ? -1 : row) : v)) });
   const chordOn = chordSteps > 0 || chordIv.length > 0;
   const { width: winW, height: winH } = useWindowDimensions();
   const landscape = winW > winH;
@@ -1455,6 +1463,32 @@ function SynthPanel({ track }: { track: Track }) {
             <Choice key={o} label={String(o)} on={arpSel.octaves === o} onPress={() => setArpSel({ ...arpSel, octaves: o, mode: arpSel.mode || 1 })} />
           ))}
         </View>
+        {arpSel.mode === 6 ? (
+          <>
+            {/* Custom pattern: tap a cell to play that note on that step; tap it again for a rest. */}
+            <Text style={styles.choiceTitle}>Pattern (rows: held notes, low at the bottom · empty column = rest)</Text>
+            <View style={styles.choiceRow}>
+              {ARP_LENGTHS.map((n) => (
+                <Choice key={n} label={`${n} steps`} on={arpPat.len === n} onPress={() => setArpPat({ ...arpPat, len: n })} />
+              ))}
+            </View>
+            <View style={styles.arpGrid}>
+              {Array.from({ length: ARP_ROWS }, (_, r) => ARP_ROWS - 1 - r).map((row) => (
+                <View key={row} style={styles.arpRow}>
+                  <Text style={styles.arpRowLabel}>{row + 1}</Text>
+                  {arpPattern.map((v, i) => (
+                    <Pressable
+                      key={i}
+                      accessibilityLabel={`Step ${i + 1} note ${row + 1}`}
+                      onPress={() => setStepNote(i, row)}
+                      style={[styles.arpCell, i % 4 === 0 && styles.arpCellBeat, v === row && { backgroundColor: track.color }]}
+                    />
+                  ))}
+                </View>
+              ))}
+            </View>
+          </>
+        ) : null}
       </>
     ),
   };
@@ -1516,7 +1550,7 @@ function SynthPanel({ track }: { track: Track }) {
         <HelpArea k="Keyboard" style={{ flex: 1, gap: 4 }}>
           {/* Portrait: two rows of one octave each (big keys), the higher octave on top; landscape: one row of two. */}
           {(landscape ? [0] : [1, 0]).map((row) => (
-            <Keyboard key={row} slot={track.slot} baseNote={(octave + 1 + row) * 12} octaves={landscape ? 2 : 1} scale={mask} chord={chordIv} chordSteps={chordSteps} strum={chordOn ? strum : 0} arp={arpSel.mode} arpStep={arpStep} arpOctaves={arpSel.octaves} style={{ flex: 1 }} />
+            <Keyboard key={row} slot={track.slot} baseNote={(octave + 1 + row) * 12} octaves={landscape ? 2 : 1} scale={mask} chord={chordIv} chordSteps={chordSteps} strum={chordOn ? strum : 0} arp={arpSel.mode} arpStep={arpStep} arpOctaves={arpSel.octaves} arpPattern={arpPattern} style={{ flex: 1 }} />
           ))}
         </HelpArea>
         <HelpPressable help="Octave up" onPress={() => setOctave((o) => Math.min(7, o + 1))} style={({ pressed }) => [styles.octBtn, pressed && { opacity: 0.6 }]} accessibilityLabel="Octave up">
@@ -1655,6 +1689,11 @@ const styles = themed(() => StyleSheet.create({
   choice: { minWidth: 48, height: 34, paddingHorizontal: 6, borderRadius: 8, backgroundColor: C.raised, alignItems: 'center', justifyContent: 'center' },
   choiceWide: { minWidth: 82 },
   choiceOn: { backgroundColor: C.accentDim },
+  arpGrid: { gap: 4 },
+  arpRow: { flexDirection: 'row', gap: 3, alignItems: 'center' },
+  arpRowLabel: { width: 14, color: C.dim, fontSize: 11, fontWeight: '700', textAlign: 'center' },
+  arpCell: { flex: 1, height: 30, borderRadius: 5, backgroundColor: C.raised },
+  arpCellBeat: { borderLeftWidth: 2, borderLeftColor: C.line },
   choiceText: { color: C.text, fontSize: 12, fontWeight: '800' },
   chopType: { flexDirection: 'row', alignItems: 'center', gap: 2 },
   chopTypeNum: { color: C.text, fontSize: 11, fontWeight: '800' },

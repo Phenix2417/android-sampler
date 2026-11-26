@@ -162,6 +162,6 @@ export const HELP: Record<string, { title: string; text: string }> = {
   Strum: { title: 'Strum', text: 'Plays the chord’s notes one after another, low to high: the time between notes. Off = all at once. Double-tap for Off.' },
   SCALE: { title: 'Scale', text: 'Keyboard scale: pick a scale and its root. Keys outside it are dimmed and silent. The button shows the scale while on.' },
   CHORD: { title: 'Chord', text: 'Each key plays a chord: pick a chord type (or, with a scale, Triad / 7th / 9th from the scale) and the strum time. The button shows the chord while on.' },
-  ARP: { title: 'Arpeggiator', text: 'Hold keys and their notes play one at a time: pick the pattern (Up, Down, Up-Dn, Random, Played), the rate (synced to the tempo) and the range in octaves. The button shows the rate while on.' },
+  ARP: { title: 'Arpeggiator', text: 'Hold keys and their notes play one at a time: pick the pattern (Up, Down, Up-Dn, Random, Played, or Custom: draw which held note plays on each step, empty steps rest), the rate (synced to the tempo) and the range in octaves. The button shows the rate while on.' },
   'Part length (bars)': { title: 'Part length', text: 'How many bars the selected track’s part is in this pattern: tap for the list. Notes past the end are kept, just not played.' },
 };

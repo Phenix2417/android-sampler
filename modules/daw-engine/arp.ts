@@ -1,8 +1,8 @@
 // Keyboard arpeggiator for the JS keyboards (web, Expo Go). The native KeyboardView has the same
 // logic in Kotlin. While keys are held, their notes play one at a time in a pattern.
 
-/** 0 off, 1 up, 2 down, 3 up-down, 4 random, 5 as played. */
-export type ArpMode = 0 | 1 | 2 | 3 | 4 | 5;
+/** 0 off, 1 up, 2 down, 3 up-down, 4 random, 5 as played, 6 custom pattern. */
+export type ArpMode = 0 | 1 | 2 | 3 | 4 | 5 | 6;
 
 export class Arp {
   private held: { note: number; vel: number; order: number }[] = [];
@@ -14,6 +14,8 @@ export class Arp {
   mode: ArpMode = 0;
   stepMs = 125;
   octaves = 1;
+  /** Custom pattern (mode 6): per step the held note to play (0 = lowest), -1 = rest. */
+  pattern: number[] = [];
   /** The note sounding now (-1 = none), for the keyboard to light it. */
   onSound?: (note: number) => void;
 
@@ -76,14 +78,19 @@ export class Arp {
       this.timer = null;
       return;
     }
-    const pick = this.mode === 4 ? seq[Math.floor(Math.random() * seq.length)] : seq[this.step % seq.length];
+    let pick: { note: number; vel: number } | null;
+    if (this.mode === 6 && this.pattern.length) {
+      const v = this.pattern[this.step % this.pattern.length];
+      pick = v < 0 ? null : seq[v % seq.length];
+    } else pick = this.mode === 4 ? seq[Math.floor(Math.random() * seq.length)] : seq[this.step % seq.length];
     this.step++;
+    this.timer = setTimeout(this.tick, Math.max(20, this.stepMs));
+    if (!pick) return; // rest
     this.noteOn(pick.note, pick.vel);
     this.sounding = pick.note;
     this.onSound?.(pick.note);
     // Gate: 80% of the step.
     if (this.gateTimer) clearTimeout(this.gateTimer);
     this.gateTimer = setTimeout(() => this.release(), Math.max(20, this.stepMs * 0.8));
-    this.timer = setTimeout(this.tick, Math.max(20, this.stepMs));
   };
 }

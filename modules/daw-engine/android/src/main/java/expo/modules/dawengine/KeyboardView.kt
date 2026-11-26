@@ -72,6 +72,8 @@ class KeyboardView(context: Context, appContext: AppContext) : ExpoView(context,
   /** Arpeggiator step in ms (from the tempo and the rate) and range in octaves. */
   var arpStep: Int = 125
   var arpOctaves: Int = 1
+  /** Custom pattern (mode 6): per step the held note to play (0 = lowest), -1 = rest. */
+  var arpPattern: IntArray = IntArray(0)
 
   private data class ArpNote(val note: Int, val vel: Float, val order: Int)
   private val arpHeld = ArrayList<ArpNote>()
@@ -89,8 +91,16 @@ class KeyboardView(context: Context, appContext: AppContext) : ExpoView(context,
         arpRunning = false
         return
       }
-      val pick = if (arp == 4) seq[(Math.random() * seq.size).toInt().coerceIn(0, seq.size - 1)] else seq[arpIndex % seq.size]
+      val pick: ArpNote? = if (arp == 6 && arpPattern.isNotEmpty()) {
+        val v = arpPattern[arpIndex % arpPattern.size]
+        if (v < 0) null else seq[v % seq.size]
+      } else if (arp == 4) seq[(Math.random() * seq.size).toInt().coerceIn(0, seq.size - 1)] else seq[arpIndex % seq.size]
       arpIndex++
+      if (pick == null) {
+        // Rest: nothing sounds this step.
+        handler.postDelayed(this, maxOf(20L, arpStep.toLong()))
+        return
+      }
       DawNative.nativeNoteOn(slot, pick.note, pick.vel)
       arpSounding = pick.note
       invalidate()
@@ -108,9 +118,16 @@ class KeyboardView(context: Context, appContext: AppContext) : ExpoView(context,
     arpSounding = -1
   }
 
+  /** A note past this keyboard's keys lights the key with the same name at its start. */
+  private fun arpShown(): Int {
+    val n = arpSounding
+    if (n < 0 || (n >= baseNote && n <= baseNote + octaves * 12)) return n
+    return baseNote + (((n - baseNote) % 12) + 12) % 12
+  }
+
   /** The arpeggiator's note sounding now is lit brightly; held keys are lit pale while it runs. */
   private fun keyColor(note: Int, base: Int): Int = when {
-    note == arpSounding -> Color.rgb(255, 92, 51)
+    note == arpShown() -> Color.rgb(255, 92, 51)
     held[note.coerceIn(0, 127)] > 0 -> if (arp != 0) Color.rgb(255, 177, 153) else Color.rgb(255, 92, 51)
     else -> base
   }

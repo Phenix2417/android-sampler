@@ -97,7 +97,7 @@ export function PadGrid({ slot, labels, selectedPad = -1, onPadDown, onPadUp, li
 const WHITE_STEPS = [0, 2, 4, 5, 7, 9, 11];
 const HAS_BLACK = [true, true, false, true, true, true, false];
 
-export function Keyboard({ slot, baseNote, octaves = 2, style, scale, chord, chordSteps, strum = 0, arp = 0, arpStep, arpOctaves }: KeyboardProps) {
+export function Keyboard({ slot, baseNote, octaves = 2, style, scale, chord, chordSteps, strum = 0, arp = 0, arpStep, arpOctaves, arpPattern }: KeyboardProps) {
   const ref = useRef<HTMLDivElement>(null);
   // Each finger: the key it is on and the notes that key plays (a chord plays several).
   const pointers = useRef(new Map<number, { key: number; notes: number[]; played: number[]; timers: ReturnType<typeof setTimeout>[]; arp?: boolean }>());
@@ -110,12 +110,16 @@ export function Keyboard({ slot, baseNote, octaves = 2, style, scale, chord, cho
   // The arpeggiator's note sounding now: lit brightly (held keys are lit pale while it runs).
   const [arpNote, setArpNote] = useState(-1);
   arpEng.onSound = setArpNote;
+  // A note past this row's keys lights the key with the same name at the start of the row.
+  const top = baseNote + octaves * 12;
+  const arpShown = arpNote < 0 || (arpNote >= baseNote && arpNote <= top) ? arpNote : baseNote + (((arpNote - baseNote) % 12) + 12) % 12;
   const keyColor = (n: number, base: string) =>
-    n === arpNote ? A('#ff5c33') : held[n] ? (arp ? A('#ffb199') : A('#ff5c33')) : base;
+    n === arpShown ? A('#ff5c33') : held[n] ? (arp ? A('#ffb199') : A('#ff5c33')) : base;
   if (arpEng.mode !== arp && !arp) arpEng.stop();
   arpEng.mode = (arp ?? 0) as ArpMode;
   arpEng.stepMs = arpStep ?? 125;
   arpEng.octaves = arpOctaves ?? 1;
+  arpEng.pattern = arpPattern ?? [];
   useEffect(() => () => arpEng.stop(), [arpEng]);
   const [held, setHeld] = useState<Record<number, number>>({});
   const whiteCount = octaves * 7 + 1;

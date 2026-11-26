@@ -119,6 +119,8 @@ export type KeyboardProps = ViewProps & {
   arpStep?: number;
   /** Arpeggiator range in octaves (1–3). */
   arpOctaves?: number;
+  /** Custom arpeggiator pattern (mode 6): per step, which held note plays (0 = lowest, counting up through the octaves); -1 = rest. */
+  arpPattern?: number[];
 };
 
 /** The notes one key plays (scale / chord), or null when the key is outside the scale. */

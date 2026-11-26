@@ -251,6 +251,7 @@ class DawEngineModule : Module() {
       Prop("arp") { view: KeyboardView, mode: Int -> view.arp = mode }
       Prop("arpStep") { view: KeyboardView, ms: Int -> view.arpStep = ms }
       Prop("arpOctaves") { view: KeyboardView, n: Int -> view.arpOctaves = n }
+      Prop("arpPattern") { view: KeyboardView, v: List<Int> -> view.arpPattern = v.toIntArray() }
     }
   }
 
