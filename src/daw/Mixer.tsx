@@ -54,7 +54,7 @@ export function Mixer({ part }: { part?: 'rack' | 'controls' } = {}) {
       ) : null}
 
       {track && showControls ? (
-        <ScrollView style={{ flex: 1 }} contentContainerStyle={[styles.inspector, part === 'controls' && { paddingTop: 8 }, landscape && part !== 'controls' && { paddingRight: 60 }]}>
+        <ScrollView style={{ flex: 1 }} contentContainerStyle={[styles.inspector, part === 'controls' && { paddingTop: 8 }]}>
           <View style={ui.row}>
             <View style={[styles.swatch, { backgroundColor: track.color }]} />
             <TextInput

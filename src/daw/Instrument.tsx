@@ -1421,7 +1421,7 @@ function AudioPanel({ track }: { track: Track }) {
 
 const styles = themed(() => StyleSheet.create({
   mpc: { flex: 1, padding: 8, gap: 6 },
-  mpcLandscape: { flexDirection: 'row', paddingRight: 60 },
+  mpcLandscape: { flexDirection: 'row' },
   mpcColumn: { gap: 6 },
   mpcFill: { flex: 1 },
   funcsBottom: { marginTop: 'auto' },
@@ -1484,7 +1484,7 @@ const styles = themed(() => StyleSheet.create({
   waveLabel: { color: C.dim, fontSize: 11, width: 36 },
   knobRow: { flexDirection: 'row', justifyContent: 'space-around' },
   synthKnob: { flex: 1, alignItems: 'center' },
-  keysRow: { flex: 1, minHeight: 50, flexDirection: 'row', gap: 4, marginRight: 52 },
+  keysRow: { flex: 1, minHeight: 50, flexDirection: 'row', gap: 4 },
   octBtn: { width: 34, borderRadius: 6, backgroundColor: C.raised, alignItems: 'center', justifyContent: 'center', gap: 2 },
   octArrow: { color: C.text, fontSize: 14 },
   octText: { color: C.dim, fontSize: 10 },
