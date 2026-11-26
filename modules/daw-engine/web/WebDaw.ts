@@ -4,6 +4,9 @@
 import type { AssetInfo, DawApi, EngineInfo, LoadResult, RecordResult, TransportState } from '../types';
 import { MAX_TRACKS, PAD_BASE_NOTE, PPQ } from '../types';
 import { buildKit } from './kit';
+
+/** Lets screens showing sample data redraw once a sample is in (web only; no-op in the WebView). */
+const redraw = () => setTimeout(() => (globalThis as { __dawBump?: () => void }).__dawBump?.(), 0);
 import { stretchWsola } from './stretch';
 
 const NUM_PADS = 16;
@@ -646,10 +649,12 @@ export const Daw: DawApi = {
   async loadDefaultKit(slot) {
     const s = sampler(slot);
     if (!s) return [];
-    return buildKit(audio()).map(([name, buf], pad) => {
+    const names = buildKit(audio()).map(([name, buf], pad) => {
       s.buffers[pad] = buf;
       return name;
     });
+    redraw();
+    return names;
   },
   async loadSample(slot, pad, uri): Promise<LoadResult> {
     const s = sampler(slot);
@@ -657,6 +662,7 @@ export const Daw: DawApi = {
     const buf = await audio().decodeAudioData(await (await fetch(uri)).arrayBuffer());
     if (uri.endsWith('#upload')) URL.revokeObjectURL(uri.slice(0, -7)); // Expo Go chunked upload
     s.buffers[pad] = buf;
+    redraw();
     return { frames: buf.length, sampleRate: buf.sampleRate, durationMs: buf.duration * 1000 };
   },
   clearPad(slot, pad) {

@@ -20,18 +20,23 @@ import { notify, Transport } from "./src/daw/Transport";
 import { C } from "./src/ui";
 import { HelpArea, HelpOverlay, setHelpMode, useHelp, useHelpMode } from "./src/daw/help";
 
-type Tab = "song" | "tracks" | "piano" | "mixer" | "instrument";
+type Tab = "song" | "tracks" | "piano" | "mixer" | "instrument" | "pads";
+/** The screen is split: the main view on top (or left in landscape), the control surface below. */
+const MAIN: Tab[] = ["tracks", "piano", "song"];
+const CONTROL: Tab[] = ["pads", "instrument", "mixer"];
 type IconName = ComponentProps<typeof MaterialCommunityIcons>["name"];
 const TABS: { key: Tab; label: string; icon: IconName }[] = [
   { key: "tracks", label: "Tracks", icon: "view-agenda-outline" },
   { key: "piano", label: "Piano roll", icon: "piano" },
+  { key: "pads", label: "Pads", icon: "view-grid-outline" },
   { key: "instrument", label: "Instrument", icon: "knob" },
   { key: "mixer", label: "Mixer", icon: "tune-vertical" },
   { key: "song", label: "Song", icon: "playlist-music" },
 ];
 
-/** The open page, kept when the app redraws for a dark / light switch. */
-let lastTab: Tab = "tracks";
+/** The open pages, kept when the app redraws for a dark / light switch. */
+let lastMain: Tab = "tracks";
+let lastControl: Tab = "pads";
 
 export default function Root() {
   // Follows the phone's dark / light setting: a switch redraws the app (the project stays).
@@ -46,99 +51,106 @@ export default function Root() {
 }
 
 function App() {
-  const [tab, setTab0] = useState<Tab>(lastTab);
-  const setTab = (t: Tab) => {
-    lastTab = t;
-    setTab0(t);
+  const [main, setMain0] = useState<Tab>(lastMain);
+  const [control, setControl0] = useState<Tab>(lastControl);
+  const setMain = (t: Tab) => {
+    lastMain = t;
+    setMain0(t);
+  };
+  const setControl = (t: Tab) => {
+    lastControl = t;
+    setControl0(t);
   };
   // For 300 ms after a page opens it ignores touches, so the second tap of a double tap that
   // opened it can't land on it.
-  const [opening, setOpening] = useState(true);
-  useEffect(() => {
-    setOpening(true);
-    const t = setTimeout(() => setOpening(false), 300);
-    return () => clearTimeout(t);
-  }, [tab]);
-  const [justOpened, setJustOpened] = useState(false);
-  useEffect(() => {
-    setJustOpened(true);
-    const t = setTimeout(() => setJustOpened(false), 300);
-    return () => clearTimeout(t);
-  }, [tab]);
-  // Full screen: hides the tabs and page toolbars; the transport bar stays (down the right edge in landscape).
+  const mainOpening = useJustOpened(main);
+  const controlOpening = useJustOpened(control);
+  // Full screen: only the main view (no tabs, no control surface); the transport bar stays
+  // (down the right edge in landscape).
   const [focus, setFocus] = useState(false);
-  const focused = focus;
   const { width, height } = useWindowDimensions();
-  const sideBar = focused && width > height;
+  const landscape = width > height;
+  const sideBar = focus && landscape;
   const { selectTrack } = useStore();
 
   useEffect(() => {
     Daw.start().catch((e) => notify("Audio engine", String(e)));
   }, []);
 
+  const tabs = (keys: Tab[], on: Tab, set: (t: Tab) => void) => (
+    <View style={styles.tabs}>
+      {TABS.filter((t) => keys.includes(t.key)).map((t) => (
+        <TabButton key={t.key} t={t} on={on === t.key} onPress={() => set(t.key)} />
+      ))}
+    </View>
+  );
+  const label = (t: Tab) => TABS.find((x) => x.key === t)!.label;
+
   return (
-    <SafeAreaView
-      style={styles.root}
-      edges={["top", "bottom", "left", "right"]}
-    >
+    <SafeAreaView style={styles.root} edges={["top", "bottom", "left", "right"]}>
       {/* Landscape: no status bar (time, battery) - more room. */}
-      <StatusBar style={isDark() ? "light" : "dark"} hidden={width > height} />
+      <StatusBar style={isDark() ? "light" : "dark"} hidden={landscape} />
       {/* Android: hide the system navigation bar (swipe up from the edge to get it back). */}
       <NavigationBar hidden />
       <EngineHost />
       <WebRecorderHost />
-      {focused ? null : (
-        <View style={styles.tabs}>
-          {TABS.map((t) => (
-            <TabButton key={t.key} t={t} on={tab === t.key} onPress={() => setTab(t.key)} />
-          ))}
-        </View>
-      )}
-      {/* Full screen in landscape: the whole transport bar runs down the right edge. */}
-      <View
-        style={{ flex: 1, flexDirection: sideBar ? "row-reverse" : "column" }}
-      >
+      <View style={{ flex: 1, flexDirection: sideBar ? "row-reverse" : "column" }}>
         {sideBar ? <Transport vertical /> : null}
-        <View style={styles.content}>
-          {/* Every page shows the pattern ruler; Tracks and the piano roll have their own. */}
-          {tab !== "tracks" && tab !== "piano" ? <FitPatternRuler /> : null}
-          {/* Help mode: a tap on no particular control explains the page. */}
-          <HelpArea k={`Page ${TABS.find((x) => x.key === tab)!.label}`} style={{ flex: 1 }}>
-          {tab === "song" ? (
-            <Song onEditPattern={() => setTab("tracks")} />
-          ) : tab === "tracks" ? (
-            <Tracks
-              focus={focused}
-              onOpenPianoRoll={(id) => {
-                selectTrack(id);
-                setTab("piano");
-              }}
-            />
-          ) : tab === "piano" ? (
-            <PianoRoll focus={focused} />
-          ) : tab === "mixer" ? (
-            <Mixer />
-          ) : (
-            <InstrumentPanel />
+        <View style={[styles.split, landscape && styles.splitRow]}>
+          {/* ---- main view: tracks, piano roll, song ---- */}
+          <View style={styles.half}>
+            {focus ? null : tabs(MAIN, main, setMain)}
+            <View style={styles.content}>
+              {main === "song" ? <FitPatternRuler /> : null}
+              {/* Help mode: a tap on no particular control explains the page. */}
+              <HelpArea k={`Page ${label(main)}`} style={{ flex: 1 }}>
+                {main === "song" ? (
+                  <Song onEditPattern={() => setMain("tracks")} />
+                ) : main === "tracks" ? (
+                  <Tracks
+                    focus={focus}
+                    onOpenPianoRoll={(id) => {
+                      selectTrack(id);
+                      setMain("piano");
+                    }}
+                  />
+                ) : (
+                  <PianoRoll focus={focus} />
+                )}
+              </HelpArea>
+              <FloatingBar focused={focus} onToggle={() => setFocus((f) => !f)} />
+              {mainOpening ? <View style={styles.touchGuard} onStartShouldSetResponder={() => true} onResponderTerminationRequest={() => false} /> : null}
+            </View>
+          </View>
+          {/* ---- control surface: instrument (pads, knobs), mixer ---- */}
+          {focus ? null : (
+            <View style={[styles.half, styles.controlHalf, landscape && styles.controlHalfRow]}>
+              {tabs(CONTROL, control, setControl)}
+              <View style={styles.content}>
+                <HelpArea k={`Page ${label(control)}`} style={{ flex: 1 }}>
+                  {control === "mixer" ? <Mixer /> : <InstrumentPanel mode={control === "pads" ? "pads" : "sample"} />}
+                </HelpArea>
+                {controlOpening ? <View style={styles.touchGuard} onStartShouldSetResponder={() => true} onResponderTerminationRequest={() => false} /> : null}
+              </View>
+            </View>
           )}
-          </HelpArea>
-          <FloatingBar focused={focused} onToggle={() => setFocus((f) => !f)} />
-          {opening ? (
-            <View
-              style={styles.touchGuard}
-              onStartShouldSetResponder={() => true}
-              onResponderTerminationRequest={() => false}
-            />
-          ) : null}
-          {/* A page ignores touches for its first 300 ms, so a tap that opened it (e.g. the
-              second tap of a double-tap) can't also act on it. */}
-          {justOpened ? <View style={StyleSheet.absoluteFill} onStartShouldSetResponder={() => true} /> : null}
         </View>
         {sideBar ? null : <Transport />}
       </View>
       <HelpOverlay />
     </SafeAreaView>
   );
+}
+
+/** True for 300 ms after `key` changes (a page just opened). */
+function useJustOpened(key: string) {
+  const [on, setOn] = useState(true);
+  useEffect(() => {
+    setOn(true);
+    const t = setTimeout(() => setOn(false), 300);
+    return () => clearTimeout(t);
+  }, [key]);
+  return on;
 }
 
 function TabButton({ t, on, onPress }: { t: (typeof TABS)[number]; on: boolean; onPress: () => void }) {
@@ -213,6 +225,11 @@ const styles = themed(() => StyleSheet.create({
   touchGuard: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 50, elevation: 50 },
   root: { flex: 1, backgroundColor: C.bg },
   content: { flex: 1 },
+  split: { flex: 1, flexDirection: "column" },
+  splitRow: { flexDirection: "row" },
+  half: { flex: 1, minHeight: 0, minWidth: 0, overflow: "hidden" },
+  controlHalf: { borderTopWidth: 3, borderTopColor: C.line },
+  controlHalfRow: { borderTopWidth: 0, borderLeftWidth: 3, borderLeftColor: C.line },
   // Floating, see-through vertical bar in the bottom-right corner: zoom in / out, full screen.
   bar: {
     position: "absolute",
@@ -246,7 +263,7 @@ const styles = themed(() => StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: C.line,
   },
-  tab: { flex: 1, paddingVertical: 10, alignItems: "center" },
+  tab: { flex: 1, paddingVertical: 7, alignItems: "center" },
   tabOn: {
     borderBottomWidth: 2,
     borderBottomColor: C.accent,

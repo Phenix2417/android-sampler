@@ -3,7 +3,8 @@ export const HELP: Record<string, { title: string; text: string }> = {
   // ---- app ----
   'Tab Tracks': { title: 'Tracks', text: 'All tracks of the current pattern, one lane each. Tap a part to select its track, double-tap to open it in the piano roll.' },
   'Tab Piano roll': { title: 'Piano roll', text: 'Edit the notes of the selected track in this pattern. Tap to add a note, drag to move or stretch it, tap a note for its settings.' },
-  'Tab Instrument': { title: 'Instrument', text: 'The selected track’s sound: pads for Drums and Sampler tracks, knobs for synths, recording for audio tracks.' },
+  'Tab Pads': { title: 'Pads', text: 'Play the selected track: its pads (Drums, Sampler) or keyboard (Synth), with the pad buttons above.' },
+  'Tab Instrument': { title: 'Instrument', text: 'The selected track’s sound: the sample screen, its tools and the touch strip (Drums, Sampler), knobs for synths, recording for audio tracks.' },
   'Tab Mixer': { title: 'Mixer', text: 'Volume, pan, mute and solo for every track, and the selected track’s effects (filter, delay, reverb).' },
   'Tab Song': { title: 'Song', text: 'Chain patterns into a song, each step with a repeat count. Turn SONG on in the transport bar to play it.' },
   'Help': { title: 'Help', text: 'Help mode is on: tap anything to see what it does. Tap ? again to go back to playing.' },
@@ -27,6 +28,7 @@ export const HELP: Record<string, { title: string; text: string }> = {
   // ---- pages (shown when a tap lands on no specific control) ----
   'Page Tracks': { title: 'Tracks page', text: 'Each row is a track; its lane shows the track’s part in this pattern. Use the pencil/eraser tools and the bar − / + at the bottom.' },
   'Page Piano roll': { title: 'Piano roll', text: 'Rows are notes (or pads), columns are time. Tap to add a note, drag it to move, drag its right edge to stretch.' },
+  'Page Pads': { title: 'Pads', text: 'Play the selected track here.' },
   'Page Instrument': { title: 'Instrument page', text: 'The selected track’s sound and controls.' },
   'Page Mixer': { title: 'Mixer page', text: 'Faders set each track’s volume, the knob its pan; M mutes, S solos. Tap a strip to edit its effects.' },
   'Page Song': { title: 'Song page', text: 'Steps play top to bottom. Tap a step’s pattern to change it, use − / + to set its repeats, + Step to add one.' },

@@ -58,6 +58,7 @@ export function useEngineCacheVersion(): number {
   useEffect(() => {
     const l = () => setV(cacheVersion);
     listeners.add(l);
+    l(); // catch a change that came between the first render and now
     return () => {
       listeners.delete(l);
     };

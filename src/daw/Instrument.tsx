@@ -18,19 +18,30 @@ import { notify, onTransportStop } from './Transport';
 import { HelpArea, HelpPressable, useHelp } from './help';
 import { openWebRecorder } from './WebRecorder';
 
-export function InstrumentPanel() {
+/**
+ * What the control surface shows: 'pads' (function buttons and the pads) or 'sample' (the
+ * screen, its tools and the touch strip). The panel stays mounted when this changes, so the
+ * selected pad carries over. 'all' shows everything (one page).
+ */
+export type PanelMode = 'all' | 'pads' | 'sample';
+const ModeCtx = React.createContext<PanelMode>('all');
+const usePanelMode = () => React.useContext(ModeCtx);
+
+export function InstrumentPanel({ mode = 'all' }: { mode?: PanelMode }) {
   const { project, selectedTrackId } = useStore();
   const track = project.tracks.find((t) => t.id === selectedTrackId);
   if (!track) return <Text style={styles.empty}>Select a track on the Tracks tab.</Text>;
   return (
+    <ModeCtx.Provider value={mode}>
     <View style={{ flex: 1 }}>
-      <View style={styles.title}>
+      {mode !== 'pads' ? <View style={styles.title}>
         <View style={[styles.dot, { backgroundColor: track.color }]} />
         <Text style={styles.titleText}>{track.name}</Text>
         <Text style={ui.dim}>{track.type === 'drum' ? 'Drums' : track.type === 'sampler' ? 'Sampler' : track.type === 'synth' ? 'Synth' : 'Audio track'}</Text>
-      </View>
+      </View> : null}
       {hasPads(track) ? <SamplerPanel track={track} /> : track.type === 'synth' ? <SynthPanel track={track} /> : <AudioPanel track={track} />}
     </View>
+    </ModeCtx.Provider>
   );
 }
 
@@ -39,6 +50,7 @@ export function InstrumentPanel() {
 // ------------------------------------------------------------------------------------------------
 
 function SamplerPanel({ track }: { track: Track }) {
+  const mode = usePanelMode();
   const { updateTrack, update, beginGesture, endGesture } = useStore();
   const [selected, setSelected] = useState(0);
   const [loading, setLoading] = useState(false);
@@ -192,12 +204,13 @@ function SamplerPanel({ track }: { track: Track }) {
   const { width: winW, height: winH } = useWindowDimensions();
   const landscape = winW > winH;
   const [padArea, setPadArea] = useState({ w: 0, h: 0 });
-  // Leave room at the bottom for the floating full-screen button.
-  const padSize = Math.max(0, Math.min(padArea.w, padArea.h - (landscape ? 0 : 50)));
+  // The pads fill the space left (wider than tall is fine, up to 1.6 : 1).
+  const padSize = Math.max(0, Math.min(padArea.w, padArea.h));
+  const padW = padArea.w;
   const pads = (
     <PadGrid
       slot={track.slot}
-      style={{ width: padSize, height: padSize, alignSelf: 'center' }}
+      style={{ width: landscape && mode === 'all' ? padSize : padW, height: landscape && mode === 'all' ? padSize : padArea.h, alignSelf: 'center' }}
       labels={track.pads.map((p) => p.label)}
       selectedPad={selected}
       // Sampler: pads with a sound glow in their color (MPC Sample), empty pads are dark.
@@ -221,8 +234,9 @@ function SamplerPanel({ track }: { track: Track }) {
   if (track.type === 'sampler') return <ChopPanel track={track} landscape={landscape} />;
 
   return (
-    <View style={[styles.mpc, landscape && styles.mpcLandscape]}>
-      <View style={landscape ? styles.mpcLeft : styles.mpcColumn}>
+    <View style={[styles.mpc, landscape && mode === 'all' && styles.mpcLandscape]}>
+      <View style={landscape && mode === 'all' ? styles.mpcLeft : styles.mpcColumn}>
+      {mode !== 'pads' ? (<>
       {/* ---- strip tools (above the screen): what the strip edits, and zoom ---- */}
       {/* Always shown (greyed out on an empty pad) so the screen looks the same. */}
       {(
@@ -292,7 +306,7 @@ function SamplerPanel({ track }: { track: Track }) {
             frames={frames}
             viewStart={vs}
             viewEnd={ve}
-            height={landscape ? 52 : 84}
+            height={landscape ? 52 : 60}
             keep={[start, end]}
             cursor={playhead ?? (rest && rest.pad === selected ? Math.min(rest.frame, end) : start)}
             markers={[
@@ -375,10 +389,11 @@ function SamplerPanel({ track }: { track: Track }) {
         </View>
       ) : null}
 
+      </>) : null}
       {/* ---- function buttons ---- */}
-      <View style={[styles.funcs, landscape && styles.funcsOneRow]}>
+      <View style={[styles.funcs, styles.funcsOneRow]}>
         <MpcButton compact={landscape} label={loading ? 'LOADING' : 'LOAD'} onPress={load} disabled={loading} />
-        <MpcButton compact={landscape} label={landscape ? 'EDIT' : 'SAMPLE EDIT'} onPress={() => setEditing(true)} disabled={!hasSample} />
+        <MpcButton compact={landscape} label="SAMPLE EDIT" onPress={() => setEditing(true)} disabled={!hasSample} />
         <MpcButton compact={landscape} label="NOTE ON" led={pad.gate} onPress={() => setPad(selected, { gate: !pad.gate })} disabled={!hasSample} />
         <MpcButton compact={landscape} label="CHOKE" led={pad.mono} onPress={() => setPad(selected, { mono: !pad.mono })} disabled={!hasSample} />
         <MpcButton
@@ -395,9 +410,11 @@ function SamplerPanel({ track }: { track: Track }) {
       </View>
 
       {/* ---- pads ---- */}
-      <View ref={padsHelp as never} style={styles.padArea} onLayout={(e) => setPadArea({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
-        {padSize > 0 ? pads : null}
-      </View>
+      {mode !== 'sample' ? (
+        <View ref={padsHelp as never} style={styles.padArea} onLayout={(e) => setPadArea({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
+          {padSize > 0 ? pads : null}
+        </View>
+      ) : null}
 
       <SampleEditor
         visible={editing}
@@ -423,6 +440,14 @@ function SamplerPanel({ track }: { track: Track }) {
 const MAX_SLICES = 16;
 const CHOP_TYPES: ChopType[] = ['manual', 'threshold', 'r4', 'r8', 'r16'];
 const CHOP_TYPE_NAME: Record<ChopType, string> = { manual: 'MANUAL', threshold: 'THRESHOLD', r4: 'REGIONS 4', r8: 'REGIONS 8', r16: 'REGIONS 16' };
+/** Chop type as an icon: by hand, by level, or into equal regions (with their count). */
+const CHOP_TYPE_ICON: Record<ChopType, React.ComponentProps<typeof MaterialCommunityIcons>['name']> = {
+  manual: 'gesture-tap',
+  threshold: 'chart-bell-curve',
+  r4: 'view-column-outline',
+  r8: 'view-column-outline',
+  r16: 'view-column-outline',
+};
 const MIN_SLICE = 64; // frames
 
 /**
@@ -430,6 +455,7 @@ const MIN_SLICE = 64; // frames
  * set slice 1; while it plays, tap the next pad (only that one) to add a slice at the playhead.
  */
 function ChopPanel({ track, landscape }: { track: Track; landscape: boolean }) {
+  const mode = usePanelMode();
   const { updateTrack, beginGesture, endGesture } = useStore();
   const screenHelp = useHelp('Screen');
   const chopTypeHelp = useHelp('Chop type');
@@ -805,8 +831,9 @@ function ChopPanel({ track, landscape }: { track: Track; landscape: boolean }) {
   const [tuneX, setTuneX] = useState(132);
 
   return (
-    <View style={[styles.mpc, landscape && styles.mpcLandscape]}>
-      <View style={landscape ? styles.mpcLeft : styles.mpcColumn}>
+    <View style={[styles.mpc, landscape && mode === 'all' && styles.mpcLandscape]}>
+      <View style={landscape && mode === 'all' ? styles.mpcLeft : styles.mpcColumn}>
+        {mode !== 'pads' ? (<>
         {/* ---- tools: Start / End of the selected slice, Level, Tune · Fit, Zoom to slice ---- */}
         <View style={[styles.tools, !hasSample && styles.unavailable]} pointerEvents={hasSample ? 'auto' : 'none'}>
           <ToolButton icon="ray-start-arrow" pointer="S" label="Strip: start" active={focus === 'start'} color={A("#4cd964")} onPress={() => setFocus('start')} />
@@ -847,7 +874,7 @@ function ChopPanel({ track, landscape }: { track: Track; landscape: boolean }) {
               frames={frames}
               viewStart={vs}
               viewEnd={ve}
-              height={landscape ? 52 : 84}
+              height={landscape ? 52 : 60}
               keep={[chop.markers[0], chop.end]}
               highlight={[sel0, sel1]}
               highlightColor={A("#4cd964")}
@@ -913,9 +940,8 @@ function ChopPanel({ track, landscape }: { track: Track; landscape: boolean }) {
             accessibilityLabel="Chop type"
             style={({ pressed }) => [styles.tool, styles.chopType, focus === 'threshold' && { borderColor: C.text }, pressed && { opacity: 0.6 }]}
           >
-            <Text style={styles.chopTypeText} numberOfLines={1}>
-              {CHOP_TYPE_NAME[chop.type]}
-            </Text>
+            <MaterialCommunityIcons name={CHOP_TYPE_ICON[chop.type]} size={22} color={C.text} />
+            {chop.type.startsWith('r') ? <Text style={styles.chopTypeNum}>{chop.type.slice(1)}</Text> : null}
           </Pressable>
           <View style={styles.toolSep} />
           <ToolButton icon="call-split" label="Split" onPress={() => {
@@ -941,6 +967,7 @@ function ChopPanel({ track, landscape }: { track: Track; landscape: boolean }) {
           <ToolButton icon="eraser" label="Erase" active={erase} color={C.accent} onPress={() => setErase((e) => !e)} />
         </View>
 
+        </>) : null}
         {/* ---- function buttons ---- */}
         <View style={[styles.funcs, styles.funcs4]}>
           <MpcButton compact={landscape} label={loading ? 'LOADING' : 'LOAD'} onPress={load} disabled={loading} />
@@ -951,7 +978,9 @@ function ChopPanel({ track, landscape }: { track: Track; landscape: boolean }) {
       </View>
 
       {/* ---- pads ---- */}
-      <ChopPads track={track} selected={src + s} badges={badges} lightColors={lightColors} lightModes={lightModes} onPadDown={onPadDown} onPadUp={onPadUp} landscape={landscape} />
+      {mode !== 'sample' ? (
+        <ChopPads track={track} selected={src + s} badges={badges} lightColors={lightColors} lightModes={lightModes} onPadDown={onPadDown} onPadUp={onPadUp} landscape={landscape && mode === 'all'} />
+      ) : null}
     </View>
   );
 }
@@ -959,13 +988,14 @@ function ChopPanel({ track, landscape }: { track: Track; landscape: boolean }) {
 function ChopPads(props: { track: Track; selected: number; badges: string[]; lightColors: string[]; lightModes: number[]; onPadDown: (p: number) => void; onPadUp: (p: number) => void; landscape: boolean }) {
   const [area, setArea] = useState({ w: 0, h: 0 });
   const padsHelp = useHelp('Pads');
-  const size = Math.max(0, Math.min(area.w, area.h - (props.landscape ? 0 : 50)));
+  const size = Math.max(0, Math.min(area.w, area.h));
+  const w = props.landscape ? size : area.w;
   return (
     <View ref={padsHelp as never} style={styles.padArea} onLayout={(e) => setArea({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
       {size > 0 ? (
         <PadGrid
           slot={props.track.slot}
-          style={{ width: size, height: size, alignSelf: 'center' }}
+          style={{ width: w, height: props.landscape ? size : area.h, alignSelf: 'center' }}
           labels={props.track.pads.map((p) => p.label)}
           selectedPad={props.selected}
           lightColors={props.lightColors}
@@ -1141,14 +1171,32 @@ function FocusValue({ text, color, onDoubleTap }: { text: string; color: string;
 
 const padName = (p: number) => `A${String(p + 1).padStart(2, '0')}`;
 
-function MpcButton({ label, onPress, disabled, led, compact }: { label: string; onPress: () => void; disabled?: boolean; led?: boolean; compact?: boolean }) {
-  const ref = useHelp(label === 'LOADING' ? 'LOAD' : label);
+/** The function buttons, as icons (the label stays for help and accessibility). */
+const MPC_ICON: Record<string, React.ComponentProps<typeof MaterialCommunityIcons>['name']> = {
+  LOAD: 'folder-music-outline',
+  LOADING: 'timer-sand',
+  'SAMPLE EDIT': 'waveform',
+  EDIT: 'waveform',
+  'NOTE ON': 'gesture-tap-hold',
+  CHOKE: 'volume-variant-off',
+  CLEAR: 'broom',
+  KIT: 'view-grid-outline',
+};
+
+function MpcButton({ label, onPress, disabled, led }: { label: string; onPress: () => void; disabled?: boolean; led?: boolean; compact?: boolean }) {
+  const key = label === 'LOADING' ? 'LOAD' : label === 'EDIT' ? 'SAMPLE EDIT' : label;
+  const ref = useHelp(key);
   return (
-    <Pressable ref={ref as never} onPress={onPress} disabled={disabled} hitSlop={4} style={({ pressed }) => [styles.mpcBtn, compact && styles.mpcBtnCompact, pressed && styles.mpcBtnDown, disabled && { opacity: 0.35 }]}>
-      {led !== undefined ? <View style={[styles.led, led && styles.ledOn]} /> : null}
-      <Text style={[styles.mpcBtnText, compact && styles.mpcBtnTextCompact]} numberOfLines={1}>
-        {label}
-      </Text>
+    <Pressable
+      ref={ref as never}
+      onPress={onPress}
+      disabled={disabled}
+      hitSlop={4}
+      accessibilityRole="button"
+      accessibilityLabel={key}
+      style={({ pressed }) => [styles.mpcBtn, led && styles.mpcBtnOn, pressed && styles.mpcBtnDown, disabled && { opacity: 0.35 }]}
+    >
+      <MaterialCommunityIcons name={MPC_ICON[label] ?? 'help'} size={22} color={led ? '#fff' : C.text} />
     </Pressable>
   );
 }
@@ -1167,6 +1215,7 @@ const SYNTH_KNOBS: { i: number; label?: string }[] = [
 const WAVE_SHORT = ['Saw', 'Sqr', 'Tri', 'Sin'];
 
 function SynthPanel({ track }: { track: Track }) {
+  const mode = usePanelMode();
   const { updateTrack, beginGesture, endGesture } = useStore();
   const [octave, setOctave] = useState(3); // lowest C shown = C3 (MIDI 48)
   const { width: winW, height: winH } = useWindowDimensions();
@@ -1209,9 +1258,13 @@ function SynthPanel({ track }: { track: Track }) {
   const rows: (typeof SYNTH_KNOBS)[] = [];
   for (let k = 0; k < SYNTH_KNOBS.length; k += perRow) rows.push(SYNTH_KNOBS.slice(k, k + perRow));
 
-  // Everything fits on one screen: the keyboard takes the space that is left.
+  // Everything fits on one screen: the keyboard takes the space that is left. On the control
+  // surface the Pads tab shows the keyboard, the Sample tab (knobs) the sound.
+  // The knobs alone (Instrument tab of the control surface) scroll if they don't fit.
+  const Box = mode === 'sample' ? ScrollView : View;
   return (
-    <View style={styles.synth}>
+    <Box style={styles.synth} {...(mode === 'sample' ? { contentContainerStyle: { gap: 8, paddingBottom: 12 } } : {})}>
+      {mode !== 'pads' ? (<>
       <View style={[styles.synthTop, landscape && { flexWrap: 'nowrap' }]}>
         {SYNTH_PRESETS.map((p) => (
           <Button key={p.name} small label={p.name} help="Synth preset" onPress={() => updateTrack(track.id, (t) => ({ ...t, synth: [...p.values] }))} />
@@ -1235,7 +1288,9 @@ function SynthPanel({ track }: { track: Track }) {
           {r.map(knob)}
         </View>
       ))}
-      {/* Octave arrows beside the keyboard, so the keyboard gets all the height that is left. */}
+      </>) : null}
+      {mode === 'sample' ? null : (
+      /* Octave arrows beside the keyboard, so the keyboard gets all the height that is left. */
       <View style={styles.keysRow}>
         <HelpPressable help="Octave down" onPress={() => setOctave((o) => Math.max(0, o - 1))} style={({ pressed }) => [styles.octBtn, pressed && { opacity: 0.6 }]} accessibilityLabel="Octave down">
           <Text style={styles.octArrow}>◀</Text>
@@ -1249,7 +1304,8 @@ function SynthPanel({ track }: { track: Track }) {
           <Text style={styles.octText}>C{octave + 2}</Text>
         </HelpPressable>
       </View>
-    </View>
+      )}
+    </Box>
   );
 }
 
@@ -1350,7 +1406,7 @@ const styles = themed(() => StyleSheet.create({
   qlinks: { flexDirection: 'row', justifyContent: 'space-around', backgroundColor: C.panel, borderRadius: 10, paddingVertical: 4 },
   funcs: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   funcsOneRow: { flexWrap: 'nowrap' },
-  mpcBtn: { flexGrow: 1, flexBasis: '30%', flexShrink: 1, minHeight: 32, borderRadius: 6, backgroundColor: A('#26272c'), borderBottomWidth: 3, borderBottomColor: A('#141518'), flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: 6 },
+  mpcBtn: { flexGrow: 1, flexBasis: 0, flexShrink: 1, minHeight: 40, borderRadius: 6, backgroundColor: A('#26272c'), borderBottomWidth: 3, borderBottomColor: A('#141518'), flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: 6 },
   // The strip spans the waveform's width; its end buttons sit just outside it.
   // One piece, with the same inset as the waveform inside the screen (padding 6 + border 2).
   strip: { height: 34, marginHorizontal: 8, borderRadius: 6, backgroundColor: A('#0b0c0e'), borderWidth: 1, borderColor: A('#2a2b30'), overflow: 'hidden' },
@@ -1368,11 +1424,13 @@ const styles = themed(() => StyleSheet.create({
   ptrLine: { width: 1.5, height: 14 },
   badge: { position: 'absolute', right: -7, bottom: -5 },
   funcs4: { flexWrap: 'nowrap' },
-  chopType: { width: 'auto' as never, paddingHorizontal: 8 },
+  chopType: { flexDirection: 'row', alignItems: 'center', gap: 2 },
+  chopTypeNum: { color: C.text, fontSize: 11, fontWeight: '800' },
   chopTypeText: { color: C.text, fontSize: 11, fontWeight: '800', letterSpacing: 0.5 },
   toolSep: { width: 1, height: 22, backgroundColor: A('#3c3d44'), marginHorizontal: 4 },
   mpcBtnCompact: { paddingHorizontal: 2, gap: 3 },
   mpcBtnTextCompact: { fontSize: 10, letterSpacing: 0 },
+  mpcBtnOn: { backgroundColor: C.accent, borderBottomColor: A('#a8381c') },
   mpcBtnDown: { borderBottomWidth: 1, marginTop: 2, backgroundColor: A('#1f2024') },
   mpcBtnText: { color: A('#d8d8de'), fontSize: 11, fontWeight: '800', letterSpacing: 0.8 },
   led: { width: 7, height: 7, borderRadius: 4, backgroundColor: A('#3a2a26') },

@@ -3,7 +3,7 @@ import { A, themed } from '../theme';
 // drop-down first, then the page's tools, then the part length (− bars +) on the right.
 import React, { useRef, useState } from 'react';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Modal, Pressable, StyleSheet, Text, View, ScrollView } from 'react-native';
 
 import { C } from '../ui';
 import { PatternPicker } from './Patterns';
@@ -13,8 +13,11 @@ import { useHelp } from './help';
 export function BottomBar({ children }: { children: React.ReactNode }) {
   const onLayout = useBottomInset();
   return (
-    <View style={styles.bar} onLayout={onLayout}>
-      {children}
+    <View style={styles.barWrap} onLayout={onLayout}>
+      {/* Slides sideways when the buttons don't fit (e.g. half the screen in landscape). */}
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} bounces={false} contentContainerStyle={styles.bar} style={{ flexGrow: 0 }}>
+        {children}
+      </ScrollView>
     </View>
   );
 }
@@ -245,7 +248,8 @@ export function BarMenu({ label, value, options, onPick, current = value, list =
 export const BarSpacer = () => <View style={{ flex: 1 }} />;
 
 const styles = themed(() => StyleSheet.create({
-  bar: { flexDirection: 'row', alignItems: 'center', gap: 4, padding: 6, backgroundColor: C.panel, borderTopWidth: 1, borderTopColor: C.line, minHeight: 52 },
+  barWrap: { backgroundColor: C.panel, borderTopWidth: 1, borderTopColor: C.line },
+  bar: { flexGrow: 1, flexDirection: 'row', alignItems: 'center', gap: 4, padding: 6, minHeight: 52 },
   // Always first on the bar; as wide as the name (+ arrow), so the same on every page.
   pattern: { width: 44, height: 40, paddingLeft: 0, paddingRight: 0, justifyContent: 'center' },
   erase: { height: 40, width: 44, borderRadius: 8, backgroundColor: C.raised, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
