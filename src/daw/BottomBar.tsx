@@ -248,8 +248,8 @@ export function BarMenu({ label, value, options, onPick, current = value, list =
 
 export const BarSpacer = () => <View style={{ flex: 1 }} />;
 
-/** Zoom levels: 1x = fully zoomed out, then 1.5x, 2x … up to the page's full zoom (Max). */
-const ZOOM_STEPS = [1, 1.5, 2, 3, 4, 6, 8, 12, 16, 24, 32];
+/** Zoom levels: 1x = fully zoomed out, then 1.5x, 2x, 3x, 4x (as far as the page zooms). */
+const ZOOM_STEPS = [1, 1.5, 2, 3, 4];
 /**
  * Last on every tool bar: a tap opens the zoom levels (pages that zoom) and Full screen in a
  * bubble right above it.
@@ -264,11 +264,10 @@ function BarZoom() {
   const [open, setOpen] = useState(false);
   const { width: winW, height: winH } = useWindowDimensions();
   const r = open && hasZoom ? zoomRange() : null;
-  const steps = r ? ZOOM_STEPS.filter((k) => r.min * k < r.max * 0.97) : [];
+  const steps = r ? ZOOM_STEPS.filter((k) => k === 1 || r.min * k <= r.max * 1.001) : [];
   const now = r ? r.value / r.min : 1;
   // The level closest to the current zoom is lit.
-  const maxK = r ? r.max / r.min : 1;
-  const nearest = [...steps, maxK].reduce((a, k) => (Math.abs(Math.log(now / k)) < Math.abs(Math.log(now / a)) ? k : a), 1);
+  const nearest = steps.reduce((a, k) => (Math.abs(Math.log(now / k)) < Math.abs(Math.log(now / a)) ? k : a), 1);
   const pick = (v: number) => {
     r?.set(v);
     setOpen(false);
@@ -300,9 +299,9 @@ function BarZoom() {
                 <>
                   <Text style={styles.menuTitle}>Zoom</Text>
                   <View style={[styles.bubbleRow, { flexWrap: 'wrap', justifyContent: 'flex-start', gap: 6 }]}>
-                    {[...steps, maxK].map((k) => (
+                    {steps.map((k) => (
                       <Pressable key={k} onPress={() => pick(r.min * k)} style={({ pressed }) => [styles.bBtn, styles.zOpt, k === nearest && styles.bBtnOn, pressed && { opacity: 0.6 }]}>
-                        <Text style={styles.bBtnText}>{k === maxK ? 'Max' : `${k}x`}</Text>
+                        <Text style={styles.bBtnText}>{`${k}x`}</Text>
                       </Pressable>
                     ))}
                   </View>
