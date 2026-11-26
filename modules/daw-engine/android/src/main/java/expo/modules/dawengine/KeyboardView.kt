@@ -28,6 +28,13 @@ class KeyboardView(context: Context, appContext: AppContext) : ExpoView(context,
         invalidate()
       }
     }
+  /** Notes lit from outside (e.g. a progression pad being played). */
+  var lit: IntArray = IntArray(0)
+    set(value) {
+      if (field.contentEquals(value)) return
+      field = value
+      invalidate()
+    }
   /** Rows of keys (portrait: 2), each `octaves` wide, the higher ones on top. */
   var rows: Int = 1
     set(value) {
@@ -138,6 +145,7 @@ class KeyboardView(context: Context, appContext: AppContext) : ExpoView(context,
   /** The arpeggiator's note sounding now is lit brightly; held keys are lit pale while it runs. */
   private fun keyColor(note: Int, base: Int): Int {
     if (arpSounding >= 0 && shownKey(arpSounding) == note) return Color.rgb(255, 92, 51)
+    for (n in lit) if (shownKey(n) == note) return Color.rgb(255, 92, 51)
     for (n in 0..127) {
       if (held[n] > 0 && shownKey(n) == note) return if (arp != 0) Color.rgb(255, 177, 153) else Color.rgb(255, 92, 51)
     }

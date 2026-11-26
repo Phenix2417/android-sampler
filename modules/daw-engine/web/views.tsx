@@ -97,7 +97,7 @@ export function PadGrid({ slot, labels, selectedPad = -1, onPadDown, onPadUp, li
 const WHITE_STEPS = [0, 2, 4, 5, 7, 9, 11];
 const HAS_BLACK = [true, true, false, true, true, true, false];
 
-export function Keyboard({ slot, baseNote, octaves = 2, style, scale, chord, chordSteps, strum = 0, arp = 0, arpStep, arpOctaves, arpPattern, rows = 1 }: KeyboardProps) {
+export function Keyboard({ slot, baseNote, octaves = 2, style, scale, chord, chordSteps, strum = 0, arp = 0, arpStep, arpOctaves, arpPattern, rows = 1, lit: litFromProps }: KeyboardProps) {
   const ref = useRef<HTMLDivElement>(null);
   // Each finger: the key it is on and the notes that key plays (a chord plays several).
   const pointers = useRef(new Map<number, { key: number; notes: number[]; played: number[]; timers: ReturnType<typeof setTimeout>[]; arp?: boolean }>());
@@ -115,6 +115,7 @@ export function Keyboard({ slot, baseNote, octaves = 2, style, scale, chord, cho
     const lit = new Map<number, string>();
     for (const k in held) if (held[k] > 0) lit.set(shownKey(+k, baseNote, octaves, rows), arp ? A('#ffb199') : A('#ff5c33'));
     if (arpNote >= 0) lit.set(shownKey(arpNote, baseNote, octaves, rows), A('#ff5c33'));
+    litFromProps?.forEach((k) => lit.set(shownKey(k, baseNote, octaves, rows), A('#ff5c33')));
     return lit.get(n) ?? base;
   };
   if (arpEng.mode !== arp && !arp) arpEng.stop();

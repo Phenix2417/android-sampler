@@ -1323,21 +1323,25 @@ function progChord(root: number, minor: boolean, degree: number, sevenths: boole
   return { notes, roman, name };
 }
 
-/** A big chord pad: plays while held. */
-function ChordPad({ slot, notes, roman, name, color }: { slot: number; notes: number[]; roman: string; name: string; color: string }) {
+/** A big chord pad: plays while held (its keys light on the keyboard); long-press to change its chord. */
+function ChordPad({ slot, notes, roman, name, color, editing, onDown, onUp, onEdit }: { slot: number; notes: number[]; roman: string; name: string; color: string; editing: boolean; onDown: () => void; onUp: () => void; onEdit: () => void }) {
   const [down, setDown] = useState(false);
   return (
     <Pressable
       accessibilityLabel={`Chord ${name}`}
+      delayLongPress={450}
       onPressIn={() => {
         notes.forEach((n) => Daw.noteOn(slot, n, 0.85));
         setDown(true);
+        onDown();
       }}
       onPressOut={() => {
         notes.forEach((n) => Daw.noteOff(slot, n));
         setDown(false);
+        onUp();
       }}
-      style={[styles.progPad, down && { backgroundColor: color }]}
+      onLongPress={onEdit}
+      style={[styles.progPad, down && { backgroundColor: color }, editing && styles.progPadEdit]}
     >
       <Text style={[styles.progRoman, down && { color: '#fff' }]}>{roman}</Text>
       <Text style={[styles.progName, down && { color: '#fff' }]}>{name}</Text>
@@ -1416,7 +1420,10 @@ function SynthPanel({ track }: { track: Track }) {
   const chordIv = chordSteps ? NO_NOTES : CHORDS.find((c) => c.name === chordSel)?.iv ?? NO_NOTES;
   const [strum, setStrum] = useShared(`${track.id}:strum`, 0);
   // Chord progression pads (top panel): key, progression, 7ths.
-  const [progSel, setProgSel] = useShared(`${track.id}:prog`, { root: 0, prog: 0, sevenths: false });
+  const [progSel, setProgSel] = useShared(`${track.id}:prog`, { root: 0, prog: 0, sevenths: false, minor: false, degrees: [0, 4, 5, 3] });
+  // The pad whose chord is being changed (long-press a pad), and the notes lit on the keyboard while a pad plays.
+  const [editPad, setEditPad] = useShared<number | null>(`${track.id}:progEdit`, null);
+  const [litKeys, setLitKeys] = useShared<number[]>(`${track.id}:lit`, NO_NOTES);
   // Arpeggiator: pattern, rate (synced to the tempo) and range.
   const [arpSel, setArpSel] = useShared(`${track.id}:arp`, { mode: 0, rate: 3, octaves: 1 });
   const arpStep = Math.round((60000 / Math.max(20, bpm)) * ARP_RATES[arpSel.rate].beats);
@@ -1560,7 +1567,10 @@ function SynthPanel({ track }: { track: Track }) {
   if (mode === 'sample' && page === 'arp') return <View style={[styles.synth, { paddingTop: 8 }]}>{settings.arp}</View>;
   if (mode === 'sample' && page === 'prog') {
     // Chord progression: pick the key and a progression; tap the big pads to play its chords.
-    const pr = PROGRESSIONS[progSel.prog];
+    // Long-press a pad to change its chord (or add / remove pads).
+    const pickProg = (i: number) => setProgSel({ ...progSel, prog: i, minor: !!PROGRESSIONS[i].minor, degrees: PROGRESSIONS[i].degrees });
+    const degrees = progSel.degrees;
+    const edited = !PROGRESSIONS.some((p) => p.degrees.join() === degrees.join() && !!p.minor === progSel.minor);
     return (
       <View style={[styles.synth, styles.arpPage, { paddingTop: 8 }]}>
         <View style={styles.arpLine}>
@@ -1569,19 +1579,70 @@ function SynthPanel({ track }: { track: Track }) {
             <Seg items={ROOTS} on={progSel.root} onPick={(i) => setProgSel({ ...progSel, root: i })} />
           </View>
         </View>
-        <Seg items={PROGRESSIONS.slice(0, 4).map((p) => p.name)} on={progSel.prog} onPick={(i) => setProgSel({ ...progSel, prog: i })} />
-        <View style={styles.arpLine}>
-          <View style={{ flex: 4 }}>
-            <Seg items={PROGRESSIONS.slice(4).map((p) => p.name)} on={progSel.prog - 4} onPick={(i) => setProgSel({ ...progSel, prog: i + 4 })} />
-          </View>
-          <View style={{ flex: 1 }}>
-            <Seg items={['7th']} on={progSel.sevenths ? 0 : -1} onPick={() => setProgSel({ ...progSel, sevenths: !progSel.sevenths })} />
-          </View>
-        </View>
+        {editPad === null ? (
+          <>
+            <Seg items={PROGRESSIONS.slice(0, 4).map((p) => p.name)} on={edited ? -1 : progSel.prog} onPick={pickProg} />
+            <View style={styles.arpLine}>
+              <View style={{ flex: 4 }}>
+                <Seg items={PROGRESSIONS.slice(4).map((p) => p.name)} on={edited ? -1 : progSel.prog - 4} onPick={(i) => pickProg(i + 4)} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Seg items={['7th']} on={progSel.sevenths ? 0 : -1} onPick={() => setProgSel({ ...progSel, sevenths: !progSel.sevenths })} />
+              </View>
+            </View>
+          </>
+        ) : (
+          <>
+            {/* Editing one pad: its chord (the key's chords), Major / Minor key, add / remove pads. */}
+            <View style={styles.arpLine}>
+              <Text style={styles.segLabel}>{`Pad ${editPad + 1}`}</Text>
+              <View style={{ flex: 1 }}>
+                <Seg
+                  items={Array.from({ length: 7 }, (_, d) => progChord(progSel.root, progSel.minor, d, false).roman)}
+                  on={degrees[editPad]}
+                  onPick={(d) => setProgSel({ ...progSel, degrees: degrees.map((x, k) => (k === editPad ? d : x)) })}
+                />
+              </View>
+            </View>
+            <View style={styles.arpLine}>
+              <View style={{ flex: 2 }}>
+                <Seg items={['Major', 'Minor']} on={progSel.minor ? 1 : 0} onPick={(i) => setProgSel({ ...progSel, minor: i === 1 })} />
+              </View>
+              <View style={{ flex: 3 }}>
+                <Seg
+                  items={['− Pad', '+ Pad', 'Done']}
+                  on={-1}
+                  onPick={(i) => {
+                    if (i === 0 && degrees.length > 1) {
+                      setProgSel({ ...progSel, degrees: degrees.filter((_, k) => k !== editPad) });
+                      setEditPad(Math.min(editPad, degrees.length - 2));
+                    } else if (i === 1 && degrees.length < 8) {
+                      setProgSel({ ...progSel, degrees: [...degrees.slice(0, editPad + 1), degrees[editPad], ...degrees.slice(editPad + 1)] });
+                      setEditPad(editPad + 1);
+                    } else if (i === 2) setEditPad(null);
+                  }}
+                />
+              </View>
+            </View>
+          </>
+        )}
         <View style={styles.progPads}>
-          {pr.degrees.map((d, i) => {
-            const c = progChord(progSel.root, !!pr.minor, d, progSel.sevenths);
-            return <ChordPad key={`${i}:${c.name}`} slot={track.slot} notes={c.notes} roman={c.roman} name={c.name} color={track.color} />;
+          {degrees.map((d, i) => {
+            const c = progChord(progSel.root, progSel.minor, d, progSel.sevenths);
+            return (
+              <ChordPad
+                key={i}
+                slot={track.slot}
+                notes={c.notes}
+                roman={c.roman}
+                name={c.name}
+                color={track.color}
+                editing={editPad === i}
+                onDown={() => setLitKeys(c.notes)}
+                onUp={() => setLitKeys(NO_NOTES)}
+                onEdit={() => setEditPad(i)}
+              />
+            );
           })}
         </View>
       </View>
@@ -1645,7 +1706,7 @@ function SynthPanel({ track }: { track: Track }) {
         <HelpArea k="Keyboard" style={{ flex: 1, gap: 4 }}>
           {/* Portrait: two rows of one octave each (big keys), the higher octave on top; landscape: one row of two.
               One keyboard, so chords and the arpeggiator light notes in either row. */}
-          <Keyboard slot={track.slot} baseNote={(octave + 1) * 12} octaves={landscape ? 2 : 1} rows={landscape ? 1 : 2} scale={mask} chord={chordIv} chordSteps={chordSteps} strum={chordOn ? strum : 0} arp={arpSel.mode} arpStep={arpStep} arpOctaves={arpSel.octaves} arpPattern={arpPattern} style={{ flex: 1 }} />
+          <Keyboard slot={track.slot} baseNote={(octave + 1) * 12} octaves={landscape ? 2 : 1} rows={landscape ? 1 : 2} scale={mask} chord={chordIv} chordSteps={chordSteps} strum={chordOn ? strum : 0} arp={arpSel.mode} arpStep={arpStep} arpOctaves={arpSel.octaves} arpPattern={arpPattern} lit={litKeys} style={{ flex: 1 }} />
         </HelpArea>
         <HelpPressable help="Octave up" onPress={() => setOctave((o) => Math.min(7, o + 1))} style={({ pressed }) => [styles.octBtn, pressed && { opacity: 0.6 }]} accessibilityLabel="Octave up">
           <Text style={styles.octArrow}>▶</Text>
@@ -1792,7 +1853,8 @@ const styles = themed(() => StyleSheet.create({
   segLabel: { color: C.dim, fontSize: 11, fontWeight: '700', width: 34 },
   arpGrid: { flex: 1, gap: 3, minHeight: 0 },
   progPads: { flex: 1, flexDirection: 'row', gap: 6, minHeight: 0 },
-  progPad: { flex: 1, borderRadius: 10, backgroundColor: C.raised, alignItems: 'center', justifyContent: 'center', gap: 4 },
+  progPad: { flex: 1, borderRadius: 10, backgroundColor: C.raised, alignItems: 'center', justifyContent: 'center', gap: 4, borderWidth: 2, borderColor: 'transparent' },
+  progPadEdit: { borderColor: C.accent },
   progRoman: { color: C.text, fontSize: 22, fontWeight: '800' },
   progName: { color: C.dim, fontSize: 13, fontWeight: '700' },
   arpRow: { flex: 1, flexDirection: 'row', gap: 3, alignItems: 'stretch' },
