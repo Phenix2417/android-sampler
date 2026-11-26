@@ -93,6 +93,7 @@ class KeyboardView(context: Context, appContext: AppContext) : ExpoView(context,
       arpIndex++
       DawNative.nativeNoteOn(slot, pick.note, pick.vel)
       arpSounding = pick.note
+      invalidate()
       handler.removeCallbacks(arpGate)
       handler.postDelayed(arpGate, maxOf(20L, (arpStep * 0.8).toLong()))
       handler.postDelayed(this, maxOf(20L, arpStep.toLong()))
@@ -100,8 +101,18 @@ class KeyboardView(context: Context, appContext: AppContext) : ExpoView(context,
   }
 
   private fun arpRelease() {
-    if (arpSounding >= 0) DawNative.nativeNoteOff(slot, arpSounding)
+    if (arpSounding >= 0) {
+      DawNative.nativeNoteOff(slot, arpSounding)
+      invalidate()
+    }
     arpSounding = -1
+  }
+
+  /** The arpeggiator's note sounding now is lit brightly; held keys are lit pale while it runs. */
+  private fun keyColor(note: Int, base: Int): Int = when {
+    note == arpSounding -> Color.rgb(255, 92, 51)
+    held[note.coerceIn(0, 127)] > 0 -> if (arp != 0) Color.rgb(255, 177, 153) else Color.rgb(255, 92, 51)
+    else -> base
   }
 
   private fun arpStop() {
@@ -184,7 +195,7 @@ class KeyboardView(context: Context, appContext: AppContext) : ExpoView(context,
     val r = 4f * density
     for (i in 0 until whiteCount) {
       val note = whiteNote(i)
-      white.color = if (held[note.coerceIn(0, 127)] > 0) Color.rgb(255, 92, 51) else if (inScale(note)) Color.rgb(232, 232, 236) else Color.rgb(142, 142, 150)
+      white.color = keyColor(note, if (inScale(note)) Color.rgb(232, 232, 236) else Color.rgb(142, 142, 150))
       rect.set(i * ww + gap / 2, 0f, (i + 1) * ww - gap / 2, h)
       canvas.drawRoundRect(rect, r, r, white)
       if ((note - baseNote) % 12 == 0) canvas.drawText("C${note / 12 - 1}", i * ww + ww / 2, h - 8 * density, label)
@@ -194,7 +205,7 @@ class KeyboardView(context: Context, appContext: AppContext) : ExpoView(context,
     for (i in 0 until whiteCount - 1) {
       if (!blackAfterWhite[i % 7]) continue
       val note = whiteNote(i) + 1
-      black.color = if (held[note.coerceIn(0, 127)] > 0) Color.rgb(255, 92, 51) else if (inScale(note)) Color.rgb(30, 30, 34) else Color.rgb(85, 85, 92)
+      black.color = keyColor(note, if (inScale(note)) Color.rgb(30, 30, 34) else Color.rgb(85, 85, 92))
       val cx = (i + 1) * ww
       rect.set(cx - bw / 2, 0f, cx + bw / 2, bh)
       canvas.drawRoundRect(rect, r, r, black)

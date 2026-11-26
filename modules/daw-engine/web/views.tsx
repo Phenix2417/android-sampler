@@ -107,6 +107,11 @@ export function Keyboard({ slot, baseNote, octaves = 2, style, scale, chord, cho
   const arpRef = useRef<Arp | null>(null);
   if (!arpRef.current) arpRef.current = new Arp((n, v) => Daw.noteOn(slotRef.current, n, v), (n) => Daw.noteOff(slotRef.current, n));
   const arpEng = arpRef.current;
+  // The arpeggiator's note sounding now: lit brightly (held keys are lit pale while it runs).
+  const [arpNote, setArpNote] = useState(-1);
+  arpEng.onSound = setArpNote;
+  const keyColor = (n: number, base: string) =>
+    n === arpNote ? A('#ff5c33') : held[n] ? (arp ? A('#ffb199') : A('#ff5c33')) : base;
   if (arpEng.mode !== arp && !arp) arpEng.stop();
   arpEng.mode = (arp ?? 0) as ArpMode;
   arpEng.stepMs = arpStep ?? 125;
@@ -197,7 +202,7 @@ export function Keyboard({ slot, baseNote, octaves = 2, style, scale, chord, cho
         {Array.from({ length: whiteCount }, (_, i) => {
           const n = whiteNote(i);
           return (
-            <div key={`w${i}`} style={{ position: 'absolute', left: `${i * ww}%`, width: `calc(${ww}% - 2px)`, top: 0, bottom: 0, marginLeft: 1, borderRadius: 4, background: held[n] ? A('#ff5c33') : inScale(n, scale) ? A('#e8e8ec') : A('#8e8e96') }}>
+            <div key={`w${i}`} style={{ position: 'absolute', left: `${i * ww}%`, width: `calc(${ww}% - 2px)`, top: 0, bottom: 0, marginLeft: 1, borderRadius: 4, background: keyColor(n, inScale(n, scale) ? A('#e8e8ec') : A('#8e8e96')) }}>
               {(n - baseNote) % 12 === 0 ? (
                 <span style={{ position: 'absolute', bottom: 6, width: '100%', textAlign: 'center', fontSize: 10, color: A('#6e6e78'), fontFamily: 'system-ui, sans-serif' }}>
                   C{Math.floor(n / 12) - 1}
@@ -210,7 +215,7 @@ export function Keyboard({ slot, baseNote, octaves = 2, style, scale, chord, cho
           if (!HAS_BLACK[i % 7]) return null;
           const n = whiteNote(i) + 1;
           return (
-            <div key={`b${i}`} style={{ position: 'absolute', left: `${(i + 1) * ww - ww * 0.31}%`, width: `${ww * 0.62}%`, top: 0, height: '60%', borderRadius: 4, background: held[n] ? A('#ff5c33') : inScale(n, scale) ? A('#1e1e22') : A('#55555c'), pointerEvents: 'none' }} />
+            <div key={`b${i}`} style={{ position: 'absolute', left: `${(i + 1) * ww - ww * 0.31}%`, width: `${ww * 0.62}%`, top: 0, height: '60%', borderRadius: 4, background: keyColor(n, inScale(n, scale) ? A('#1e1e22') : A('#55555c')), pointerEvents: 'none' }} />
           );
         })}
       </div>

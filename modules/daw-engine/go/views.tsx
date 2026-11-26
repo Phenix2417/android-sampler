@@ -117,6 +117,11 @@ export function GoKeyboard({ slot, baseNote, octaves = 2, style, scale, chord, c
   const arpRef = useRef<Arp | null>(null);
   if (!arpRef.current) arpRef.current = new Arp((n, v) => GoDaw.noteOn(slotRef.current, n, v), (n) => GoDaw.noteOff(slotRef.current, n));
   const arpEng = arpRef.current;
+  // The arpeggiator's note sounding now: lit brightly (held keys are lit pale while it runs).
+  const [arpNote, setArpNote] = useState(-1);
+  arpEng.onSound = setArpNote;
+  const keyColor = (n: number, base: string) =>
+    n === arpNote ? A('#ff5c33') : held[n] ? (arp ? A('#ffb199') : A('#ff5c33')) : base;
   if (arpEng.mode !== arp && !arp) arpEng.stop();
   arpEng.mode = (arp ?? 0) as ArpMode;
   arpEng.stepMs = arpStep ?? 125;
@@ -205,7 +210,7 @@ export function GoKeyboard({ slot, baseNote, octaves = 2, style, scale, chord, c
         {Array.from({ length: whiteCount }, (_, i) => {
           const n = whiteNote(i);
           return (
-            <View key={`w${i}`} style={[styles.white, { left: `${i * ww}%`, width: `${ww}%`, backgroundColor: held[n] ? A('#ff5c33') : inScale(n, scale) ? A('#e8e8ec') : A('#8e8e96') }]}>
+            <View key={`w${i}`} style={[styles.white, { left: `${i * ww}%`, width: `${ww}%`, backgroundColor: keyColor(n, inScale(n, scale) ? A('#e8e8ec') : A('#8e8e96')) }]}>
               {(n - baseNote) % 12 === 0 ? <Text style={styles.c}>C{Math.floor(n / 12) - 1}</Text> : null}
             </View>
           );
@@ -213,7 +218,7 @@ export function GoKeyboard({ slot, baseNote, octaves = 2, style, scale, chord, c
         {Array.from({ length: whiteCount - 1 }, (_, i) => {
           if (!HAS_BLACK[i % 7]) return null;
           const n = whiteNote(i) + 1;
-          return <View key={`b${i}`} style={[styles.black, { left: `${(i + 1) * ww - ww * 0.31}%`, width: `${ww * 0.62}%`, backgroundColor: held[n] ? A('#ff5c33') : inScale(n, scale) ? A('#1e1e22') : A('#55555c') }]} />;
+          return <View key={`b${i}`} style={[styles.black, { left: `${(i + 1) * ww - ww * 0.31}%`, width: `${ww * 0.62}%`, backgroundColor: keyColor(n, inScale(n, scale) ? A('#1e1e22') : A('#55555c')) }]} />;
         })}
       </View>
     </View>

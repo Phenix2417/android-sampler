@@ -14,6 +14,8 @@ export class Arp {
   mode: ArpMode = 0;
   stepMs = 125;
   octaves = 1;
+  /** The note sounding now (-1 = none), for the keyboard to light it. */
+  onSound?: (note: number) => void;
 
   constructor(
     private noteOn: (note: number, vel: number) => void,
@@ -49,7 +51,10 @@ export class Arp {
   }
 
   private release() {
-    if (this.sounding >= 0) this.noteOff(this.sounding);
+    if (this.sounding >= 0) {
+      this.noteOff(this.sounding);
+      this.onSound?.(-1);
+    }
     this.sounding = -1;
   }
 
@@ -75,6 +80,7 @@ export class Arp {
     this.step++;
     this.noteOn(pick.note, pick.vel);
     this.sounding = pick.note;
+    this.onSound?.(pick.note);
     // Gate: 80% of the step.
     if (this.gateTimer) clearTimeout(this.gateTimer);
     this.gateTimer = setTimeout(() => this.release(), Math.max(20, this.stepMs * 0.8));
