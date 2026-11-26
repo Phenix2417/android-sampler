@@ -9,6 +9,7 @@ import { PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, useWin
 import { Daw, IS_EXPO_GO, Keyboard, PAD_BASE_NOTE, PadGrid, useEngineCacheVersion } from '../../modules/daw-engine';
 import { detectTransients } from '../chop';
 import { Button, C, Knob, Slider, ui } from '../ui';
+import { useTouchZone } from './touchZones';
 import { Waveform } from '../Waveform';
 import { addAudioClip, hasPads, AudioClip, ChopState, ChopType, emptyPad, framesToTicks, PadState, RAINBOW, Track, uid } from './model';
 import { LIGHT_BRIGHT, LIGHT_DIM, LIGHT_NEXT, LIGHT_OFF } from '../../modules/daw-engine/padLights';
@@ -1391,10 +1392,6 @@ const heldNotes = new Map<string, number[]>();
 /** A big chord pad: plays while held (its keys light on the keyboard); long-press to change its chord. */
 function ChordPad({ notes: _notes, roman, name, editing, onDown, onUp }: { slot: number; notes: number[]; roman: string; name: string; color: string; editing: boolean; onDown: () => void; onUp: () => void; onEdit: () => void }) {
   const [down, setDown] = useState(false);
-  // Raw touches, not Pressable: a finger already holding the keyboard owns the responder,
-  // and a Pressable would then never get this second finger.
-  const touch = useRef<number | null>(null);
-  const lastTouch = useRef(0);
   const start = () => {
     setDown(true);
     onDown();
@@ -1403,36 +1400,26 @@ function ChordPad({ notes: _notes, roman, name, editing, onDown, onUp }: { slot:
     setDown(false);
     onUp();
   };
+  // Touches come through the app root (touchZones): the finger may belong to a gesture that
+  // started on the keyboard. Mouse on web.
+  const zone = useTouchZone(start, end);
+  const lastTouch = useRef(0);
   const web = Platform.OS === 'web'
     ? {
-        // Mouse on web (skipped right after a touch, which also sends mouse events).
+        onTouchStart: () => (lastTouch.current = Date.now()),
         onMouseDown: () => Date.now() - lastTouch.current > 600 && start(),
-        onMouseUp: () => Date.now() - lastTouch.current > 600 && end(),
+        onMouseUp: () => Date.now() - lastTouch.current > 600 && down && end(),
         onMouseLeave: () => Date.now() - lastTouch.current > 600 && down && end(),
       }
     : {};
   return (
     <View
+      ref={zone.ref}
+      onLayout={zone.onLayout}
+      collapsable={false}
       accessible
       accessibilityRole="button"
       accessibilityLabel={`Chord ${name}`}
-      onTouchStart={(e) => {
-        lastTouch.current = Date.now();
-        if (touch.current !== null) return;
-        touch.current = e.nativeEvent.changedTouches[0]?.identifier ?? 0;
-        start();
-      }}
-      onTouchEnd={(e) => {
-        lastTouch.current = Date.now();
-        if (touch.current === null || !e.nativeEvent.changedTouches.some((t) => t.identifier === touch.current)) return;
-        touch.current = null;
-        end();
-      }}
-      onTouchCancel={() => {
-        if (touch.current === null) return;
-        touch.current = null;
-        end();
-      }}
       {...(web as object)}
       style={[styles.progPad, down && { backgroundColor: C.accent }, editing && styles.progPadEdit]}
     >

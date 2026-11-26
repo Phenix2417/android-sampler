@@ -61,6 +61,7 @@ export function GoPadGrid({ slot, labels, selectedPad = -1, onPadDown, onPadUp, 
       onTouchStart={(e) => {
         for (const touch of changed(e)) {
           const p = t.local(touch);
+          if (p.x < 0 || p.y < 0 || p.x > p.w || p.y > p.h) continue;
           const pad = padAt(p.x, p.y, p.w, p.h);
           if (pad < 0) continue;
           if (!muted) GoDaw.noteOn(slot, PAD_BASE_NOTE + pad, 1); // audio first
@@ -220,6 +221,8 @@ export function GoKeyboard({ slot, baseNote, octaves = 2, style, scale, chord, c
       onTouchStart={(e) => {
         for (const touch of changed(e)) {
           const p = t.local(touch);
+          // Android sends every finger of a gesture here; skip one that landed elsewhere (e.g. a progression pad).
+          if (p.x < 0 || p.y < 0 || p.x > p.w || p.y > p.h) continue;
           press(String(touch.identifier), noteAt(p.x, p.y, p.w, p.h), vel(p.y, p.h));
         }
       }}

@@ -1,3 +1,4 @@
+import { rootTouch } from "./src/daw/touchZones";
 import { A, isDark, themed, useScheme } from './src/theme';
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import Svg, { Circle, Rect } from "react-native-svg";
@@ -116,7 +117,8 @@ function App() {
       <NavigationBar hidden />
       <EngineHost />
       <WebRecorderHost />
-      <View style={{ flex: 1, flexDirection: sideBar ? "row-reverse" : "column" }}>
+      {/* Every touch bubbles here: fingers on progression pads are found by position (touchZones). */}
+      <View style={{ flex: 1, flexDirection: sideBar ? "row-reverse" : "column" }} {...rootTouch}>
         {sideBar ? <Transport vertical /> : null}
         <View style={[styles.split, landscape && styles.splitRow]}>
           {/* ---- main view: tracks, piano roll, song ---- */}
