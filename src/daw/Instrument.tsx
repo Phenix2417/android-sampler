@@ -1205,7 +1205,8 @@ const MPC_ICON: Record<string, React.ComponentProps<typeof MaterialCommunityIcon
   CHORD: 'layers-triple-outline',
 };
 
-function MpcButton({ label, onPress, onLongPress, disabled, led }: { label: string; onPress: () => void; onLongPress?: () => void; disabled?: boolean; led?: boolean; compact?: boolean }) {
+/** text: shown beside the icon (e.g. the current scale / chord). */
+function MpcButton({ label, onPress, onLongPress, disabled, led, text }: { label: string; onPress: () => void; onLongPress?: () => void; disabled?: boolean; led?: boolean; compact?: boolean; text?: string }) {
   const key = label === 'LOADING' ? 'LOAD' : label === 'EDIT' ? 'SAMPLE EDIT' : label;
   const ref = useHelp(key);
   return (
@@ -1220,7 +1221,12 @@ function MpcButton({ label, onPress, onLongPress, disabled, led }: { label: stri
       // No pressed look: the control surface stays perfectly still (only the LED changes).
       style={[styles.mpcBtn, led && styles.mpcBtnOn, disabled && { opacity: 0.35 }]}
     >
-      <MaterialCommunityIcons name={MPC_ICON[label] ?? 'help'} size={22} color={led ? '#fff' : C.text} />
+      {text ? null : <MaterialCommunityIcons name={MPC_ICON[label] ?? 'help'} size={22} color={led ? '#fff' : C.text} />}
+      {text ? (
+        <Text numberOfLines={1} style={[styles.mpcBtnLabel, led && { color: '#fff' }]}>
+          {text}
+        </Text>
+      ) : null}
     </Pressable>
   );
 }
@@ -1230,15 +1236,15 @@ function MpcButton({ label, onPress, onLongPress, disabled, led }: { label: stri
 // ------------------------------------------------------------------------------------------------
 
 /** Keyboard scales (semitones from the root). */
-const SCALES: { name: string; steps: number[] }[] = [
-  { name: 'Major', steps: [0, 2, 4, 5, 7, 9, 11] },
-  { name: 'Minor', steps: [0, 2, 3, 5, 7, 8, 10] },
-  { name: 'Dorian', steps: [0, 2, 3, 5, 7, 9, 10] },
-  { name: 'Mixolyd.', steps: [0, 2, 4, 5, 7, 9, 10] },
-  { name: 'Harm. min', steps: [0, 2, 3, 5, 7, 8, 11] },
-  { name: 'Pent. maj', steps: [0, 2, 4, 7, 9] },
-  { name: 'Pent. min', steps: [0, 3, 5, 7, 10] },
-  { name: 'Blues', steps: [0, 3, 5, 6, 7, 10] },
+const SCALES: { name: string; short: string; steps: number[] }[] = [
+  { name: 'Major', short: 'Maj', steps: [0, 2, 4, 5, 7, 9, 11] },
+  { name: 'Minor', short: 'Min', steps: [0, 2, 3, 5, 7, 8, 10] },
+  { name: 'Dorian', short: 'Dor', steps: [0, 2, 3, 5, 7, 9, 10] },
+  { name: 'Mixolyd.', short: 'Mix', steps: [0, 2, 4, 5, 7, 9, 10] },
+  { name: 'Harm. min', short: 'HMin', steps: [0, 2, 3, 5, 7, 8, 11] },
+  { name: 'Pent. maj', short: 'PMaj', steps: [0, 2, 4, 7, 9] },
+  { name: 'Pent. min', short: 'PMin', steps: [0, 3, 5, 7, 10] },
+  { name: 'Blues', short: 'Blues', steps: [0, 3, 5, 6, 7, 10] },
 ];
 const ROOTS = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 /** Chords without a scale: fixed intervals. */
@@ -1378,8 +1384,9 @@ function SynthPanel({ track }: { track: Track }) {
       {toggle ? (
         <View ref={funcsRef as never} collapsable={false} style={[styles.funcs, styles.funcsOneRow, { paddingTop: 6 }]}>
           <MpcButton label="SOUND" led={editingPage} onPress={toggle} />
-          <MpcButton label="SCALE" led={scaleOn} onPress={() => openBubble('scale')} />
-          <MpcButton label="CHORD" led={chordOn} onPress={() => openBubble('chord')} />
+          {/* Lit and showing the current scale / chord while on. */}
+          <MpcButton label="SCALE" led={scaleOn} text={scaleOn ? `${ROOTS[scaleSel.root]} ${SCALES[scaleSel.scale].short}` : undefined} onPress={() => openBubble('scale')} />
+          <MpcButton label="CHORD" led={chordOn} text={chordOn ? chordSel : undefined} onPress={() => openBubble('chord')} />
           <View style={styles.funcsGap} />
           <View style={styles.funcsGap} />
           <View style={styles.funcsGap} />
@@ -1572,6 +1579,7 @@ const styles = themed(() => StyleSheet.create({
   ptrLine: { width: 1.5, height: 14 },
   badge: { position: 'absolute', right: -7, bottom: -5 },
   funcs4: { flexWrap: 'nowrap' },
+  mpcBtnLabel: { color: C.text, fontSize: 12, fontWeight: '800', flexShrink: 1 },
   funcsGap: { flexGrow: 1, flexBasis: 0, flexShrink: 1 },
   choiceScrim: { flex: 1, backgroundColor: A('#0005') },
   choiceBubble: { position: 'absolute', backgroundColor: C.panel, borderRadius: 12, borderWidth: 1, borderColor: C.line, padding: 10, gap: 8 },
