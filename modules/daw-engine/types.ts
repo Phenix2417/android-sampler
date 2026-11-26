@@ -129,6 +129,9 @@ export type KeyboardProps = ViewProps & {
   arpPattern?: number[];
 };
 
+/** Semitones within an octave → scale steps (for scale-aware chords). */
+const SEMI_TO_STEP = [0, 1, 1, 2, 2, 3, 4, 4, 4, 5, 6, 6];
+
 /** The notes one key plays (scale / chord), or null when the key is outside the scale. */
 export function keyNotes(note: number, scale?: number[], chord?: number[], chordSteps = 0): number[] | null {
   const on = !!scale && scale.length === 12 && scale.some((v) => v);
@@ -143,7 +146,16 @@ export function keyNotes(note: number, scale?: number[], chord?: number[], chord
     }
     return out;
   }
-  if (chord && chord.length) return chord.map((i) => note + i).filter((n) => n >= 0 && n < 128);
+  if (chord && chord.length) {
+    if (!on) return chord.map((i) => note + i).filter((n) => n >= 0 && n < 128);
+    // Scale-aware chords (as in Ableton Live / Logic): with a scale, each chord interval becomes a
+    // scale step (3rd → 2 steps, 5th → 4, 7th → 6, 9th → 8 …), so the chord stays in the key.
+    const inKey: number[] = [];
+    for (let p = note; p < 128 && inKey.length < 24; p++) if (scale![p % 12]) inKey.push(p);
+    const steps = chord.map((i) => SEMI_TO_STEP[((i % 12) + 12) % 12] + Math.floor(i / 12) * 7);
+    const notes = steps.map((k) => inKey[k]).filter((n) => n !== undefined);
+    return notes.filter((n, i) => notes.indexOf(n) === i);
+  }
   return [note];
 }
 

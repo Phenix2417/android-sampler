@@ -1417,7 +1417,7 @@ function SynthPanel({ track }: { track: Track }) {
   const scaleOn = scaleSel.scale >= 0;
   const mask = scaleMask(scaleSel.root, scaleSel.scale);
   const chordSteps = scaleOn ? SCALE_CHORDS.find((c) => c.name === chordSel)?.steps ?? 0 : 0;
-  // Fixed chords work with or without a scale (their notes may leave the scale).
+  // Chord types work with or without a scale (in a scale they become scale-aware: built from the key's notes).
   const chordIv = chordSteps ? NO_NOTES : CHORDS.find((c) => c.name === chordSel)?.iv ?? NO_NOTES;
   const [strum, setStrum] = useShared(`${track.id}:strum`, 0);
   // Chord progression pads (top panel): key, progression, 7ths.

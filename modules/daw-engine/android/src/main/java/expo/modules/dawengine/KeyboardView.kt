@@ -215,6 +215,8 @@ class KeyboardView(context: Context, appContext: AppContext) : ExpoView(context,
 
   private fun whiteNote(i: Int) = baseNote + (i / 7) * 12 + whiteSteps[i % 7]
 
+  private val semiToStep = intArrayOf(0, 1, 1, 2, 2, 3, 4, 4, 4, 5, 6, 6)
+
   private fun scaleOn() = scale.size == 12 && scale.any { it != 0 }
   private fun inScale(note: Int) = !scaleOn() || scale[((note % 12) + 12) % 12] != 0
 
@@ -234,7 +236,20 @@ class KeyboardView(context: Context, appContext: AppContext) : ExpoView(context,
       }
       return out.toIntArray()
     }
-    if (chord.isNotEmpty()) return chord.map { note + it }.filter { it in 0..127 }.toIntArray()
+    if (chord.isNotEmpty()) {
+      if (!scaleOn()) return chord.map { note + it }.filter { it in 0..127 }.toIntArray()
+      // Scale-aware chords: each chord interval becomes a scale step (3rd → 2 steps, 5th → 4 …).
+      val inKey = ArrayList<Int>()
+      var p = note
+      while (p < 128 && inKey.size < 24) {
+        if (scale[p % 12] != 0) inKey.add(p)
+        p++
+      }
+      return chord.map { semiToStep[((it % 12) + 12) % 12] + (it / 12) * 7 }
+        .mapNotNull { inKey.getOrNull(it) }
+        .distinct()
+        .toIntArray()
+    }
     return intArrayOf(note)
   }
 
