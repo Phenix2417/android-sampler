@@ -87,6 +87,29 @@ function App() {
     </View>
   );
   const label = (t: Tab) => TABS.find((x) => x.key === t)!.label;
+  // One bar for every page, on top of the control surface: the first three pick the main view
+  // (top half), the last two the control surface (bottom half).
+  const mainShown = !editing && control !== "mixer";
+  const allTabs = (
+    <View style={styles.tabs}>
+      {TABS.filter((t) => MAIN.includes(t.key)).map((t) => (
+        <TabButton
+          key={t.key}
+          t={t}
+          on={mainShown && main === t.key}
+          onPress={() => {
+            setMain(t.key);
+            setEditing(false);
+            if (control === "mixer") setControl("pads");
+          }}
+        />
+      ))}
+      <View style={styles.tabSep} />
+      {TABS.filter((t) => CONTROL.includes(t.key)).map((t) => (
+        <TabButton key={t.key} t={t} on={control === t.key} onPress={() => setControl(t.key)} />
+      ))}
+    </View>
+  );
 
   return (
     <SafeAreaView style={styles.root} edges={["top", "bottom", "left", "right"]}>
@@ -112,7 +135,6 @@ function App() {
             </View>
           ) : (
           <View style={styles.half}>
-            {focus ? null : tabs(MAIN, main, setMain)}
             <View style={styles.content}>
               {main === "song" ? <FitPatternRuler /> : null}
               {/* Help mode: a tap on no particular control explains the page. */}
@@ -139,7 +161,7 @@ function App() {
           {/* ---- control surface: instrument (pads, knobs), mixer ---- */}
           {focus ? null : (
             <View style={[styles.half, styles.controlHalf, landscape && styles.controlHalfRow]}>
-              {tabs(CONTROL, control, setControl)}
+              {allTabs}
               <View style={styles.content}>
                 <HelpArea k={`Page ${label(control)}`} style={{ flex: 1 }}>
                   {control === "mixer" ? <Mixer part="rack" /> : <InstrumentPanel split editing={editing} onToggleEdit={() => setEditing((e) => !e)} />}
@@ -278,6 +300,7 @@ const styles = themed(() => StyleSheet.create({
     borderBottomColor: C.line,
   },
   tab: { flex: 1, paddingVertical: 7, alignItems: "center" },
+  tabSep: { width: 1, marginVertical: 8, backgroundColor: C.line },
   tabOn: {
     borderBottomWidth: 2,
     borderBottomColor: C.accent,
