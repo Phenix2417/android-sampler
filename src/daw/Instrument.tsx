@@ -28,6 +28,10 @@ export type PanelMode = 'all' | 'pads' | 'sample';
 const SCREEN_H = 84;
 /** Selected pad / sample / slice per track, kept across the pads view and the edit page. */
 const remembered = new Map<string, number>();
+/** Pad grid height in the split view (portrait); the edit page uses it so the pads don't move. */
+let splitPadH = 0;
+/** Edit page in portrait: function buttons and pads sit exactly where they are in the split. */
+const useFixedPads = (mode: PanelMode, landscape: boolean) => mode === 'all' && !landscape && splitPadH > 0;
 const ModeCtx = React.createContext<{ mode: PanelMode; toggle?: () => void; editing: boolean }>({ mode: 'all', editing: false });
 const usePanelMode = () => React.useContext(ModeCtx).mode;
 /** The Edit (waveform / knob) button: opens or closes the full-screen edit page. */
@@ -228,10 +232,11 @@ function SamplerPanel({ track }: { track: Track }) {
   // The pads fill the space left (wider than tall is fine, up to 1.6 : 1).
   const padSize = Math.max(0, Math.min(padArea.w, padArea.h));
   const padW = padArea.w;
+  const fixedPads = useFixedPads(mode, landscape);
   const pads = (
     <PadGrid
       slot={track.slot}
-      style={{ width: mode === 'all' ? padSize : padW, height: mode === 'all' ? padSize : padArea.h, alignSelf: 'center' }}
+      style={{ width: mode === 'all' && !fixedPads ? padSize : padW, height: mode === 'all' && !fixedPads ? padSize : padArea.h, alignSelf: 'center' }}
       labels={track.pads.map((p) => p.label)}
       selectedPad={selected}
       // Sampler: pads with a sound glow in their color (MPC Sample), empty pads are dark.
@@ -256,7 +261,7 @@ function SamplerPanel({ track }: { track: Track }) {
 
   return (
     <View style={[styles.mpc, landscape && mode === 'all' && styles.mpcLandscape]}>
-      <View style={landscape && mode === 'all' ? styles.mpcLeft : styles.mpcColumn}>
+      <View style={landscape && mode === 'all' ? styles.mpcLeft : [styles.mpcColumn, fixedPads && styles.mpcFill]}>
       {mode !== 'pads' ? (<>
       {/* ---- strip tools (above the screen): what the strip edits, and zoom ---- */}
       {/* Always shown (greyed out on an empty pad) so the screen looks the same. */}
@@ -412,7 +417,7 @@ function SamplerPanel({ track }: { track: Track }) {
 
       </>) : null}
       {/* ---- function buttons ---- */}
-      <View style={[styles.funcs, styles.funcsOneRow]}>
+      <View style={[styles.funcs, styles.funcsOneRow, fixedPads && styles.funcsBottom]}>
         <MpcButton compact={landscape} label={loading ? 'LOADING' : 'LOAD'} onPress={load} disabled={loading} />
         <MpcButton compact={landscape} label="SAMPLE EDIT" led={editingPage} onPress={() => (toggle ? toggle() : setEditing(true))} onLongPress={() => setEditing(true)} disabled={!hasSample && !editingPage} />
         <MpcButton compact={landscape} label="NOTE ON" led={pad.gate} onPress={() => setPad(selected, { gate: !pad.gate })} disabled={!hasSample} />
@@ -432,7 +437,7 @@ function SamplerPanel({ track }: { track: Track }) {
 
       {/* ---- pads ---- */}
       {mode !== 'sample' ? (
-        <View ref={padsHelp as never} style={styles.padArea} onLayout={(e) => setPadArea({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
+        <View ref={padsHelp as never} style={[styles.padArea, fixedPads && { flexGrow: 0, flexShrink: 0, flexBasis: 'auto', height: splitPadH }]} onLayout={(e) => { const l = e.nativeEvent.layout; if (mode === 'pads' && !landscape) splitPadH = l.height; setPadArea({ w: l.width, h: l.height }); }}>
           {padSize > 0 ? pads : null}
         </View>
       ) : null}
@@ -860,10 +865,11 @@ function ChopPanel({ track, landscape }: { track: Track; landscape: boolean }) {
     : `${focus === 'end' ? 'END' : 'START'}  ${fmt(focus === 'end' ? sel1 : sel0)}`;
   const headText = focus === 'threshold' ? valueText : `SLICE ${s + 1}  ${valueText.replace(/^START {2}/, '')}`;
   const [tuneX, setTuneX] = useState(132);
+  const fixedPads = useFixedPads(mode, landscape);
 
   return (
     <View style={[styles.mpc, landscape && mode === 'all' && styles.mpcLandscape]}>
-      <View style={landscape && mode === 'all' ? styles.mpcLeft : styles.mpcColumn}>
+      <View style={landscape && mode === 'all' ? styles.mpcLeft : [styles.mpcColumn, fixedPads && styles.mpcFill]}>
         {mode !== 'pads' ? (<>
         {/* ---- tools: Start / End of the selected slice, Level, Tune · Fit, Zoom to slice ---- */}
         <View style={[styles.tools, !hasSample && styles.unavailable]} pointerEvents={hasSample ? 'auto' : 'none'}>
@@ -1000,7 +1006,7 @@ function ChopPanel({ track, landscape }: { track: Track; landscape: boolean }) {
 
         </>) : null}
         {/* ---- function buttons ---- */}
-        <View style={[styles.funcs, styles.funcs4]}>
+        <View style={[styles.funcs, styles.funcs4, fixedPads && styles.funcsBottom]}>
           <MpcButton compact={landscape} label={loading ? 'LOADING' : 'LOAD'} onPress={load} disabled={loading} />
           {toggle ? <MpcButton label="SAMPLE EDIT" led={editingPage} onPress={toggle} /> : null}
           <MpcButton compact={landscape} label="NOTE ON" led={!!sp.gate} disabled={!hasSample} onPress={() => setPadAt(src + s, { gate: !sp.gate })} />
@@ -1011,19 +1017,19 @@ function ChopPanel({ track, landscape }: { track: Track; landscape: boolean }) {
 
       {/* ---- pads ---- */}
       {mode !== 'sample' ? (
-        <ChopPads track={track} selected={src + s} badges={badges} lightColors={lightColors} lightModes={lightModes} onPadDown={onPadDown} onPadUp={onPadUp} landscape={landscape && mode === 'all'} square={mode === 'all'} />
+        <ChopPads track={track} selected={src + s} badges={badges} lightColors={lightColors} lightModes={lightModes} onPadDown={onPadDown} onPadUp={onPadUp} landscape={landscape && mode === 'all'} square={mode === 'all' && !fixedPads} fixed={fixedPads} split={mode === 'pads' && !landscape} />
       ) : null}
     </View>
   );
 }
 
-function ChopPads(props: { track: Track; selected: number; badges: string[]; lightColors: string[]; lightModes: number[]; onPadDown: (p: number) => void; onPadUp: (p: number) => void; landscape: boolean; square?: boolean }) {
+function ChopPads(props: { track: Track; selected: number; badges: string[]; lightColors: string[]; lightModes: number[]; onPadDown: (p: number) => void; onPadUp: (p: number) => void; landscape: boolean; square?: boolean; fixed?: boolean; split?: boolean }) {
   const [area, setArea] = useState({ w: 0, h: 0 });
   const padsHelp = useHelp('Pads');
   const size = Math.max(0, Math.min(area.w, area.h));
   const w = props.landscape || props.square ? size : area.w;
   return (
-    <View ref={padsHelp as never} style={styles.padArea} onLayout={(e) => setArea({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
+    <View ref={padsHelp as never} style={[styles.padArea, props.fixed && { flexGrow: 0, flexShrink: 0, flexBasis: 'auto', height: splitPadH }]} onLayout={(e) => { const l = e.nativeEvent.layout; if (props.split) splitPadH = l.height; setArea({ w: l.width, h: l.height }); }}>
       {size > 0 ? (
         <PadGrid
           slot={props.track.slot}
@@ -1436,6 +1442,8 @@ const styles = themed(() => StyleSheet.create({
   mpc: { flex: 1, padding: 8, gap: 6 },
   mpcLandscape: { flexDirection: 'row', paddingRight: 60 },
   mpcColumn: { gap: 6 },
+  mpcFill: { flex: 1 },
+  funcsBottom: { marginTop: 'auto' },
   mpcLeft: { flex: 1, gap: 6 },
   padArea: { flex: 1, justifyContent: 'flex-start' },
   screen: { backgroundColor: A('#0b0c0e'), borderRadius: 10, borderWidth: 2, borderColor: A('#2a2b30'), padding: 6, gap: 4 },
