@@ -3,6 +3,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import React from 'react';
+import Svg, { Rect } from 'react-native-svg';
 import { PanResponder, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { Daw, IS_EXPO_GO, Keyboard, PAD_BASE_NOTE, PadGrid, useEngineCacheVersion } from '../../modules/daw-engine';
@@ -1211,6 +1212,17 @@ const MPC_ICON: Record<string, React.ComponentProps<typeof MaterialCommunityIcon
   PROG: 'view-grid-outline',
 };
 
+/** The chord's icon: notes stacked like a chord in a piano roll, with uneven gaps (a third, then a smaller third). */
+function ChordIcon({ size, color }: { size: number; color: string }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24">
+      <Rect x={2.5} y={3} width={19} height={3.6} rx={1.1} fill={color} />
+      <Rect x={2.5} y={9.2} width={19} height={3.6} rx={1.1} fill={color} />
+      <Rect x={2.5} y={17.4} width={19} height={3.6} rx={1.1} fill={color} />
+    </Svg>
+  );
+}
+
 /** text: shown beside the icon (e.g. the current scale / chord). */
 function MpcButton({ label, onPress, onLongPress, disabled, led, text }: { label: string; onPress: () => void; onLongPress?: () => void; disabled?: boolean; led?: boolean; compact?: boolean; text?: string }) {
   const key = label === 'LOADING' ? 'LOAD' : label === 'EDIT' ? 'SAMPLE EDIT' : label;
@@ -1227,7 +1239,7 @@ function MpcButton({ label, onPress, onLongPress, disabled, led, text }: { label
       // No pressed look: the control surface stays perfectly still (only the LED changes).
       style={[styles.mpcBtn, led && styles.mpcBtnOn, disabled && { opacity: 0.35 }]}
     >
-      {text ? null : <MaterialCommunityIcons name={MPC_ICON[label] ?? 'help'} size={22} color={led ? '#fff' : C.text} />}
+      {text ? null : label === 'CHORD' ? <ChordIcon size={24} color={led ? '#fff' : C.text} /> : <MaterialCommunityIcons name={MPC_ICON[label] ?? 'help'} size={22} color={led ? '#fff' : C.text} />}
       {text ? (
         <Text numberOfLines={1} style={[styles.mpcBtnLabel, led && { color: '#fff' }]}>
           {text}
