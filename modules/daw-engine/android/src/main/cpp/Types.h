@@ -12,7 +12,7 @@ constexpr int kPadBaseNote = 36;
 constexpr int kPPQ = 960;           // ticks per quarter note
 constexpr int kMaxBlock = 256;      // internal processing block (frames)
 
-enum InstrumentType : int { kSampler = 0, kSynth = 1, kAudio = 2, kMidi = 3 };
+enum InstrumentType : int { kSampler = 0, kSynth = 1, kAudio = 2, kMidi = 3, kSoundFont = 4 };
 
 // Anything the audio thread hands back to a control thread for deletion.
 struct Deletable {

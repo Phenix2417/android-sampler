@@ -8,6 +8,7 @@ import { buildKit } from './kit';
 /** Lets screens showing sample data redraw once a sample is in (web only; no-op in the WebView). */
 const redraw = () => setTimeout(() => (globalThis as { __dawBump?: () => void }).__dawBump?.(), 0);
 import { stretchWsola } from './stretch';
+import { parseSf2, SfData, SfZone, zonesFor } from './sf2';
 
 const NUM_PADS = 16;
 const LOOKAHEAD_S = 0.12;
@@ -390,6 +391,110 @@ class WebSynth implements WebInstrument {
   }
 }
 
+// ---- SoundFont ----
+
+type FVoice = { key: number; zone: SfZone; src: AudioBufferSourceNode; amp: GainNode; released: boolean; endsAt: number };
+class WebSoundFont implements WebInstrument {
+  type = 4;
+  sf: SfData | null = null;
+  preset = 0;
+  /** one AudioBuffer per zone sample range (made on first use) */
+  buffers = new Map<string, AudioBuffer>();
+  active: FVoice[] = [];
+  constructor(private slot: number) {}
+
+  setFont(sf: SfData | null) {
+    this.allNotesOff(audio().currentTime);
+    this.sf = sf;
+    this.buffers.clear();
+  }
+  bufferFor(z: SfZone): AudioBuffer | null {
+    const sf = this.sf!;
+    const key = `${z.start}:${z.end}:${z.rate}`;
+    let b = this.buffers.get(key);
+    if (b) return b;
+    const n = Math.min(z.end, sf.pcm.length) - z.start;
+    if (n < 2) return null;
+    b = audio().createBuffer(1, n, Math.max(3000, Math.min(192000, z.rate)));
+    const d = b.getChannelData(0);
+    for (let i = 0; i < n; i++) d[i] = sf.pcm[z.start + i] / 32768;
+    this.buffers.set(key, b);
+    return b;
+  }
+  noteOn(pitch: number, vel: number, when: number, offAt?: number, pan = 0, cents = 0): Stoppable | null {
+    const p = this.sf?.presets[this.preset];
+    const v127 = Math.max(1, Math.min(127, Math.round(vel * 127)));
+    const zones = zonesFor(p, pitch, v127);
+    if (!zones.length) return null;
+    const c = audio();
+    const made: FVoice[] = [];
+    for (const z of zones) {
+      if (z.exclusive) this.active.filter((v) => v.zone.exclusive === z.exclusive).forEach((v) => this.release(v, when, 0.01));
+      const buf = this.bufferFor(z);
+      if (!buf) continue;
+      const src = c.createBufferSource();
+      src.buffer = buf;
+      const semis = ((pitch - z.root) * z.scaleTuning + z.tune + cents) / 100;
+      src.playbackRate.value = Math.pow(2, semis / 12);
+      if (z.loopMode === 1 || z.loopMode === 3) {
+        const ls = (z.loopStart - z.start) / buf.sampleRate;
+        const le = (z.loopEnd - z.start) / buf.sampleRate;
+        if (le > ls + 0.0005) {
+          src.loop = true;
+          src.loopStart = ls;
+          src.loopEnd = le;
+        }
+      }
+      const amp = c.createGain();
+      const level = z.gain * vel * vel * 0.6;
+      const t0 = when + z.delay;
+      amp.gain.setValueAtTime(0, when);
+      amp.gain.setValueAtTime(0, t0);
+      amp.gain.linearRampToValueAtTime(level, t0 + Math.max(0.002, z.attack));
+      const tD = t0 + z.attack + z.hold;
+      amp.gain.setValueAtTime(level, tD);
+      // Decay toward the sustain level (100 dB over the decay time ≈ 11.5 time constants).
+      amp.gain.setTargetAtTime(level * z.sustain, tD, Math.max(0.001, z.decay / 11.5));
+      const panner = c.createStereoPanner();
+      panner.pan.value = Math.max(-1, Math.min(1, z.pan + pan));
+      src.connect(amp).connect(panner).connect(strip(this.slot).input);
+      src.start(when);
+      const v: FVoice = { key: pitch, zone: z, src, amp, released: false, endsAt: src.loop ? Infinity : when + buf.duration / src.playbackRate.value };
+      src.onended = () => {
+        this.active = this.active.filter((x) => x !== v);
+        amp.disconnect();
+      };
+      this.active.push(v);
+      made.push(v);
+    }
+    if (!made.length) return null;
+    if (offAt !== undefined) made.forEach((v) => this.release(v, offAt));
+    return { stop: (w) => made.forEach((v) => this.release(v, w, 0.01)), endsAt: Math.max(...made.map((v) => v.endsAt)) };
+  }
+  release(v: FVoice, when: number, fast?: number) {
+    if (v.released && fast === undefined) return;
+    v.released = true;
+    const r = fast ?? v.zone.release;
+    const w = Math.max(when, audio().currentTime);
+    const g = v.amp.gain as AudioParam & { cancelAndHoldAtTime?: (t: number) => void };
+    if (g.cancelAndHoldAtTime) g.cancelAndHoldAtTime(w);
+    else g.cancelScheduledValues(w);
+    g.setTargetAtTime(0, w, Math.max(0.001, r / 11.5));
+    if (v.zone.loopMode === 3 && fast === undefined) v.src.loop = false; // plays on to the sample's end
+    v.endsAt = Math.min(v.endsAt, w + r * 1.5);
+    try { v.src.stop(v.endsAt); } catch {}
+  }
+  noteOff(pitch: number, when: number) {
+    this.active.filter((v) => v.key === pitch && !v.released).forEach((v) => this.release(v, when));
+  }
+  allNotesOff(when: number) {
+    this.active.forEach((v) => this.release(v, when, 0.02));
+  }
+  voices() {
+    return this.active.length;
+  }
+}
+
 const instruments: (WebInstrument | null)[] = Array(MAX_TRACKS).fill(null);
 const sampler = (slot: number) => {
   const i = instruments[slot];
@@ -638,7 +743,7 @@ export const Daw: DawApi = {
   setTrackInstrument(slot, type) {
     const old = instruments[slot];
     old?.allNotesOff(audio().currentTime);
-    instruments[slot] = type === 0 ? new WebSampler(slot) : type === 1 ? new WebSynth(slot) : null;
+    instruments[slot] = type === 0 ? new WebSampler(slot) : type === 1 ? new WebSynth(slot) : type === 4 ? new WebSoundFont(slot) : null;
     strip(slot);
   },
   setSynthParams(slot, values) {
@@ -655,6 +760,22 @@ export const Daw: DawApi = {
     });
     redraw();
     return names;
+  },
+  async loadSoundFont(slot, uri) {
+    const i = instruments[slot];
+    if (!(i instanceof WebSoundFont)) throw new Error('Not a SoundFont track');
+    const sf = parseSf2(await (await fetch(uri)).arrayBuffer());
+    if (uri.endsWith('#upload')) URL.revokeObjectURL(uri.slice(0, -7)); // Expo Go chunked upload
+    i.setFont(sf);
+    i.preset = 0;
+    return { presets: sf.presets.map((p) => ({ bank: p.bank, program: p.program, name: p.name })), uri };
+  },
+  setSoundFontPreset(slot, index) {
+    const i = instruments[slot];
+    if (i instanceof WebSoundFont) {
+      i.allNotesOff(audio().currentTime);
+      i.preset = index;
+    }
   },
   async loadSample(slot, pad, uri): Promise<LoadResult> {
     const s = sampler(slot);

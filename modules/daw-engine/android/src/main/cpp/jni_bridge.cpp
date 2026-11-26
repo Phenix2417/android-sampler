@@ -173,6 +173,32 @@ JNIEXPORT jdoubleArray JNICALL JNI_FN(nativeTakeRecordedNotes)(JNIEnv *env, jcla
     return doubles(env, v);
 }
 
+// ---- SoundFont ----
+
+// Returns "bank\tprogram\tname" per preset, or a single "!error message".
+JNIEXPORT jobjectArray JNICALL JNI_FN(nativeLoadSoundFont)(JNIEnv *env, jclass, jint slot, jstring path) {
+    const char *p = env->GetStringUTFChars(path, nullptr);
+    std::vector<daw::DawEngine::SfPresetInfo> presets;
+    std::string error;
+    const bool ok = E().sfLoad(slot, p, presets, error);
+    env->ReleaseStringUTFChars(path, p);
+    std::vector<std::string> lines;
+    if (!ok) lines.push_back("!" + error);
+    else for (const auto &x : presets) lines.push_back(std::to_string(x.bank) + "\t" + std::to_string(x.program) + "\t" + x.name);
+    jobjectArray arr = env->NewObjectArray(jsize(lines.size()), env->FindClass("java/lang/String"), nullptr);
+    for (size_t i = 0; i < lines.size(); ++i) {
+        // Names are Latin-1 in SoundFonts: keep ASCII so NewStringUTF never sees bad UTF-8.
+        std::string s;
+        for (char ch : lines[i]) s += (static_cast<unsigned char>(ch) < 128) ? ch : '?';
+        jstring js = env->NewStringUTF(s.c_str());
+        env->SetObjectArrayElement(arr, jsize(i), js);
+        env->DeleteLocalRef(js);
+    }
+    return arr;
+}
+
+JNIEXPORT void JNICALL JNI_FN(nativeSetSoundFontPreset)(JNIEnv *, jclass, jint slot, jint index) { E().sfSetPreset(slot, index); }
+
 // ---- MIDI out ----
 
 JNIEXPORT jint JNICALL JNI_FN(nativeDrainMidi)(JNIEnv *env, jclass, jintArray out) {

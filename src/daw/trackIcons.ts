@@ -10,4 +10,5 @@ export const TYPE_ICON: Record<TrackType, React.ComponentProps<typeof MaterialCo
   synth: 'sine-wave',
   audio: 'microphone',
   midi: 'midi-port',
+  soundfont: 'piano',
 };

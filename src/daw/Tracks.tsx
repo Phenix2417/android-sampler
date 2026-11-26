@@ -150,13 +150,13 @@ export function Tracks({
   const replaceInstrument = async (t: Track, type: TrackType) => {
     if (t.type === type) return;
     Daw.allNotesOff();
-    const names: Record<TrackType, string> = { drum: "Drums", sampler: "Sampler", synth: "Synth", audio: "Audio", midi: "MIDI" };
+    const names: Record<TrackType, string> = { drum: "Drums", sampler: "Sampler", synth: "Synth", audio: "Audio", midi: "MIDI", soundfont: "SoundFont" };
     // Same track (notes, mixer, colour); a fresh instrument of the new kind.
     const fresh = newTrack(project, type, SYNTH_DEFAULT);
     updateTrack(t.id, (x) => ({
       ...x,
       type,
-      name: /^(Drums|Sampler|Synth|Audio|MIDI) \d+$/.test(x.name) ? `${names[type]} ${x.name.split(" ")[1]}` : x.name,
+      name: /^(Drums|Sampler|Synth|Audio|MIDI|SoundFont) \d+$/.test(x.name) ? `${names[type]} ${x.name.split(" ")[1]}` : x.name,
       synth: fresh ? [...fresh.synth] : x.synth,
       pads: fresh ? fresh.pads.map((p, i) => ({ ...p, version: (x.pads[i]?.version ?? 0) + 1 })) : x.pads,
       chop: undefined,
@@ -348,6 +348,7 @@ export function Tracks({
                 ["sampler", "Sampler", "content-cut"],
                 ["synth", "Synth", "sine-wave"],
                 ["audio", "Audio", "microphone"],
+                ["soundfont", "SoundFont", "piano"],
                 ["midi", "MIDI out", "midi-port"],
               ] as const
             ).map(([type, name, icon]) => (
@@ -448,6 +449,7 @@ const TYPES: [TrackType, string][] = [
   ["sampler", "Sampler"],
   ["synth", "Synth"],
   ["audio", "Audio"],
+  ["soundfont", "SoundFont"],
   ["midi", "MIDI out"],
 ];
 

@@ -10,6 +10,7 @@ add_library(dawengine SHARED
     DawEngine.cpp
     SamplerInstrument.cpp
     SynthInstrument.cpp
+    SoundFont.cpp
     jni_bridge.cpp
 )
 

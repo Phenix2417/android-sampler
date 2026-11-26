@@ -10,6 +10,7 @@ import { Daw, IS_EXPO_GO, Keyboard, MidiDevice, PAD_BASE_NOTE, PadGrid, useEngin
 import { detectTransients } from '../chop';
 import { Button, C, Knob, Slider, ui } from '../ui';
 import { useTouchZone } from './touchZones';
+import { sfLoaded } from './store';
 import { Waveform } from '../Waveform';
 import { addAudioClip, hasPads, AudioClip, ChopState, ChopType, emptyPad, framesToTicks, PadState, RAINBOW, Track, uid } from './model';
 import { LIGHT_BRIGHT, LIGHT_DIM, LIGHT_NEXT, LIGHT_OFF } from '../../modules/daw-engine/padLights';
@@ -87,9 +88,9 @@ export function InstrumentPanel({ split = false, screen = false, page = null, on
       {mode !== 'pads' ? <View style={styles.title}>
         <View style={[styles.dot, { backgroundColor: track.color }]} />
         <Text style={styles.titleText}>{track.name}</Text>
-        <Text style={ui.dim}>{track.type === 'drum' ? 'Drums' : track.type === 'sampler' ? 'Sampler' : track.type === 'synth' ? 'Synth' : track.type === 'midi' ? 'MIDI out' : 'Audio track'}</Text>
+        <Text style={ui.dim}>{track.type === 'drum' ? 'Drums' : track.type === 'sampler' ? 'Sampler' : track.type === 'synth' ? 'Synth' : track.type === 'midi' ? 'MIDI out' : track.type === 'soundfont' ? 'SoundFont' : 'Audio track'}</Text>
       </View> : null}
-      {hasPads(track) ? <SamplerPanel track={track} /> : track.type === 'synth' || track.type === 'midi' ? <SynthPanel track={track} /> : <AudioPanel track={track} />}
+      {hasPads(track) ? <SamplerPanel track={track} /> : track.type === 'synth' || track.type === 'midi' || track.type === 'soundfont' ? <SynthPanel track={track} /> : <AudioPanel track={track} />}
     </View>
     </ModeCtx.Provider>
   );
@@ -1386,6 +1387,68 @@ function customChord(notes: number[], keyRoot: number, steps: number[]) {
   return { notes, roman, name, root };
 }
 
+/** General MIDI instrument families (program / 8), for the preset list's sections. */
+const GM_FAMILIES = ['Piano', 'Chromatic perc.', 'Organ', 'Guitar', 'Bass', 'Strings', 'Ensemble', 'Brass', 'Reed', 'Pipe', 'Synth lead', 'Synth pad', 'Synth FX', 'Ethnic', 'Percussive', 'Sound FX'];
+/** SoundFont track: load a .sf2 file, pick the preset (instrument) it plays. */
+function SoundFontPage({ track }: { track: Track }) {
+  const { updateTrack } = useStore();
+  const sf = track.sf;
+  const [family, setFamily] = useState<number | 'drums' | null>(null);
+  const [status, setStatus] = useState<string | null>(null);
+  const load = async () => {
+    const r = await DocumentPicker.getDocumentAsync({ type: '*/*', copyToCacheDirectory: true });
+    if (r.canceled || !r.assets?.[0]) return;
+    const a = r.assets[0];
+    if (!Daw.loadSoundFont) return setStatus('SoundFonts are not supported here.');
+    setStatus(`Loading ${a.name}…`);
+    try {
+      const info = await Daw.loadSoundFont(track.slot, a.uri);
+      if (!info.presets.length) return setStatus(`${a.name} has no instruments (only .sf2 files work).`);
+      sfLoaded.set(track.slot, info.uri);
+      updateTrack(track.id, (t) => ({ ...t, sf: { name: a.name.replace(/\.sf2$/i, ''), uri: info.uri, presets: info.presets, preset: 0 } }));
+      setStatus(null);
+    } catch (e) {
+      setStatus(`Could not load ${a.name}: ${String((e as Error)?.message ?? e)}`);
+    }
+  };
+  const pick = (i: number) => {
+    updateTrack(track.id, (t) => ({ ...t, sf: t.sf && { ...t.sf, preset: i } }));
+    Daw.noteOn(track.slot, 60, 0.8);
+    setTimeout(() => Daw.noteOff(track.slot, 60), 350);
+  };
+  const shown = (sf?.presets ?? []).map((p, i) => ({ p, i })).filter(({ p }) => (family === null ? true : family === 'drums' ? p.bank >= 120 : p.bank < 120 && Math.floor(p.program / 8) === family));
+  return (
+    <View style={[styles.synth, { gap: 8, paddingTop: 10 }]}>
+      <View style={styles.midiHead}>
+        <MaterialCommunityIcons name="piano" size={20} color={C.accent} />
+        <Text style={styles.midiTitle} numberOfLines={1}>{sf ? sf.name : 'No SoundFont loaded'}</Text>
+        <Button small label={sf ? 'Change' : 'Load .sf2'} help="SoundFont" onPress={load} />
+      </View>
+      {status ? <Text style={styles.midiNote}>{status}</Text> : null}
+      {sf ? (
+        <>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 4 }}>
+            <Button small label="All" active={family === null} onPress={() => setFamily(null)} />
+            {GM_FAMILIES.map((n, k) => (sf.presets.some((p) => p.bank < 120 && Math.floor(p.program / 8) === k) ? <Button key={n} small label={n} active={family === k} onPress={() => setFamily(k)} /> : null))}
+            {sf.presets.some((p) => p.bank >= 120) ? <Button small label="Drums" active={family === 'drums'} onPress={() => setFamily('drums')} /> : null}
+          </ScrollView>
+          <ScrollView style={{ flex: 1 }} contentContainerStyle={{ gap: 4, paddingBottom: 8 }}>
+            {shown.map(({ p, i }) => (
+              <Pressable key={i} onPress={() => pick(i)} accessibilityLabel={`Preset ${p.name}`} style={[styles.sfRow, sf.preset === i && { borderColor: C.accent }]}>
+                <Text style={styles.sfNum}>{`${String(p.bank).padStart(3, '0')}:${String(p.program + 1).padStart(3, '0')}`}</Text>
+                <Text style={[styles.midiName, sf.preset === i && { color: C.accent }]} numberOfLines={1}>{p.name}</Text>
+                {sf.preset === i ? <MaterialCommunityIcons name="volume-high" size={18} color={C.accent} /> : null}
+              </Pressable>
+            ))}
+          </ScrollView>
+        </>
+      ) : (
+        <Text style={styles.midiNote}>Load a SoundFont (.sf2) from your phone: a General MIDI set (e.g. GeneralUser GS) gives 128 instruments plus drum kits; single-instrument SoundFonts (pianos, strings…) work too. It plays through this mixer with its effects and is recorded like the Synth.</Text>
+      )}
+    </View>
+  );
+}
+
 const MIDI_KIND_ICON: Record<string, React.ComponentProps<typeof MaterialCommunityIcons>['name']> = { virtual: 'application', usb: 'usb', bluetooth: 'bluetooth', other: 'midi-port' };
 /** MIDI out track: the app or device its notes go to, and the channel. */
 export function MidiOutPage({ track, bare }: { track: Track; bare?: boolean }) {
@@ -1832,6 +1895,7 @@ function SynthPanel({ track }: { track: Track }) {
 
   // MIDI out: its sound page picks where the notes go.
   if (mode === 'sample' && track.type === 'midi') return <MidiOutPage track={track} />;
+  if (mode === 'sample' && track.type === 'soundfont') return <SoundFontPage track={track} />;
 
   const Box = mode === 'sample' ? ScrollView : View;
   return (
@@ -2067,6 +2131,8 @@ const styles = themed(() => StyleSheet.create({
   midiHead: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   midiTitle: { flex: 1, color: C.text, fontSize: 15, fontWeight: '700' },
   midiRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, height: 46, borderRadius: 10, borderWidth: 1.5, borderColor: 'transparent', backgroundColor: C.panel },
+  sfRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, height: 42, borderRadius: 10, borderWidth: 1.5, borderColor: 'transparent', backgroundColor: C.panel },
+  sfNum: { color: C.dim, fontSize: 11, fontWeight: '700', fontVariant: ['tabular-nums'], width: 56 },
   midiApp: { width: 24, height: 24, borderRadius: 5 },
   midiName: { flex: 1, color: C.text, fontSize: 14, fontWeight: '600' },
   midiLabel: { color: C.dim, fontSize: 12, fontWeight: '600' },

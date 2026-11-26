@@ -49,6 +49,10 @@ object DawNative {
   @JvmStatic external fun nativeStopRecording(): DoubleArray
   @JvmStatic external fun nativeTakeRecordedNotes(): DoubleArray
 
+  /** SoundFont tracks: "bank\tprogram\tname" per preset, or a single "!error". */
+  @JvmStatic external fun nativeLoadSoundFont(slot: Int, path: String): Array<String>
+  @JvmStatic external fun nativeSetSoundFontPreset(slot: Int, index: Int)
+
   /** MIDI out tracks: (slot, status, data1, data2) per message into out; returns the count. */
   @JvmStatic external fun nativeDrainMidi(out: IntArray): Int
 

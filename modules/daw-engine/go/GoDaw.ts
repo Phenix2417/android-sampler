@@ -232,6 +232,11 @@ export const GoDaw: DawApi = {
     invalidate(`s${slot}:`);
     return r;
   },
+  async loadSoundFont(slot, uri) {
+    const r = await call<{ presets: { bank: number; program: number; name: string }[] }>('loadSoundFont', slot, await toWebViewUrl(uri));
+    return { presets: r.presets, uri };
+  },
+  setSoundFontPreset: (slot, index) => fire('setSoundFontPreset', slot, index),
   async loadSample(slot, pad, uri) {
     const url = await toWebViewUrl(uri);
     const r = await call<LoadResult>('loadSample', slot, pad, url);

@@ -160,6 +160,24 @@ bool DawEngine::setSong(const double *data, size_t n) {
     return true;
 }
 
+bool DawEngine::sfLoad(int slot, const char *path, std::vector<SfPresetInfo> &presets, std::string &error) {
+    if (!validSlot(slot)) { error = "Bad track"; return false; }
+    SfBank *bank = loadSf2(path, error);
+    if (!bank) return false;
+    presets.clear();
+    for (const auto &p : bank->presets) presets.push_back({p.bank, p.program, p.name});
+    if (!push(make(Cmd::SfSetBank, slot, 0, 0, 0, 0, bank))) {
+        delete bank;
+        error = "Engine busy";
+        return false;
+    }
+    return true;
+}
+
+void DawEngine::sfSetPreset(int slot, int index) {
+    if (validSlot(slot)) push(make(Cmd::SfPreset, slot, index));
+}
+
 int DawEngine::drainMidi(int32_t *out, int maxMessages) {
     int n = 0;
     MidiMsg m;
@@ -179,6 +197,7 @@ bool DawEngine::setTrackInstrument(int slot, int type) {
     if (type == kSampler) inst = new SamplerInstrument(this);
     else if (type == kSynth) inst = new SynthInstrument();
     else if (type == kMidi) inst = new MidiOutInstrument(slot, &midiOut_);
+    else if (type == kSoundFont) inst = new SfInstrument(this);
     if (!push(make(Cmd::SetInstrument, slot, type, 0, 0, 0, inst))) {
         delete inst;
         return false;
@@ -584,6 +603,15 @@ void DawEngine::handle(const Command &c) {
             }
             break;
         }
+        case Cmd::SfSetBank: {
+            auto *b = static_cast<SfBank *>(c.ptr);
+            if (inst_[c.slot] && inst_[c.slot]->type() == kSoundFont) static_cast<SfInstrument *>(inst_[c.slot])->setBank(b);
+            else dispose(b);
+            break;
+        }
+        case Cmd::SfPreset:
+            if (inst_[c.slot] && inst_[c.slot]->type() == kSoundFont) static_cast<SfInstrument *>(inst_[c.slot])->setPreset(c.a);
+            break;
         case Cmd::SamplerSetLocked: {
             auto *s = static_cast<Sample *>(c.ptr);
             if (inst_[c.slot] && inst_[c.slot]->type() == kSampler) {

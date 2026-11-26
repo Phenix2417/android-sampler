@@ -33,6 +33,9 @@ export type RecordResult = {
 /** A MIDI destination: another app's synth (virtual), or a USB / Bluetooth device. */
 export type MidiDevice = { name: string; ports: string[]; kind: 'virtual' | 'usb' | 'bluetooth' | 'other'; /** the app's icon (data URI), virtual devices only */ icon?: string };
 
+/** A loaded SoundFont: its presets, and where the file now lives (kept by the app, so it loads again next time). */
+export type SoundFontInfo = { presets: { bank: number; program: number; name: string }[]; uri: string };
+
 export type RecordSource = 'none' | 'mic' | 'phone';
 
 export type AssetInfo = { assetId: number; frames: number; sampleRate: number };
@@ -46,6 +49,11 @@ export interface DawApi {
   setSong(data: number[]): void;
   setTrackInstrument(slot: number, type: number): void;
   setSynthParams(slot: number, values: number[]): void;
+
+  /** SoundFont tracks: loads a .sf2 / .sf3 into the slot; returns its presets. */
+  loadSoundFont?(slot: number, uri: string): Promise<SoundFontInfo>;
+  /** Which of the loaded SoundFont's presets (index in its list) the slot plays. */
+  setSoundFontPreset?(slot: number, index: number): void;
 
   // MIDI out tracks (Android build only): apps / devices that take MIDI in, and where a track's notes go.
   midiDevices?(): MidiDevice[];

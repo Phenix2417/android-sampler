@@ -87,6 +87,33 @@ class DawEngineModule : Module() {
         sound.name
       }
     }
+    // SoundFont tracks: the file is kept in the app's files (so it loads again next launch).
+    AsyncFunction("loadSoundFont") { slot: Int, uri: String ->
+      val src = Uri.parse(uri)
+      val dir = java.io.File(context.filesDir, "soundfonts").apply { mkdirs() }
+      val name = (src.lastPathSegment ?: "soundfont.sf2").substringAfterLast('/')
+      val keep = java.io.File(dir, name)
+      val inside = src.scheme == "file" && src.path?.startsWith(dir.absolutePath) == true
+      if (!inside) {
+        context.contentResolver.openInputStream(src).use { input ->
+          requireNotNull(input) { "Cannot open the file" }
+          keep.outputStream().use { input.copyTo(it) }
+        }
+      }
+      val file = if (inside) java.io.File(src.path!!) else keep
+      val lines = DawNative.nativeLoadSoundFont(slot, file.absolutePath)
+      DawNative.nativeCollectGarbage()
+      if (lines.size == 1 && lines[0].startsWith("!")) throw IllegalStateException(lines[0].substring(1))
+      mapOf(
+        "uri" to Uri.fromFile(file).toString(),
+        "presets" to lines.map { l ->
+          val p = l.split('\t', limit = 3)
+          mapOf("bank" to (p.getOrNull(0)?.toIntOrNull() ?: 0), "program" to (p.getOrNull(1)?.toIntOrNull() ?: 0), "name" to (p.getOrNull(2) ?: ""))
+        },
+      )
+    }
+    Function("setSoundFontPreset") { slot: Int, index: Int -> DawNative.nativeSetSoundFontPreset(slot, index) }
+
     AsyncFunction("loadSample") { slot: Int, pad: Int, uri: String ->
       require(pad in 0 until DawNative.NUM_PADS) { "pad must be 0-15" }
       val audio = AudioDecoder.decode(context, Uri.parse(uri))

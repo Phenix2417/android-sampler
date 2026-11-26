@@ -198,6 +198,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 // Engine sync: pushes only what changed (instruments, synth/pad params, song, metronome).
 // ------------------------------------------------------------------------------------------------
 
+/** SoundFont file loaded in each engine slot (so a track's file is loaded once). */
+export const sfLoaded = new Map<number, string>();
+
 function useEngineSync(project: Project) {
   const prev = useRef<{ types: Map<number, number>; tracks: Map<number, Track>; song: Project | null; metronome?: boolean }>({
     types: new Map(),
@@ -212,6 +215,7 @@ function useEngineSync(project: Project) {
       const code = TYPE_CODE[t.type];
       if (st.types.get(t.slot) !== code) {
         Daw.setTrackInstrument(t.slot, code);
+        sfLoaded.delete(t.slot);
         st.types.set(t.slot, code);
         st.tracks.delete(t.slot);
         markSlotUsed(t.slot);
@@ -223,6 +227,14 @@ function useEngineSync(project: Project) {
       }
       const old = st.tracks.get(t.slot);
       if (t.type === 'synth' && old?.synth !== t.synth) Daw.setSynthParams(t.slot, t.synth);
+      if (t.type === 'soundfont' && t.sf) {
+        const { uri, preset } = t.sf;
+        if (sfLoaded.get(t.slot) !== uri) {
+          // Load the track's file (app start, undo, a replaced instrument), then its preset.
+          sfLoaded.set(t.slot, uri);
+          Daw.loadSoundFont?.(t.slot, uri).then(() => Daw.setSoundFontPreset?.(t.slot, preset)).catch(() => sfLoaded.delete(t.slot));
+        } else if (old?.sf?.preset !== preset || old?.sf?.uri !== uri) Daw.setSoundFontPreset?.(t.slot, preset);
+      }
       if (t.midi !== old?.midi || t.type !== old?.type) {
         const m = t.type === 'midi' ? t.midi : undefined;
         Daw.setMidiOut?.(t.slot, m?.device ?? null, m?.port ?? 0, m?.channel ?? 0);

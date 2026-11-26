@@ -9,6 +9,7 @@
 #include <memory>
 #include <mutex>
 #include <thread>
+#include <string>
 #include <vector>
 
 #include "Effects.h"
@@ -16,6 +17,7 @@
 #include "MidiOutInstrument.h"
 #include "MpmcQueue.h"
 #include "SamplerInstrument.h"
+#include "SoundFont.h"
 #include "Song.h"
 #include "SynthInstrument.h"
 #include "Types.h"
@@ -110,6 +112,11 @@ public:
     void noteOff(int slot, int pitch);
     void allNotesOff();
 
+    // ---- SoundFont tracks (control threads). Returns false with error set if the file can't be used.
+    struct SfPresetInfo { int bank, program; std::string name; };
+    bool sfLoad(int slot, const char *path, std::vector<SfPresetInfo> &presets, std::string &error);
+    void sfSetPreset(int slot, int index);
+
     // ---- MIDI out tracks: fills out with (slot, status, data1, data2) per message; returns the count.
     int drainMidi(int32_t *out, int maxMessages);
 
@@ -145,7 +152,7 @@ private:
     enum class Cmd : uint8_t {
         SetSong, SetInstrument, SynthParams, NoteOn, NoteOff, AllNotesOff, Play, Stop, SetPosition,
         StartRecord, StopRecord, SamplerCopyPad, SamplerSetSample, SamplerParams, SamplerPreview, UpdateSampleRate,
-        SamplerSetLocked,
+        SamplerSetLocked, SfSetBank, SfPreset,
     };
     struct Command {
         Cmd type;
