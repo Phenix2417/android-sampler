@@ -119,6 +119,8 @@ export type KeyboardProps = ViewProps & {
   arpStep?: number;
   /** Arpeggiator range in octaves (1–3). */
   arpOctaves?: number;
+  /** Rows of keys (portrait: 2), each `octaves` wide, the higher ones on top. */
+  rows?: number;
   /** Custom arpeggiator pattern (mode 6): per step, which held note plays (0 = lowest, counting up through the octaves); -1 = rest. */
   arpPattern?: number[];
 };
@@ -143,3 +145,14 @@ export function keyNotes(note: number, scale?: number[], chord?: number[], chord
 
 /** In the scale (or no scale set). */
 export const inScale = (note: number, scale?: number[]) => !scale || scale.length !== 12 || !scale.some((v) => v) || !!scale[((note % 12) + 12) % 12];
+
+/**
+ * The key that lights for a note: itself when the keyboard has it, else the key with the same
+ * name in the top row (notes above or below what is shown).
+ */
+export function shownKey(n: number, baseNote: number, octaves: number, rows: number) {
+  const max = baseNote + rows * octaves * 12;
+  if (n >= baseNote && n <= max) return n;
+  const topBase = baseNote + (rows - 1) * octaves * 12;
+  return topBase + ((((n - topBase) % 12) + 12) % 12);
+}

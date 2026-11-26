@@ -1548,10 +1548,9 @@ function SynthPanel({ track }: { track: Track }) {
           <Text style={styles.octText}>C{octave}</Text>
         </HelpPressable>
         <HelpArea k="Keyboard" style={{ flex: 1, gap: 4 }}>
-          {/* Portrait: two rows of one octave each (big keys), the higher octave on top; landscape: one row of two. */}
-          {(landscape ? [0] : [1, 0]).map((row) => (
-            <Keyboard key={row} slot={track.slot} baseNote={(octave + 1 + row) * 12} octaves={landscape ? 2 : 1} scale={mask} chord={chordIv} chordSteps={chordSteps} strum={chordOn ? strum : 0} arp={arpSel.mode} arpStep={arpStep} arpOctaves={arpSel.octaves} arpPattern={arpPattern} style={{ flex: 1 }} />
-          ))}
+          {/* Portrait: two rows of one octave each (big keys), the higher octave on top; landscape: one row of two.
+              One keyboard, so chords and the arpeggiator light notes in either row. */}
+          <Keyboard slot={track.slot} baseNote={(octave + 1) * 12} octaves={landscape ? 2 : 1} rows={landscape ? 1 : 2} scale={mask} chord={chordIv} chordSteps={chordSteps} strum={chordOn ? strum : 0} arp={arpSel.mode} arpStep={arpStep} arpOctaves={arpSel.octaves} arpPattern={arpPattern} style={{ flex: 1 }} />
         </HelpArea>
         <HelpPressable help="Octave up" onPress={() => setOctave((o) => Math.min(7, o + 1))} style={({ pressed }) => [styles.octBtn, pressed && { opacity: 0.6 }]} accessibilityLabel="Octave up">
           <Text style={styles.octArrow}>▶</Text>

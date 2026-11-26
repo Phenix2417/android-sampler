@@ -6,7 +6,7 @@ import { View } from 'react-native';
 
 import type { KeyboardProps, PadGridProps } from '../types';
 import { Arp, type ArpMode } from '../arp';
-import { inScale, keyNotes, PAD_BASE_NOTE } from '../types';
+import { inScale, keyNotes, PAD_BASE_NOTE, shownKey } from '../types';
 import { Daw } from './WebDaw';
 import { LIGHT_NEXT, LIGHT_OFF, padFill, parseBadge, padInk } from '../padLights';
 import { FontAwesome5, MaterialCommunityIcons } from '@expo/vector-icons';
@@ -97,7 +97,7 @@ export function PadGrid({ slot, labels, selectedPad = -1, onPadDown, onPadUp, li
 const WHITE_STEPS = [0, 2, 4, 5, 7, 9, 11];
 const HAS_BLACK = [true, true, false, true, true, true, false];
 
-export function Keyboard({ slot, baseNote, octaves = 2, style, scale, chord, chordSteps, strum = 0, arp = 0, arpStep, arpOctaves, arpPattern }: KeyboardProps) {
+export function Keyboard({ slot, baseNote, octaves = 2, style, scale, chord, chordSteps, strum = 0, arp = 0, arpStep, arpOctaves, arpPattern, rows = 1 }: KeyboardProps) {
   const ref = useRef<HTMLDivElement>(null);
   // Each finger: the key it is on and the notes that key plays (a chord plays several).
   const pointers = useRef(new Map<number, { key: number; notes: number[]; played: number[]; timers: ReturnType<typeof setTimeout>[]; arp?: boolean }>());
@@ -110,11 +110,13 @@ export function Keyboard({ slot, baseNote, octaves = 2, style, scale, chord, cho
   // The arpeggiator's note sounding now: lit brightly (held keys are lit pale while it runs).
   const [arpNote, setArpNote] = useState(-1);
   arpEng.onSound = setArpNote;
-  // A note past this row's keys lights the key with the same name at the start of the row.
-  const top = baseNote + octaves * 12;
-  const arpShown = arpNote < 0 || (arpNote >= baseNote && arpNote <= top) ? arpNote : baseNote + (((arpNote - baseNote) % 12) + 12) % 12;
-  const keyColor = (n: number, base: string) =>
-    n === arpShown ? A('#ff5c33') : held[n] ? (arp ? A('#ffb199') : A('#ff5c33')) : base;
+  // Notes past the keys shown (chords, the arpeggiator's octaves) light the same-name key in the top row.
+  const keyColor = (n: number, base: string) => {
+    const lit = new Map<number, string>();
+    for (const k in held) if (held[k] > 0) lit.set(shownKey(+k, baseNote, octaves, rows), arp ? A('#ffb199') : A('#ff5c33'));
+    if (arpNote >= 0) lit.set(shownKey(arpNote, baseNote, octaves, rows), A('#ff5c33'));
+    return lit.get(n) ?? base;
+  };
   if (arpEng.mode !== arp && !arp) arpEng.stop();
   arpEng.mode = (arp ?? 0) as ArpMode;
   arpEng.stepMs = arpStep ?? 125;
@@ -125,7 +127,14 @@ export function Keyboard({ slot, baseNote, octaves = 2, style, scale, chord, cho
   const whiteCount = octaves * 7 + 1;
   const whiteNote = (i: number) => baseNote + Math.floor(i / 7) * 12 + WHITE_STEPS[i % 7];
 
-  const noteAt = (x: number, y: number, w: number, h: number) => {
+  // Rows: the lowest at the bottom; y picks the row, then the key in it.
+  const noteAt = (x: number, y0: number, w: number, h0: number) => {
+    const rh = h0 / rows;
+    const fromTop = Math.max(0, Math.min(rows - 1, Math.floor(y0 / rh)));
+    const off = (rows - 1 - fromTop) * octaves * 12;
+    const y = y0 - fromTop * rh;
+    const h = rh;
+    const whiteNote = (i: number) => baseNote + off + Math.floor(i / 7) * 12 + WHITE_STEPS[i % 7];
     const ww = w / whiteCount;
     const bw = ww * 0.62;
     if (y < h * 0.6) {
@@ -176,6 +185,8 @@ export function Keyboard({ slot, baseNote, octaves = 2, style, scale, chord, cho
     });
   };
 
+  // Velocity: lower on the key = louder (within its row).
+  const vel = (y: number, h: number) => 0.45 + 0.55 * (((y / (h / rows)) % 1) || 0);
   const ww = 100 / whiteCount;
   return (
     <View style={style}>
@@ -187,7 +198,7 @@ export function Keyboard({ slot, baseNote, octaves = 2, style, scale, chord, cho
           e.preventDefault();
           (e.target as HTMLElement).releasePointerCapture?.(e.pointerId);
           const p = local(e);
-          press(e.pointerId, noteAt(p.x, p.y, p.w, p.h), 0.45 + 0.55 * (p.y / p.h));
+          press(e.pointerId, noteAt(p.x, p.y, p.w, p.h), vel(p.y, p.h));
         }}
         onPointerMove={(e) => {
           const cur = pointers.current.get(e.pointerId);
@@ -196,30 +207,37 @@ export function Keyboard({ slot, baseNote, octaves = 2, style, scale, chord, cho
           const n = noteAt(p.x, p.y, p.w, p.h);
           if (n !== cur.key) {
             release(e.pointerId);
-            press(e.pointerId, n, 0.45 + 0.55 * (p.y / p.h));
+            press(e.pointerId, n, vel(p.y, p.h));
           }
         }}
         onPointerUp={(e) => release(e.pointerId)}
         onPointerCancel={(e) => release(e.pointerId)}
         onPointerLeave={(e) => release(e.pointerId)}
       >
-        {Array.from({ length: whiteCount }, (_, i) => {
-          const n = whiteNote(i);
+        {Array.from({ length: rows }, (_, fromTop) => {
+          const off = (rows - 1 - fromTop) * octaves * 12;
           return (
-            <div key={`w${i}`} style={{ position: 'absolute', left: `${i * ww}%`, width: `calc(${ww}% - 2px)`, top: 0, bottom: 0, marginLeft: 1, borderRadius: 4, background: keyColor(n, inScale(n, scale) ? A('#e8e8ec') : A('#8e8e96')) }}>
-              {(n - baseNote) % 12 === 0 ? (
-                <span style={{ position: 'absolute', bottom: 6, width: '100%', textAlign: 'center', fontSize: 10, color: A('#6e6e78'), fontFamily: 'system-ui, sans-serif' }}>
-                  C{Math.floor(n / 12) - 1}
-                </span>
-              ) : null}
+            <div key={`r${fromTop}`} style={{ position: 'absolute', left: 0, right: 0, top: `calc(${(fromTop * 100) / rows}% + ${fromTop ? 2 : 0}px)`, height: `calc(${100 / rows}% - ${rows > 1 ? 2 : 0}px)`, pointerEvents: 'none' }}>
+          {Array.from({ length: whiteCount }, (_, i) => {
+            const n = whiteNote(i) + off;
+            return (
+              <div key={`w${i}`} style={{ position: 'absolute', left: `${i * ww}%`, width: `calc(${ww}% - 2px)`, top: 0, bottom: 0, marginLeft: 1, borderRadius: 4, background: keyColor(n, inScale(n, scale) ? A('#e8e8ec') : A('#8e8e96')) }}>
+                {(n - baseNote) % 12 === 0 ? (
+                  <span style={{ position: 'absolute', bottom: 6, width: '100%', textAlign: 'center', fontSize: 10, color: A('#6e6e78'), fontFamily: 'system-ui, sans-serif' }}>
+                    C{Math.floor(n / 12) - 1}
+                  </span>
+                ) : null}
+              </div>
+            );
+          })}
+          {Array.from({ length: whiteCount - 1 }, (_, i) => {
+            if (!HAS_BLACK[i % 7]) return null;
+            const n = whiteNote(i) + 1 + off;
+            return (
+              <div key={`b${i}`} style={{ position: 'absolute', left: `${(i + 1) * ww - ww * 0.31}%`, width: `${ww * 0.62}%`, top: 0, height: '60%', borderRadius: 4, background: keyColor(n, inScale(n, scale) ? A('#1e1e22') : A('#55555c')), pointerEvents: 'none' }} />
+            );
+          })}
             </div>
-          );
-        })}
-        {Array.from({ length: whiteCount - 1 }, (_, i) => {
-          if (!HAS_BLACK[i % 7]) return null;
-          const n = whiteNote(i) + 1;
-          return (
-            <div key={`b${i}`} style={{ position: 'absolute', left: `${(i + 1) * ww - ww * 0.31}%`, width: `${ww * 0.62}%`, top: 0, height: '60%', borderRadius: 4, background: keyColor(n, inScale(n, scale) ? A('#1e1e22') : A('#55555c')), pointerEvents: 'none' }} />
           );
         })}
       </div>

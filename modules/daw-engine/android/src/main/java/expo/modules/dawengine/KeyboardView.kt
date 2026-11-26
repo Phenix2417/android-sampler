@@ -28,6 +28,15 @@ class KeyboardView(context: Context, appContext: AppContext) : ExpoView(context,
         invalidate()
       }
     }
+  /** Rows of keys (portrait: 2), each `octaves` wide, the higher ones on top. */
+  var rows: Int = 1
+    set(value) {
+      val v = value.coerceIn(1, 3)
+      if (field == v) return
+      releaseAll()
+      field = v
+      invalidate()
+    }
   var octaves: Int = 2
     set(value) {
       field = value.coerceIn(1, 4)
@@ -118,18 +127,21 @@ class KeyboardView(context: Context, appContext: AppContext) : ExpoView(context,
     arpSounding = -1
   }
 
-  /** A note past this keyboard's keys lights the key with the same name at its start. */
-  private fun arpShown(): Int {
-    val n = arpSounding
-    if (n < 0 || (n >= baseNote && n <= baseNote + octaves * 12)) return n
-    return baseNote + (((n - baseNote) % 12) + 12) % 12
+  /** The key that lights for a note: itself if shown, else the same-name key in the top row. */
+  private fun shownKey(n: Int): Int {
+    val max = baseNote + rows * octaves * 12
+    if (n in baseNote..max) return n
+    val topBase = baseNote + (rows - 1) * octaves * 12
+    return topBase + (((n - topBase) % 12) + 12) % 12
   }
 
   /** The arpeggiator's note sounding now is lit brightly; held keys are lit pale while it runs. */
-  private fun keyColor(note: Int, base: Int): Int = when {
-    note == arpShown() -> Color.rgb(255, 92, 51)
-    held[note.coerceIn(0, 127)] > 0 -> if (arp != 0) Color.rgb(255, 177, 153) else Color.rgb(255, 92, 51)
-    else -> base
+  private fun keyColor(note: Int, base: Int): Int {
+    if (arpSounding >= 0 && shownKey(arpSounding) == note) return Color.rgb(255, 92, 51)
+    for (n in 0..127) {
+      if (held[n] > 0 && shownKey(n) == note) return if (arp != 0) Color.rgb(255, 177, 153) else Color.rgb(255, 92, 51)
+    }
+    return base
   }
 
   private fun arpStop() {
@@ -204,47 +216,65 @@ class KeyboardView(context: Context, appContext: AppContext) : ExpoView(context,
     return intArrayOf(note)
   }
 
+  private val rowGap get() = 4f * density
+  private fun rowHeight() = (height - rowGap * (rows - 1)) / rows
+
   override fun onDraw(canvas: Canvas) {
     super.onDraw(canvas)
     val ww = whiteWidth()
-    val h = height.toFloat()
+    val h = rowHeight()
     val gap = 1.5f * density
     val r = 4f * density
-    for (i in 0 until whiteCount) {
-      val note = whiteNote(i)
-      white.color = keyColor(note, if (inScale(note)) Color.rgb(232, 232, 236) else Color.rgb(142, 142, 150))
-      rect.set(i * ww + gap / 2, 0f, (i + 1) * ww - gap / 2, h)
-      canvas.drawRoundRect(rect, r, r, white)
-      if ((note - baseNote) % 12 == 0) canvas.drawText("C${note / 12 - 1}", i * ww + ww / 2, h - 8 * density, label)
-    }
-    val bw = ww * 0.62f
-    val bh = h * 0.6f
-    for (i in 0 until whiteCount - 1) {
-      if (!blackAfterWhite[i % 7]) continue
-      val note = whiteNote(i) + 1
-      black.color = keyColor(note, if (inScale(note)) Color.rgb(30, 30, 34) else Color.rgb(85, 85, 92))
-      val cx = (i + 1) * ww
-      rect.set(cx - bw / 2, 0f, cx + bw / 2, bh)
-      canvas.drawRoundRect(rect, r, r, black)
+    // Rows: the lowest at the bottom.
+    for (fromTop in 0 until rows) {
+      val off = (rows - 1 - fromTop) * octaves * 12
+      val top = fromTop * (h + rowGap)
+      for (i in 0 until whiteCount) {
+        val note = whiteNote(i) + off
+        white.color = keyColor(note, if (inScale(note)) Color.rgb(232, 232, 236) else Color.rgb(142, 142, 150))
+        rect.set(i * ww + gap / 2, top, (i + 1) * ww - gap / 2, top + h)
+        canvas.drawRoundRect(rect, r, r, white)
+        if ((note - baseNote) % 12 == 0) canvas.drawText("C${note / 12 - 1}", i * ww + ww / 2, top + h - 8 * density, label)
+      }
+      val bw = ww * 0.62f
+      val bh = h * 0.6f
+      for (i in 0 until whiteCount - 1) {
+        if (!blackAfterWhite[i % 7]) continue
+        val note = whiteNote(i) + 1 + off
+        black.color = keyColor(note, if (inScale(note)) Color.rgb(30, 30, 34) else Color.rgb(85, 85, 92))
+        val cx = (i + 1) * ww
+        rect.set(cx - bw / 2, top, cx + bw / 2, top + bh)
+        canvas.drawRoundRect(rect, r, r, black)
+      }
     }
   }
 
-  private fun noteAt(x: Float, y: Float): Int {
+  /** The row under y (0 = top) and y within it. */
+  private fun rowAt(y: Float): Pair<Int, Float> {
+    val h = rowHeight()
+    val fromTop = (y / (h + rowGap)).toInt().coerceIn(0, rows - 1)
+    return Pair(fromTop, (y - fromTop * (h + rowGap)).coerceIn(0f, h))
+  }
+
+  private fun noteAt(x: Float, y0: Float): Int {
     val ww = whiteWidth()
     if (ww <= 0) return -1
+    val (fromTop, y) = rowAt(y0)
+    val off = (rows - 1 - fromTop) * octaves * 12
     val bw = ww * 0.62f
-    if (y < height * 0.6f) {
+    if (y < rowHeight() * 0.6f) {
       for (i in 0 until whiteCount - 1) {
         if (!blackAfterWhite[i % 7]) continue
         val cx = (i + 1) * ww
-        if (x >= cx - bw / 2 && x <= cx + bw / 2) return whiteNote(i) + 1
+        if (x >= cx - bw / 2 && x <= cx + bw / 2) return whiteNote(i) + 1 + off
       }
     }
     val i = (x / ww).toInt().coerceIn(0, whiteCount - 1)
-    return whiteNote(i)
+    return whiteNote(i) + off
   }
 
-  private fun velocityAt(y: Float) = (0.45f + 0.55f * (y / height.coerceAtLeast(1))).coerceIn(0.1f, 1f)
+  // Velocity: lower on the key = louder (within its row).
+  private fun velocityAt(y: Float) = (0.45f + 0.55f * (rowAt(y).second / rowHeight().coerceAtLeast(1f))).coerceIn(0.1f, 1f)
 
   private fun press(pointerId: Int, key: Int, velocity: Float) {
     if (key !in 0..127) return
