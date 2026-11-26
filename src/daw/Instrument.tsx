@@ -1464,7 +1464,8 @@ const styles = themed(() => StyleSheet.create({
   mpcBtnCompact: { paddingHorizontal: 2, gap: 3 },
   mpcBtnTextCompact: { fontSize: 10, letterSpacing: 0 },
   mpcBtnOn: { backgroundColor: C.accent, borderBottomColor: A('#a8381c') },
-  mpcBtnDown: { borderBottomWidth: 1, marginTop: 2, backgroundColor: A('#1f2024') },
+  // Pressed: sinks a little without changing the layout (a held or stuck press must not move what's below).
+  mpcBtnDown: { transform: [{ translateY: 2 }], backgroundColor: A('#1f2024') },
   mpcBtnText: { color: A('#d8d8de'), fontSize: 11, fontWeight: '800', letterSpacing: 0.8 },
   led: { width: 7, height: 7, borderRadius: 4, backgroundColor: A('#3a2a26') },
   ledOn: { backgroundColor: A('#ff5c33'), shadowColor: A('#ff5c33'), shadowOpacity: 0.9, shadowRadius: 4 },
