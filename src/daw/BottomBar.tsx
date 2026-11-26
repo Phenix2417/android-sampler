@@ -288,10 +288,10 @@ function BarZoom() {
         <MenuArrow />
       </Pressable>
       <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
-        <Pressable style={styles.scrim} onPress={() => setOpen(false)}>
+        <Pressable style={{ flex: 1 }} onPress={() => setOpen(false)}>
           {at ? (
-            // One row: the zoom slider, then the Full screen button right after it.
-            <View style={[styles.bubble, styles.zoomRow, { width: r ? 320 : 64, right: at.right, bottom: at.bottom }]}>
+            // One row, floating (no panel behind it): the zoom slider, then the Full screen button right after it.
+            <View style={[styles.zoomRow, { width: r ? 320 : 64, right: at.right, bottom: at.bottom }]}>
               {r ? (
                 <View style={{ flex: 1 }}>
                 <Slider
@@ -418,7 +418,7 @@ const styles = themed(() => StyleSheet.create({
   arrow: { position: 'absolute', right: 0, bottom: -1 },
   menuTitle: { color: C.dim, fontSize: 12, fontWeight: '700' },
   bOpt: { width: 54, paddingHorizontal: 0, justifyContent: 'center' },
-  zoomRow: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 8 },
+  zoomRow: { position: 'absolute', flexDirection: 'row', alignItems: 'center', gap: 10, padding: 8 },
   zoomFull: { width: 44, height: 44, alignSelf: 'flex-end', paddingHorizontal: 0, justifyContent: 'center' },
   bBtnOn: { backgroundColor: C.accentDim },
   toggleText: { color: C.text, fontSize: 11, fontWeight: '800' },
