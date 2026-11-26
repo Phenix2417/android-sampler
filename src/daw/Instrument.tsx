@@ -3,7 +3,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import React from 'react';
-import Svg, { Circle, Rect } from 'react-native-svg';
+import Svg, { Rect } from 'react-native-svg';
 import { PanResponder, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { Daw, IS_EXPO_GO, Keyboard, PAD_BASE_NOTE, PadGrid, useEngineCacheVersion } from '../../modules/daw-engine';
@@ -1223,18 +1223,13 @@ function ChordIcon({ size, color }: { size: number; color: string }) {
   );
 }
 
-/** The arpeggiator's icon: a few notes in a zig-zag (played one after another, up and down). */
+/** The arpeggiator's icon: notes stepping up and down like its custom pattern (one note per step). */
 function ArpIcon({ size, color }: { size: number; color: string }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24">
-      {/* One dot per note, up and down, evenly spaced. */}
-      {[
-        [3.5, 17],
-        [8.75, 8],
-        [14, 14],
-        [19.25, 5],
-      ].map(([x, y]) => (
-        <Circle key={x} cx={x} cy={y} r={2.4} fill={color} />
+      {/* Like the custom pattern: notes stepping up 3 steps, then down 3 (one note per step). */}
+      {[0, 1, 2, 3, 2, 1, 0].map((row, step) => (
+        <Rect key={step} x={0.9 + step * 3.25} y={17.5 - row * 4.6} width={2.8} height={3.4} rx={0.8} fill={color} />
       ))}
     </Svg>
   );
