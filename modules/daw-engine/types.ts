@@ -105,4 +105,31 @@ export type KeyboardProps = ViewProps & {
   /** Lowest C shown (MIDI note). */
   baseNote: number;
   octaves?: number;
+  /** Scale: 12 entries (pitch classes C … B), 1 = in the scale. Empty = off. Keys outside are dimmed and silent. */
+  scale?: number[];
+  /** Chord: semitone intervals played from the key (e.g. [0, 4, 7]). Empty = single notes. */
+  chord?: number[];
+  /** With a scale: number of notes stacked in thirds of the scale (3 = triad, 4 = 7th). 0 = off. */
+  chordSteps?: number;
 };
+
+/** The notes one key plays (scale / chord), or null when the key is outside the scale. */
+export function keyNotes(note: number, scale?: number[], chord?: number[], chordSteps = 0): number[] | null {
+  const on = !!scale && scale.length === 12 && scale.some((v) => v);
+  if (on && !scale![((note % 12) + 12) % 12]) return null;
+  if (on && chordSteps > 1) {
+    const out: number[] = [];
+    let k = 0;
+    for (let p = note; p < 128 && out.length < chordSteps; p++) {
+      if (!scale![p % 12]) continue;
+      if (k % 2 === 0) out.push(p);
+      k++;
+    }
+    return out;
+  }
+  if (chord && chord.length) return chord.map((i) => note + i).filter((n) => n >= 0 && n < 128);
+  return [note];
+}
+
+/** In the scale (or no scale set). */
+export const inScale = (note: number, scale?: number[]) => !scale || scale.length !== 12 || !scale.some((v) => v) || !!scale[((note % 12) + 12) % 12];

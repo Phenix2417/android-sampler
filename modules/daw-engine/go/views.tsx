@@ -7,7 +7,7 @@ import { GestureResponderEvent, LayoutChangeEvent, StyleSheet, Text, View } from
 import type { KeyboardProps, PadGridProps } from '../types';
 import { LIGHT_NEXT, LIGHT_OFF, padFill, padInk, parseBadge } from '../padLights';
 import { FontAwesome5, MaterialCommunityIcons } from '@expo/vector-icons';
-import { PAD_BASE_NOTE } from '../types';
+import { inScale, keyNotes, PAD_BASE_NOTE } from '../types';
 import { GoDaw } from './GoDaw';
 
 type Touch = { identifier: number | string; locationX: number; locationY: number };
@@ -106,9 +106,10 @@ export function GoPadGrid({ slot, labels, selectedPad = -1, onPadDown, onPadUp, 
 const WHITE_STEPS = [0, 2, 4, 5, 7, 9, 11];
 const HAS_BLACK = [true, true, false, true, true, true, false];
 
-export function GoKeyboard({ slot, baseNote, octaves = 2, style }: KeyboardProps) {
+export function GoKeyboard({ slot, baseNote, octaves = 2, style, scale, chord, chordSteps }: KeyboardProps) {
   const t = useLocalTouches();
-  const fingers = useRef(new Map<string, number>());
+  // Each finger: the key it is on and the notes that key plays (a chord plays several).
+  const fingers = useRef(new Map<string, { key: number; notes: number[] }>());
   const [held, setHeld] = useState<Record<number, number>>({});
   const whiteCount = octaves * 7 + 1;
   const whiteNote = (i: number) => baseNote + Math.floor(i / 7) * 12 + WHITE_STEPS[i % 7];
@@ -125,17 +126,21 @@ export function GoKeyboard({ slot, baseNote, octaves = 2, style }: KeyboardProps
     return whiteNote(Math.max(0, Math.min(whiteCount - 1, Math.floor(x / ww))));
   };
   const count = (n: number, d: number) => setHeld((p) => ({ ...p, [n]: Math.max(0, (p[n] ?? 0) + d) }));
-  const press = (id: string, note: number, vel: number) => {
-    GoDaw.noteOn(slot, note, vel);
-    fingers.current.set(id, note);
-    count(note, 1);
+  const press = (id: string, key: number, vel: number) => {
+    const notes = keyNotes(key, scale, chord, chordSteps) ?? [];
+    notes.forEach((n) => GoDaw.noteOn(slot, n, vel));
+    fingers.current.set(id, { key, notes });
+    notes.forEach((n) => count(n, 1));
   };
   const release = (id: string) => {
-    const note = fingers.current.get(id);
-    if (note === undefined) return;
+    const f = fingers.current.get(id);
+    if (!f) return;
     fingers.current.delete(id);
-    if (![...fingers.current.values()].includes(note)) GoDaw.noteOff(slot, note);
-    count(note, -1);
+    const still = new Set([...fingers.current.values()].flatMap((q) => q.notes));
+    f.notes.forEach((n) => {
+      if (!still.has(n)) GoDaw.noteOff(slot, n);
+      count(n, -1);
+    });
   };
   const ww = 100 / whiteCount;
 
@@ -158,7 +163,7 @@ export function GoKeyboard({ slot, baseNote, octaves = 2, style }: KeyboardProps
           if (cur === undefined) continue;
           const p = t.local(touch);
           const n = noteAt(p.x, p.y, p.w, p.h);
-          if (n !== cur) {
+          if (n !== cur.key) {
             release(id);
             press(id, n, 0.45 + 0.55 * Math.min(1, p.y / p.h));
           }
@@ -171,7 +176,7 @@ export function GoKeyboard({ slot, baseNote, octaves = 2, style }: KeyboardProps
         {Array.from({ length: whiteCount }, (_, i) => {
           const n = whiteNote(i);
           return (
-            <View key={`w${i}`} style={[styles.white, { left: `${i * ww}%`, width: `${ww}%`, backgroundColor: held[n] ? A('#ff5c33') : A('#e8e8ec') }]}>
+            <View key={`w${i}`} style={[styles.white, { left: `${i * ww}%`, width: `${ww}%`, backgroundColor: held[n] ? A('#ff5c33') : inScale(n, scale) ? A('#e8e8ec') : A('#8e8e96') }]}>
               {(n - baseNote) % 12 === 0 ? <Text style={styles.c}>C{Math.floor(n / 12) - 1}</Text> : null}
             </View>
           );
@@ -179,7 +184,7 @@ export function GoKeyboard({ slot, baseNote, octaves = 2, style }: KeyboardProps
         {Array.from({ length: whiteCount - 1 }, (_, i) => {
           if (!HAS_BLACK[i % 7]) return null;
           const n = whiteNote(i) + 1;
-          return <View key={`b${i}`} style={[styles.black, { left: `${(i + 1) * ww - ww * 0.31}%`, width: `${ww * 0.62}%`, backgroundColor: held[n] ? A('#ff5c33') : A('#1e1e22') }]} />;
+          return <View key={`b${i}`} style={[styles.black, { left: `${(i + 1) * ww - ww * 0.31}%`, width: `${ww * 0.62}%`, backgroundColor: held[n] ? A('#ff5c33') : inScale(n, scale) ? A('#1e1e22') : A('#55555c') }]} />;
         })}
       </View>
     </View>

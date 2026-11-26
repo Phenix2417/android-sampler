@@ -3,7 +3,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import React from 'react';
-import { PanResponder, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Modal, PanResponder, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { Daw, IS_EXPO_GO, Keyboard, PAD_BASE_NOTE, PadGrid, useEngineCacheVersion } from '../../modules/daw-engine';
 import { detectTransients } from '../chop';
@@ -1201,6 +1201,8 @@ const MPC_ICON: Record<string, React.ComponentProps<typeof MaterialCommunityIcon
   CLEAR: 'broom',
   KIT: 'view-grid-outline',
   SOUND: 'knob',
+  SCALE: 'stairs-up',
+  CHORD: 'layers-triple-outline',
 };
 
 function MpcButton({ label, onPress, onLongPress, disabled, led }: { label: string; onPress: () => void; onLongPress?: () => void; disabled?: boolean; led?: boolean; compact?: boolean }) {
@@ -1227,6 +1229,74 @@ function MpcButton({ label, onPress, onLongPress, disabled, led }: { label: stri
 // Synth
 // ------------------------------------------------------------------------------------------------
 
+/** Keyboard scales (semitones from the root). */
+const SCALES: { name: string; steps: number[] }[] = [
+  { name: 'Major', steps: [0, 2, 4, 5, 7, 9, 11] },
+  { name: 'Minor', steps: [0, 2, 3, 5, 7, 8, 10] },
+  { name: 'Dorian', steps: [0, 2, 3, 5, 7, 9, 10] },
+  { name: 'Mixolyd.', steps: [0, 2, 4, 5, 7, 9, 10] },
+  { name: 'Harm. min', steps: [0, 2, 3, 5, 7, 8, 11] },
+  { name: 'Pent. maj', steps: [0, 2, 4, 7, 9] },
+  { name: 'Pent. min', steps: [0, 3, 5, 7, 10] },
+  { name: 'Blues', steps: [0, 3, 5, 6, 7, 10] },
+];
+const ROOTS = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+/** Chords without a scale: fixed intervals. */
+const CHORDS: { name: string; iv: number[] }[] = [
+  { name: 'Maj', iv: [0, 4, 7] },
+  { name: 'Min', iv: [0, 3, 7] },
+  { name: '7', iv: [0, 4, 7, 10] },
+  { name: 'Maj7', iv: [0, 4, 7, 11] },
+  { name: 'm7', iv: [0, 3, 7, 10] },
+  { name: 'Sus2', iv: [0, 2, 7] },
+  { name: 'Sus4', iv: [0, 5, 7] },
+  { name: 'Dim', iv: [0, 3, 6] },
+  { name: 'Aug', iv: [0, 4, 8] },
+  { name: '5', iv: [0, 7] },
+];
+/** Chords in a scale: notes stacked in the scale's thirds. */
+const SCALE_CHORDS: { name: string; steps: number }[] = [
+  { name: 'Triad', steps: 3 },
+  { name: '7th', steps: 4 },
+];
+const NO_NOTES: number[] = [];
+const scaleMasks = new Map<string, number[]>();
+/** Stable 12-entry mask per root + scale (the native keyboard gets the same array each render). */
+function scaleMask(root: number, scale: number) {
+  if (scale < 0) return NO_NOTES;
+  const k = `${root}:${scale}`;
+  let m = scaleMasks.get(k);
+  if (!m) {
+    m = Array.from({ length: 12 }, (_, pc) => (SCALES[scale].steps.includes((pc - root + 12) % 12) ? 1 : 0));
+    scaleMasks.set(k, m);
+  }
+  return m;
+}
+
+/** A bubble right above `anchor` with choice buttons (Scale, Chord). */
+function ChoiceBubble({ open, onClose, anchor, children, width = 300 }: { open: boolean; onClose: () => void; anchor: { x: number; y: number } | null; children: React.ReactNode; width?: number }) {
+  const { width: winW, height: winH } = useWindowDimensions();
+  return (
+    <Modal visible={open} transparent animationType="fade" onRequestClose={onClose}>
+      <Pressable style={styles.choiceScrim} onPress={onClose}>
+        {anchor ? (
+          <View onStartShouldSetResponder={() => true} style={[styles.choiceBubble, { width, left: Math.max(8, Math.min(winW - width - 8, anchor.x)), bottom: winH - anchor.y + 8 }]}>
+            {children}
+          </View>
+        ) : null}
+      </Pressable>
+    </Modal>
+  );
+}
+
+function Choice({ label, on, onPress, wide }: { label: string; on: boolean; onPress: () => void; wide?: boolean }) {
+  return (
+    <Pressable onPress={onPress} accessibilityLabel={label} style={({ pressed }) => [styles.choice, wide && styles.choiceWide, on && styles.choiceOn, pressed && { opacity: 0.6 }]}>
+      <Text style={styles.choiceText}>{label}</Text>
+    </Pressable>
+  );
+}
+
 // Knob order (4 per row in portrait, 8 in landscape) and short labels where names repeat.
 const SYNTH_KNOBS: { i: number; label?: string }[] = [
   { i: 2, label: 'Osc 2' }, { i: 3 }, { i: 4, label: 'Mix' }, { i: 16 },
@@ -1242,6 +1312,21 @@ function SynthPanel({ track }: { track: Track }) {
   const editingPage = usePanelEditing();
   const { updateTrack, beginGesture, endGesture } = useStore();
   const [octave, setOctave] = useState(3); // lowest C shown = C3 (MIDI 48)
+  // Keyboard helpers (per track, kept while the app runs): scale (root + type, -1 = off) and chord.
+  const [scaleSel, setScaleSel] = useShared(`${track.id}:scale`, { root: 0, scale: -1 });
+  const [chordSel, setChordSel] = useShared(`${track.id}:chord`, 'Off');
+  const [bubble, setBubble] = useState<null | 'scale' | 'chord'>(null);
+  const [anchor, setAnchor] = useState<{ x: number; y: number } | null>(null);
+  const funcsRef = useRef<{ measureInWindow: (cb: (x: number, y: number) => void) => void } | null>(null);
+  const openBubble = (b: 'scale' | 'chord') => {
+    funcsRef.current?.measureInWindow((x, y) => setAnchor({ x, y }));
+    setBubble(b);
+  };
+  const scaleOn = scaleSel.scale >= 0;
+  const mask = scaleMask(scaleSel.root, scaleSel.scale);
+  const chordSteps = scaleOn ? SCALE_CHORDS.find((c) => c.name === chordSel)?.steps ?? 0 : 0;
+  const chordIv = scaleOn ? NO_NOTES : CHORDS.find((c) => c.name === chordSel)?.iv ?? NO_NOTES;
+  const chordOn = chordSteps > 0 || chordIv.length > 0;
   const { width: winW, height: winH } = useWindowDimensions();
   const landscape = winW > winH;
   const perRow = landscape ? 8 : 4;
@@ -1289,13 +1374,41 @@ function SynthPanel({ track }: { track: Track }) {
   return (
     <Box style={styles.synth} {...(mode === 'sample' ? { contentContainerStyle: { gap: 8, paddingBottom: 12 } } : {})}>
       {/* Control surface: the knobs button flips between the keyboard and the sound's knobs. */}
+      {/* Control surface: knobs (sound page), scale and chord for the keyboard; same button size as the pads' row. */}
       {toggle ? (
-        <View style={[styles.funcs, styles.funcsOneRow, { paddingTop: 6 }]}>
-          <View style={{ width: 64 }}>
-            <MpcButton label="SOUND" led={editingPage} onPress={toggle} />
-          </View>
+        <View ref={funcsRef as never} collapsable={false} style={[styles.funcs, styles.funcsOneRow, { paddingTop: 6 }]}>
+          <MpcButton label="SOUND" led={editingPage} onPress={toggle} />
+          <MpcButton label="SCALE" led={scaleOn} onPress={() => openBubble('scale')} />
+          <MpcButton label="CHORD" led={chordOn} onPress={() => openBubble('chord')} />
+          <View style={styles.funcsGap} />
+          <View style={styles.funcsGap} />
+          <View style={styles.funcsGap} />
         </View>
       ) : null}
+      <ChoiceBubble open={bubble === 'scale'} onClose={() => setBubble(null)} anchor={anchor}>
+        <Text style={styles.choiceTitle}>Scale</Text>
+        <View style={styles.choiceRow}>
+          <Choice label="Off" on={!scaleOn} onPress={() => setScaleSel({ ...scaleSel, scale: -1 })} wide />
+          {SCALES.map((sc, i) => (
+            <Choice key={sc.name} label={sc.name} on={scaleSel.scale === i} onPress={() => setScaleSel({ ...scaleSel, scale: i })} wide />
+          ))}
+        </View>
+        <Text style={styles.choiceTitle}>Root</Text>
+        <View style={styles.choiceRow}>
+          {ROOTS.map((r, i) => (
+            <Choice key={r} label={r} on={scaleSel.root === i} onPress={() => setScaleSel({ root: i, scale: scaleSel.scale < 0 ? 0 : scaleSel.scale })} />
+          ))}
+        </View>
+      </ChoiceBubble>
+      <ChoiceBubble open={bubble === 'chord'} onClose={() => setBubble(null)} anchor={anchor}>
+        <Text style={styles.choiceTitle}>{scaleOn ? `Chord (in ${ROOTS[scaleSel.root]} ${SCALES[scaleSel.scale].name})` : 'Chord'}</Text>
+        <View style={styles.choiceRow}>
+          <Choice label="Off" on={!chordOn} onPress={() => setChordSel('Off')} wide />
+          {(scaleOn ? SCALE_CHORDS : CHORDS).map((c) => (
+            <Choice key={c.name} label={c.name} on={chordSel === c.name} onPress={() => setChordSel(c.name)} wide />
+          ))}
+        </View>
+      </ChoiceBubble>
       {mode !== 'pads' ? (<>
       <View style={[styles.synthTop, landscape && { flexWrap: 'nowrap' }]}>
         {SYNTH_PRESETS.map((p) => (
@@ -1330,7 +1443,7 @@ function SynthPanel({ track }: { track: Track }) {
         </HelpPressable>
         <HelpArea k="Keyboard" style={{ flex: 1 }}>
           {/* Portrait: one octave, so the keys are big; landscape: two. */}
-          <Keyboard slot={track.slot} baseNote={(octave + 1) * 12} octaves={landscape ? 2 : 1} style={{ flex: 1 }} />
+          <Keyboard slot={track.slot} baseNote={(octave + 1) * 12} octaves={landscape ? 2 : 1} scale={mask} chord={chordIv} chordSteps={chordSteps} style={{ flex: 1 }} />
         </HelpArea>
         <HelpPressable help="Octave up" onPress={() => setOctave((o) => Math.min(7, o + 1))} style={({ pressed }) => [styles.octBtn, pressed && { opacity: 0.6 }]} accessibilityLabel="Octave up">
           <Text style={styles.octArrow}>▶</Text>
@@ -1459,6 +1572,15 @@ const styles = themed(() => StyleSheet.create({
   ptrLine: { width: 1.5, height: 14 },
   badge: { position: 'absolute', right: -7, bottom: -5 },
   funcs4: { flexWrap: 'nowrap' },
+  funcsGap: { flexGrow: 1, flexBasis: 0, flexShrink: 1 },
+  choiceScrim: { flex: 1, backgroundColor: A('#0005') },
+  choiceBubble: { position: 'absolute', backgroundColor: C.panel, borderRadius: 12, borderWidth: 1, borderColor: C.line, padding: 10, gap: 8 },
+  choiceTitle: { color: C.dim, fontSize: 12, fontWeight: '700' },
+  choiceRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  choice: { minWidth: 38, height: 34, paddingHorizontal: 6, borderRadius: 8, backgroundColor: C.raised, alignItems: 'center', justifyContent: 'center' },
+  choiceWide: { minWidth: 82 },
+  choiceOn: { backgroundColor: C.accentDim },
+  choiceText: { color: C.text, fontSize: 12, fontWeight: '800' },
   chopType: { flexDirection: 'row', alignItems: 'center', gap: 2 },
   chopTypeNum: { color: C.text, fontSize: 11, fontWeight: '800' },
   chopTypeText: { color: C.text, fontSize: 11, fontWeight: '800', letterSpacing: 0.5 },

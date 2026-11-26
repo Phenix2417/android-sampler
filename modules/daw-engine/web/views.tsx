@@ -5,7 +5,7 @@ import { useRef, useState } from 'react';
 import { View } from 'react-native';
 
 import type { KeyboardProps, PadGridProps } from '../types';
-import { PAD_BASE_NOTE } from '../types';
+import { inScale, keyNotes, PAD_BASE_NOTE } from '../types';
 import { Daw } from './WebDaw';
 import { LIGHT_NEXT, LIGHT_OFF, padFill, parseBadge, padInk } from '../padLights';
 import { FontAwesome5, MaterialCommunityIcons } from '@expo/vector-icons';
@@ -96,9 +96,10 @@ export function PadGrid({ slot, labels, selectedPad = -1, onPadDown, onPadUp, li
 const WHITE_STEPS = [0, 2, 4, 5, 7, 9, 11];
 const HAS_BLACK = [true, true, false, true, true, true, false];
 
-export function Keyboard({ slot, baseNote, octaves = 2, style }: KeyboardProps) {
+export function Keyboard({ slot, baseNote, octaves = 2, style, scale, chord, chordSteps }: KeyboardProps) {
   const ref = useRef<HTMLDivElement>(null);
-  const pointers = useRef(new Map<number, number>());
+  // Each finger: the key it is on and the notes that key plays (a chord plays several).
+  const pointers = useRef(new Map<number, { key: number; notes: number[] }>());
   const [held, setHeld] = useState<Record<number, number>>({});
   const whiteCount = octaves * 7 + 1;
   const whiteNote = (i: number) => baseNote + Math.floor(i / 7) * 12 + WHITE_STEPS[i % 7];
@@ -120,17 +121,21 @@ export function Keyboard({ slot, baseNote, octaves = 2, style }: KeyboardProps) 
     return { x: e.clientX - r.left, y: e.clientY - r.top, w: r.width, h: r.height };
   };
   const setCount = (note: number, d: number) => setHeld((prev) => ({ ...prev, [note]: Math.max(0, (prev[note] ?? 0) + d) }));
-  const press = (id: number, note: number, vel: number) => {
-    Daw.noteOn(slot, note, vel);
-    pointers.current.set(id, note);
-    setCount(note, 1);
+  const press = (id: number, key: number, vel: number) => {
+    const notes = keyNotes(key, scale, chord, chordSteps) ?? [];
+    notes.forEach((n) => Daw.noteOn(slot, n, vel));
+    pointers.current.set(id, { key, notes });
+    notes.forEach((n) => setCount(n, 1));
   };
   const release = (id: number) => {
-    const note = pointers.current.get(id);
-    if (note === undefined) return;
+    const p = pointers.current.get(id);
+    if (!p) return;
     pointers.current.delete(id);
-    if (![...pointers.current.values()].includes(note)) Daw.noteOff(slot, note);
-    setCount(note, -1);
+    const still = new Set([...pointers.current.values()].flatMap((q) => q.notes));
+    p.notes.forEach((n) => {
+      if (!still.has(n)) Daw.noteOff(slot, n);
+      setCount(n, -1);
+    });
   };
 
   const ww = 100 / whiteCount;
@@ -151,7 +156,7 @@ export function Keyboard({ slot, baseNote, octaves = 2, style }: KeyboardProps) 
           if (cur === undefined) return;
           const p = local(e);
           const n = noteAt(p.x, p.y, p.w, p.h);
-          if (n !== cur) {
+          if (n !== cur.key) {
             release(e.pointerId);
             press(e.pointerId, n, 0.45 + 0.55 * (p.y / p.h));
           }
@@ -163,7 +168,7 @@ export function Keyboard({ slot, baseNote, octaves = 2, style }: KeyboardProps) 
         {Array.from({ length: whiteCount }, (_, i) => {
           const n = whiteNote(i);
           return (
-            <div key={`w${i}`} style={{ position: 'absolute', left: `${i * ww}%`, width: `calc(${ww}% - 2px)`, top: 0, bottom: 0, marginLeft: 1, borderRadius: 4, background: held[n] ? A('#ff5c33') : A('#e8e8ec') }}>
+            <div key={`w${i}`} style={{ position: 'absolute', left: `${i * ww}%`, width: `calc(${ww}% - 2px)`, top: 0, bottom: 0, marginLeft: 1, borderRadius: 4, background: held[n] ? A('#ff5c33') : inScale(n, scale) ? A('#e8e8ec') : A('#8e8e96') }}>
               {(n - baseNote) % 12 === 0 ? (
                 <span style={{ position: 'absolute', bottom: 6, width: '100%', textAlign: 'center', fontSize: 10, color: A('#6e6e78'), fontFamily: 'system-ui, sans-serif' }}>
                   C{Math.floor(n / 12) - 1}
@@ -176,7 +181,7 @@ export function Keyboard({ slot, baseNote, octaves = 2, style }: KeyboardProps) 
           if (!HAS_BLACK[i % 7]) return null;
           const n = whiteNote(i) + 1;
           return (
-            <div key={`b${i}`} style={{ position: 'absolute', left: `${(i + 1) * ww - ww * 0.31}%`, width: `${ww * 0.62}%`, top: 0, height: '60%', borderRadius: 4, background: held[n] ? A('#ff5c33') : A('#1e1e22'), pointerEvents: 'none' }} />
+            <div key={`b${i}`} style={{ position: 'absolute', left: `${(i + 1) * ww - ww * 0.31}%`, width: `${ww * 0.62}%`, top: 0, height: '60%', borderRadius: 4, background: held[n] ? A('#ff5c33') : inScale(n, scale) ? A('#1e1e22') : A('#55555c'), pointerEvents: 'none' }} />
           );
         })}
       </div>

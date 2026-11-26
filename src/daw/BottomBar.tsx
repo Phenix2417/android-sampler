@@ -318,21 +318,11 @@ function ZoomFader({ value, max, onChange }: { value: number; max: number; onCha
   );
   const span = Math.max(0, w - CAP);
   const pos = max > 1 ? ((value - 1) / (max - 1)) * span : 0;
-  const marks = Array.from({ length: Math.floor(max) }, (_, i) => i + 1);
   return (
     <View style={styles.fader} onLayout={(e) => setW(e.nativeEvent.layout.width)} {...responder.panHandlers}>
-      {/* marks at 1x, 2x, … with their numbers */}
-      {w > 0
-        ? marks.map((m) => {
-            const x = CAP / 2 + (max > 1 ? ((m - 1) / (max - 1)) * span : 0);
-            return (
-              <View key={m} pointerEvents="none" style={[styles.faderMark, { left: x - 8 }]}>
-                <View style={styles.faderTick} />
-                <Text style={styles.faderNum}>{m}</Text>
-              </View>
-            );
-          })
-        : null}
+      {/* − and + at the ends instead of numbers */}
+      <Text pointerEvents="none" style={[styles.faderEnd, { left: 0 }]}>−</Text>
+      <Text pointerEvents="none" style={[styles.faderEnd, { right: 0 }]}>+</Text>
       <View pointerEvents="none" style={styles.faderGroove} />
       <View pointerEvents="none" style={[styles.faderCap, { left: pos }]}>
         <View style={styles.faderCapLine} />
@@ -396,8 +386,8 @@ function BarZoom() {
                 }}
                 style={({ pressed }) => [styles.zoomFull, pressed && { opacity: 0.6 }]}
               >
-                {/* See-through: just the icon (orange while full screen is on). */}
-                <MaterialCommunityIcons name={focus.on ? 'fullscreen-exit' : 'fullscreen'} size={22} color={focus.on ? C.accent : C.text} />
+                {/* See-through: just the icon, no colour. */}
+                <MaterialCommunityIcons name={focus.on ? 'fullscreen-exit' : 'fullscreen'} size={22} color={C.text} />
               </Pressable>
             </View>
           ) : null}
@@ -420,9 +410,7 @@ const styles = themed(() => StyleSheet.create({
   zoomRow: { position: 'absolute', flexDirection: 'row', alignItems: 'center', gap: 10, padding: 8 },
   fader: { flex: 1, height: 48, justifyContent: 'center' },
   faderGroove: { position: 'absolute', left: 11, right: 11, top: 15, height: 6, borderRadius: 3, backgroundColor: A('#111'), borderWidth: 1, borderColor: A('#ffffff33') },
-  faderMark: { position: 'absolute', top: 26, width: 16, alignItems: 'center' },
-  faderTick: { width: 1, height: 5, backgroundColor: C.dim },
-  faderNum: { color: C.dim, fontSize: 9, fontWeight: '700' },
+  faderEnd: { position: 'absolute', top: 22, width: 22, textAlign: 'center', color: C.dim, fontSize: 16, fontWeight: '800' },
   faderCap: { position: 'absolute', top: 2, width: 22, height: 32, borderRadius: 4, backgroundColor: A('#3a3b4299'), borderWidth: 1, borderColor: A('#ffffff40'), borderBottomWidth: 3, borderBottomColor: A('#1a1b1f'), alignItems: 'center', justifyContent: 'center', shadowColor: '#000', shadowOpacity: 0.4, shadowRadius: 3, shadowOffset: { width: 0, height: 2 }, elevation: 4 },
   faderCapLine: { width: 2, height: 18, borderRadius: 1, backgroundColor: C.accent },
   // See-through, like the old floating bar.

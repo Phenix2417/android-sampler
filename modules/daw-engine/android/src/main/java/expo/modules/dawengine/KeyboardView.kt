@@ -33,7 +33,31 @@ class KeyboardView(context: Context, appContext: AppContext) : ExpoView(context,
       invalidate()
     }
 
-  private val pointerNote = HashMap<Int, Int>()
+  /** Scale: 12 entries (C … B), 1 = in the scale; empty = off. Keys outside are dimmed and silent. */
+  var scale: IntArray = IntArray(0)
+    set(value) {
+      if (field.contentEquals(value)) return
+      releaseAll()
+      field = value
+      invalidate()
+    }
+  /** Chord: semitone intervals played from the key; empty = single notes. */
+  var chord: IntArray = IntArray(0)
+    set(value) {
+      if (field.contentEquals(value)) return
+      releaseAll()
+      field = value
+    }
+  /** With a scale: notes stacked in thirds of the scale (3 = triad, 4 = 7th); 0 = off. */
+  var chordSteps: Int = 0
+    set(value) {
+      if (field == value) return
+      releaseAll()
+      field = value
+    }
+
+  private val pointerKey = HashMap<Int, Int>()
+  private val pointerNotes = HashMap<Int, IntArray>()
   private val held = IntArray(128)
   private val density = resources.displayMetrics.density
   private val white = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -58,6 +82,29 @@ class KeyboardView(context: Context, appContext: AppContext) : ExpoView(context,
 
   private fun whiteNote(i: Int) = baseNote + (i / 7) * 12 + whiteSteps[i % 7]
 
+  private fun scaleOn() = scale.size == 12 && scale.any { it != 0 }
+  private fun inScale(note: Int) = !scaleOn() || scale[((note % 12) + 12) % 12] != 0
+
+  /** The notes one key plays (scale / chord); empty when the key is outside the scale. */
+  private fun keyNotes(note: Int): IntArray {
+    if (!inScale(note)) return IntArray(0)
+    if (scaleOn() && chordSteps > 1) {
+      val out = ArrayList<Int>()
+      var k = 0
+      var p = note
+      while (p < 128 && out.size < chordSteps) {
+        if (scale[p % 12] != 0) {
+          if (k % 2 == 0) out.add(p)
+          k++
+        }
+        p++
+      }
+      return out.toIntArray()
+    }
+    if (chord.isNotEmpty()) return chord.map { note + it }.filter { it in 0..127 }.toIntArray()
+    return intArrayOf(note)
+  }
+
   override fun onDraw(canvas: Canvas) {
     super.onDraw(canvas)
     val ww = whiteWidth()
@@ -66,7 +113,7 @@ class KeyboardView(context: Context, appContext: AppContext) : ExpoView(context,
     val r = 4f * density
     for (i in 0 until whiteCount) {
       val note = whiteNote(i)
-      white.color = if (held[note.coerceIn(0, 127)] > 0) Color.rgb(255, 92, 51) else Color.rgb(232, 232, 236)
+      white.color = if (held[note.coerceIn(0, 127)] > 0) Color.rgb(255, 92, 51) else if (inScale(note)) Color.rgb(232, 232, 236) else Color.rgb(142, 142, 150)
       rect.set(i * ww + gap / 2, 0f, (i + 1) * ww - gap / 2, h)
       canvas.drawRoundRect(rect, r, r, white)
       if ((note - baseNote) % 12 == 0) canvas.drawText("C${note / 12 - 1}", i * ww + ww / 2, h - 8 * density, label)
@@ -76,7 +123,7 @@ class KeyboardView(context: Context, appContext: AppContext) : ExpoView(context,
     for (i in 0 until whiteCount - 1) {
       if (!blackAfterWhite[i % 7]) continue
       val note = whiteNote(i) + 1
-      black.color = if (held[note.coerceIn(0, 127)] > 0) Color.rgb(255, 92, 51) else Color.rgb(30, 30, 34)
+      black.color = if (held[note.coerceIn(0, 127)] > 0) Color.rgb(255, 92, 51) else if (inScale(note)) Color.rgb(30, 30, 34) else Color.rgb(85, 85, 92)
       val cx = (i + 1) * ww
       rect.set(cx - bw / 2, 0f, cx + bw / 2, bh)
       canvas.drawRoundRect(rect, r, r, black)
@@ -100,21 +147,28 @@ class KeyboardView(context: Context, appContext: AppContext) : ExpoView(context,
 
   private fun velocityAt(y: Float) = (0.45f + 0.55f * (y / height.coerceAtLeast(1))).coerceIn(0.1f, 1f)
 
-  private fun press(pointerId: Int, note: Int, velocity: Float) {
-    if (note !in 0..127) return
-    DawNative.nativeNoteOn(slot, note, velocity)
-    pointerNote[pointerId] = note
-    held[note]++
+  private fun press(pointerId: Int, key: Int, velocity: Float) {
+    if (key !in 0..127) return
+    val notes = keyNotes(key)
+    for (n in notes) {
+      DawNative.nativeNoteOn(slot, n, velocity)
+      held[n]++
+    }
+    pointerKey[pointerId] = key
+    pointerNotes[pointerId] = notes
   }
 
   private fun release(pointerId: Int) {
-    val note = pointerNote.remove(pointerId) ?: return
-    held[note] = maxOf(0, held[note] - 1)
-    if (held[note] == 0) DawNative.nativeNoteOff(slot, note)
+    pointerKey.remove(pointerId)
+    val notes = pointerNotes.remove(pointerId) ?: return
+    for (n in notes) {
+      held[n] = maxOf(0, held[n] - 1)
+      if (held[n] == 0) DawNative.nativeNoteOff(slot, n)
+    }
   }
 
   private fun releaseAll() {
-    pointerNote.keys.toList().forEach { release(it) }
+    pointerKey.keys.toList().forEach { release(it) }
   }
 
   @SuppressLint("ClickableViewAccessibility")
@@ -130,7 +184,7 @@ class KeyboardView(context: Context, appContext: AppContext) : ExpoView(context,
         var changed = false
         for (i in 0 until event.pointerCount) {
           val id = event.getPointerId(i)
-          val current = pointerNote[id] ?: continue
+          val current = pointerKey[id] ?: continue
           val note = noteAt(event.getX(i), event.getY(i))
           if (note != current && note in 0..127) {
             release(id)
