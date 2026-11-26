@@ -1,10 +1,11 @@
 import { A, isDark } from '../../../src/theme';
 // Browser versions of the native PadGridView and KeyboardView. Audio is triggered first in the
 // pointer handler, then the UI updates.
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 
 import type { KeyboardProps, PadGridProps } from '../types';
+import { Arp, type ArpMode } from '../arp';
 import { inScale, keyNotes, PAD_BASE_NOTE } from '../types';
 import { Daw } from './WebDaw';
 import { LIGHT_NEXT, LIGHT_OFF, padFill, parseBadge, padInk } from '../padLights';
@@ -96,10 +97,21 @@ export function PadGrid({ slot, labels, selectedPad = -1, onPadDown, onPadUp, li
 const WHITE_STEPS = [0, 2, 4, 5, 7, 9, 11];
 const HAS_BLACK = [true, true, false, true, true, true, false];
 
-export function Keyboard({ slot, baseNote, octaves = 2, style, scale, chord, chordSteps, strum = 0 }: KeyboardProps) {
+export function Keyboard({ slot, baseNote, octaves = 2, style, scale, chord, chordSteps, strum = 0, arp = 0, arpStep, arpOctaves }: KeyboardProps) {
   const ref = useRef<HTMLDivElement>(null);
   // Each finger: the key it is on and the notes that key plays (a chord plays several).
-  const pointers = useRef(new Map<number, { key: number; notes: number[]; played: number[]; timers: ReturnType<typeof setTimeout>[] }>());
+  const pointers = useRef(new Map<number, { key: number; notes: number[]; played: number[]; timers: ReturnType<typeof setTimeout>[]; arp?: boolean }>());
+  // Arpeggiator: held keys feed it; it plays their notes one at a time.
+  const slotRef = useRef(slot);
+  slotRef.current = slot;
+  const arpRef = useRef<Arp | null>(null);
+  if (!arpRef.current) arpRef.current = new Arp((n, v) => Daw.noteOn(slotRef.current, n, v), (n) => Daw.noteOff(slotRef.current, n));
+  const arpEng = arpRef.current;
+  if (arpEng.mode !== arp && !arp) arpEng.stop();
+  arpEng.mode = (arp ?? 0) as ArpMode;
+  arpEng.stepMs = arpStep ?? 125;
+  arpEng.octaves = arpOctaves ?? 1;
+  useEffect(() => () => arpEng.stop(), [arpEng]);
   const [held, setHeld] = useState<Record<number, number>>({});
   const whiteCount = octaves * 7 + 1;
   const whiteNote = (i: number) => baseNote + Math.floor(i / 7) * 12 + WHITE_STEPS[i % 7];
@@ -123,8 +135,13 @@ export function Keyboard({ slot, baseNote, octaves = 2, style, scale, chord, cho
   const setCount = (note: number, d: number) => setHeld((prev) => ({ ...prev, [note]: Math.max(0, (prev[note] ?? 0) + d) }));
   const press = (id: number, key: number, vel: number) => {
     const notes = keyNotes(key, scale, chord, chordSteps) ?? [];
-    const f = { key, notes, played: [] as number[], timers: [] as ReturnType<typeof setTimeout>[] };
+    const f = { key, notes, played: [] as number[], timers: [] as ReturnType<typeof setTimeout>[], arp: arpEng.on };
     pointers.current.set(id, f);
+    if (f.arp) {
+      arpEng.add(notes, vel);
+      notes.forEach((n) => setCount(n, 1));
+      return;
+    }
     // Strum: each note of the chord a little after the one below it.
     const play = (n: number) => {
       Daw.noteOn(slot, n, vel);
@@ -137,6 +154,11 @@ export function Keyboard({ slot, baseNote, octaves = 2, style, scale, chord, cho
     const r = pointers.current.get(id);
     if (!r) return;
     pointers.current.delete(id);
+    if (r.arp) {
+      arpEng.remove(r.notes);
+      r.notes.forEach((n) => setCount(n, -1));
+      return;
+    }
     r.timers.forEach(clearTimeout);
     const still = new Set([...pointers.current.values()].flatMap((q) => q.played));
     r.played.forEach((n) => {

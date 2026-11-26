@@ -3,7 +3,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import React from 'react';
-import { Modal, PanResponder, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { PanResponder, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { Daw, IS_EXPO_GO, Keyboard, PAD_BASE_NOTE, PadGrid, useEngineCacheVersion } from '../../modules/daw-engine';
 import { detectTransients } from '../chop';
@@ -58,7 +58,10 @@ function useShared<T>(key: string, init: T): [T, (v: T | ((prev: T) => T)) => vo
 let splitPadH = 0;
 /** Edit page in portrait: function buttons and pads sit exactly where they are in the split. */
 const useFixedPads = (mode: PanelMode, landscape: boolean) => mode === 'all' && !landscape && splitPadH > 0;
-const ModeCtx = React.createContext<{ mode: PanelMode; toggle?: () => void; editing: boolean }>({ mode: 'all', editing: false });
+/** Pages the top half can show for the instrument: its sound (sample screen / knobs), or the keyboard's Scale / Chord / Arp settings. */
+export type InstrumentPage = 'sound' | 'scale' | 'chord' | 'arp';
+const ModeCtx = React.createContext<{ mode: PanelMode; toggle?: (page?: InstrumentPage) => void; editing: boolean; page: InstrumentPage | null }>({ mode: 'all', editing: false, page: null });
+const usePanelPage = () => React.useContext(ModeCtx).page;
 const usePanelMode = () => React.useContext(ModeCtx).mode;
 /** The Edit (waveform / knob) button: opens or closes the full-screen edit page. */
 const usePanelToggle = () => React.useContext(ModeCtx).toggle;
@@ -69,14 +72,15 @@ const usePanelEditing = () => React.useContext(ModeCtx).editing;
  * page (sample screen, tools, strip and pads), opened by the Edit button. onToggleEdit opens /
  * closes it.
  */
-export function InstrumentPanel({ split = false, screen = false, editing = false, onToggleEdit }: { split?: boolean; screen?: boolean; editing?: boolean; onToggleEdit?: () => void }) {
+export function InstrumentPanel({ split = false, screen = false, page = null, onToggleEdit }: { split?: boolean; screen?: boolean; page?: InstrumentPage | null; onToggleEdit?: (page?: InstrumentPage) => void }) {
+  const editing = page !== null;
   const mode: PanelMode = screen ? 'sample' : split ? 'pads' : 'all';
   const toggle = onToggleEdit;
   const { project, selectedTrackId } = useStore();
   const track = project.tracks.find((t) => t.id === selectedTrackId);
   if (!track) return <Text style={styles.empty}>Select a track on the Tracks tab.</Text>;
   return (
-    <ModeCtx.Provider value={{ mode, toggle, editing }}>
+    <ModeCtx.Provider value={{ mode, toggle, editing, page }}>
     <View style={{ flex: 1 }}>
       {mode !== 'pads' ? <View style={styles.title}>
         <View style={[styles.dot, { backgroundColor: track.color }]} />
@@ -989,7 +993,7 @@ function ChopPanel({ track, landscape }: { track: Track; landscape: boolean }) {
         {/* ---- function buttons ---- */}
         <View style={[styles.funcs, styles.funcs4, fixedPads && styles.funcsBottom, mode === 'sample' && { display: 'none' }]}>
           <MpcButton compact={landscape} label={loading ? 'LOADING' : 'LOAD'} onPress={load} disabled={loading} />
-          {toggle ? <MpcButton label="SAMPLE EDIT" led={editingPage} onPress={toggle} /> : null}
+          {toggle ? <MpcButton label="SAMPLE EDIT" led={editingPage} onPress={() => toggle()} /> : null}
           <MpcButton compact={landscape} label="NOTE ON" led={!!sp.gate} disabled={!hasSample} onPress={() => setPadAt(src + s, { gate: !sp.gate })} />
           <MpcButton compact={landscape} label="CHOKE" led={!!sp.mono} disabled={!hasSample} onPress={() => setPadAt(src + s, { mono: !sp.mono })} />
           <MpcButton compact={landscape} label="CLEAR" disabled={!hasSample || N < 2} onPress={() => { stop(); setSel(0); commit({ type: 'manual', markers: [chop.markers[0]] }); }} />
@@ -1203,6 +1207,7 @@ const MPC_ICON: Record<string, React.ComponentProps<typeof MaterialCommunityIcon
   SOUND: 'knob',
   SCALE: 'stairs-up',
   CHORD: 'layers-triple-outline',
+  ARP: 'chart-line-variant',
 };
 
 /** text: shown beside the icon (e.g. the current scale / chord). */
@@ -1281,6 +1286,16 @@ const SCALE_CHORDS: { name: string; steps: number }[] = [
   { name: '9th', steps: 5 },
 ];
 const NO_NOTES: number[] = [];
+/** Arpeggiator patterns (index = the keyboard's arp mode, 0 = off) and rates (in beats). */
+const ARP_MODES = ['Off', 'Up', 'Down', 'Up-Dn', 'Random', 'Played'];
+const ARP_RATES: { name: string; beats: number }[] = [
+  { name: '1/4', beats: 1 },
+  { name: '1/8', beats: 0.5 },
+  { name: '1/8T', beats: 1 / 3 },
+  { name: '1/16', beats: 0.25 },
+  { name: '1/16T', beats: 1 / 6 },
+  { name: '1/32', beats: 0.125 },
+];
 const scaleMasks = new Map<string, number[]>();
 /** Stable 12-entry mask per root + scale (the native keyboard gets the same array each render). */
 function scaleMask(root: number, scale: number) {
@@ -1294,21 +1309,6 @@ function scaleMask(root: number, scale: number) {
   return m;
 }
 
-/** A bubble right above `anchor` with choice buttons (Scale, Chord). */
-function ChoiceBubble({ open, onClose, anchor, children, width = 300 }: { open: boolean; onClose: () => void; anchor: { x: number; y: number } | null; children: React.ReactNode; width?: number }) {
-  const { width: winW, height: winH } = useWindowDimensions();
-  return (
-    <Modal visible={open} transparent animationType="fade" onRequestClose={onClose}>
-      <Pressable style={styles.choiceScrim} onPress={onClose}>
-        {anchor ? (
-          <View onStartShouldSetResponder={() => true} style={[styles.choiceBubble, { width, left: Math.max(8, Math.min(winW - width - 8, anchor.x)), bottom: winH - anchor.y + 8 }]}>
-            {children}
-          </View>
-        ) : null}
-      </Pressable>
-    </Modal>
-  );
-}
 
 function Choice({ label, on, onPress, wide }: { label: string; on: boolean; onPress: () => void; wide?: boolean }) {
   return (
@@ -1330,25 +1330,23 @@ const WAVE_SHORT = ['Saw', 'Sqr', 'Tri', 'Sin'];
 function SynthPanel({ track }: { track: Track }) {
   const mode = usePanelMode();
   const toggle = usePanelToggle();
-  const editingPage = usePanelEditing();
-  const { updateTrack, beginGesture, endGesture } = useStore();
+  // Which page the top half shows (the bottom's buttons light for theirs).
+  const page = usePanelPage();
+  const { updateTrack, beginGesture, endGesture, project } = useStore();
+  const bpm = project.bpm;
   const [octave, setOctave] = useState(3); // lowest C shown = C3 (MIDI 48)
   // Keyboard helpers (per track, kept while the app runs): scale (root + type, -1 = off) and chord.
   const [scaleSel, setScaleSel] = useShared(`${track.id}:scale`, { root: 0, scale: -1 });
   const [chordSel, setChordSel] = useShared(`${track.id}:chord`, 'Off');
-  const [bubble, setBubble] = useState<null | 'scale' | 'chord'>(null);
-  const [anchor, setAnchor] = useState<{ x: number; y: number } | null>(null);
-  const funcsRef = useRef<{ measureInWindow: (cb: (x: number, y: number) => void) => void } | null>(null);
-  const openBubble = (b: 'scale' | 'chord') => {
-    funcsRef.current?.measureInWindow((x, y) => setAnchor({ x, y }));
-    setBubble(b);
-  };
   const scaleOn = scaleSel.scale >= 0;
   const mask = scaleMask(scaleSel.root, scaleSel.scale);
   const chordSteps = scaleOn ? SCALE_CHORDS.find((c) => c.name === chordSel)?.steps ?? 0 : 0;
   // Fixed chords work with or without a scale (their notes may leave the scale).
   const chordIv = chordSteps ? NO_NOTES : CHORDS.find((c) => c.name === chordSel)?.iv ?? NO_NOTES;
   const [strum, setStrum] = useShared(`${track.id}:strum`, 0);
+  // Arpeggiator: pattern, rate (synced to the tempo) and range.
+  const [arpSel, setArpSel] = useShared(`${track.id}:arp`, { mode: 0, rate: 3, octaves: 1 });
+  const arpStep = Math.round((60000 / Math.max(20, bpm)) * ARP_RATES[arpSel.rate].beats);
   const chordOn = chordSteps > 0 || chordIv.length > 0;
   const { width: winW, height: winH } = useWindowDimensions();
   const landscape = winW > winH;
@@ -1393,23 +1391,10 @@ function SynthPanel({ track }: { track: Track }) {
   // Everything fits on one screen: the keyboard takes the space that is left. On the control
   // surface the Pads tab shows the keyboard, the Sample tab (knobs) the sound.
   // The knobs alone (Instrument tab of the control surface) scroll if they don't fit.
-  const Box = mode === 'sample' ? ScrollView : View;
-  return (
-    <Box style={styles.synth} {...(mode === 'sample' ? { contentContainerStyle: { gap: 8, paddingBottom: 12 } } : {})}>
-      {/* Control surface: the knobs button flips between the keyboard and the sound's knobs. */}
-      {/* Control surface: knobs (sound page), scale and chord for the keyboard; same button size as the pads' row. */}
-      {toggle ? (
-        <View ref={funcsRef as never} collapsable={false} style={[styles.funcs, styles.funcsOneRow, { paddingTop: 6 }]}>
-          <MpcButton label="SOUND" led={editingPage} onPress={toggle} />
-          {/* Lit and showing the current scale / chord while on. */}
-          <MpcButton label="SCALE" led={scaleOn} text={scaleOn ? `${ROOTS[scaleSel.root]} ${SCALES[scaleSel.scale].short}` : undefined} onPress={() => openBubble('scale')} />
-          <MpcButton label="CHORD" led={chordOn} text={chordOn ? chordSel : undefined} onPress={() => openBubble('chord')} />
-          <View style={styles.funcsGap} />
-          <View style={styles.funcsGap} />
-          <View style={styles.funcsGap} />
-        </View>
-      ) : null}
-      <ChoiceBubble open={bubble === 'scale'} onClose={() => setBubble(null)} anchor={anchor}>
+  // Scale / Chord / Arp settings: shown in the top half (their buttons are on the control surface).
+  const settings: Record<'scale' | 'chord' | 'arp', React.ReactNode> = {
+    scale: (
+      <>
         <Text style={styles.choiceTitle}>Scale</Text>
         <View style={styles.choiceRow}>
           <Choice label="Off" on={!scaleOn} onPress={() => setScaleSel({ ...scaleSel, scale: -1 })} wide />
@@ -1423,9 +1408,10 @@ function SynthPanel({ track }: { track: Track }) {
             <Choice key={r} label={r} on={scaleSel.root === i} onPress={() => setScaleSel({ root: i, scale: scaleSel.scale < 0 ? 0 : scaleSel.scale })} />
           ))}
         </View>
-      </ChoiceBubble>
-      <ChoiceBubble open={bubble === 'chord'} onClose={() => setBubble(null)} anchor={anchor} width={340}>
-        <ScrollView style={{ maxHeight: winH * 0.46, flexGrow: 0 }} contentContainerStyle={{ gap: 8 }}>
+      </>
+    ),
+    chord: (
+      <>
           <View style={styles.choiceRow}>
             <Choice label="Off" on={!chordOn} onPress={() => setChordSel('Off')} />
           </View>
@@ -1447,8 +1433,54 @@ function SynthPanel({ track }: { track: Track }) {
           </View>
           {/* Strum: the chord's notes one after another, low to high. */}
           <Slider compact label="Strum" help="Strum" value={strum} min={0} max={200} step={5} defaultValue={0} format={(v) => (v ? `${Math.round(v)} ms` : 'Off')} onChange={(v) => setStrum(Math.round(v))} />
-        </ScrollView>
-      </ChoiceBubble>
+      </>
+    ),
+    arp: (
+      <>
+        <Text style={styles.choiceTitle}>Arpeggiator</Text>
+        <View style={styles.choiceRow}>
+          {ARP_MODES.map((m, i) => (
+            <Choice key={m} label={m} on={arpSel.mode === i} onPress={() => setArpSel({ ...arpSel, mode: i })} />
+          ))}
+        </View>
+        <Text style={styles.choiceTitle}>{`Rate (at ${Math.round(bpm)} BPM)`}</Text>
+        <View style={styles.choiceRow}>
+          {ARP_RATES.map((r, i) => (
+            <Choice key={r.name} label={r.name} on={arpSel.rate === i} onPress={() => setArpSel({ ...arpSel, rate: i, mode: arpSel.mode || 1 })} />
+          ))}
+        </View>
+        <Text style={styles.choiceTitle}>Octaves</Text>
+        <View style={styles.choiceRow}>
+          {[1, 2, 3].map((o) => (
+            <Choice key={o} label={String(o)} on={arpSel.octaves === o} onPress={() => setArpSel({ ...arpSel, octaves: o, mode: arpSel.mode || 1 })} />
+          ))}
+        </View>
+      </>
+    ),
+  };
+  if (mode === 'sample' && page && page !== 'sound') {
+    return (
+      <ScrollView style={styles.synth} contentContainerStyle={{ gap: 8, paddingTop: 10, paddingBottom: 12 }}>
+        {settings[page]}
+      </ScrollView>
+    );
+  }
+
+  const Box = mode === 'sample' ? ScrollView : View;
+  return (
+    <Box style={styles.synth} {...(mode === 'sample' ? { contentContainerStyle: { gap: 8, paddingBottom: 12 } } : {})}>
+      {/* Control surface: knobs, scale, chord and arp open their page in the top half; same button size as the pads' row. */}
+      {toggle ? (
+        <View style={[styles.funcs, styles.funcsOneRow, { paddingTop: 6 }]}>
+          <MpcButton label="SOUND" led={page === 'sound'} onPress={() => toggle?.('sound')} />
+          {/* Lit and showing the current scale / chord while on. */}
+          <MpcButton label="SCALE" led={scaleOn || page === 'scale'} text={scaleOn ? `${ROOTS[scaleSel.root]} ${SCALES[scaleSel.scale].short}` : undefined} onPress={() => toggle?.('scale')} />
+          <MpcButton label="CHORD" led={chordOn || page === 'chord'} text={chordOn ? chordSel : undefined} onPress={() => toggle?.('chord')} />
+          <MpcButton label="ARP" led={arpSel.mode > 0 || page === 'arp'} text={arpSel.mode > 0 ? ARP_RATES[arpSel.rate].name : undefined} onPress={() => toggle?.('arp')} />
+          <View style={styles.funcsGap} />
+          <View style={styles.funcsGap} />
+        </View>
+      ) : null}
       {mode !== 'pads' ? (<>
       <View style={[styles.synthTop, landscape && { flexWrap: 'nowrap' }]}>
         {SYNTH_PRESETS.map((p) => (
@@ -1483,7 +1515,7 @@ function SynthPanel({ track }: { track: Track }) {
         </HelpPressable>
         <HelpArea k="Keyboard" style={{ flex: 1 }}>
           {/* Portrait: one octave, so the keys are big; landscape: two. */}
-          <Keyboard slot={track.slot} baseNote={(octave + 1) * 12} octaves={landscape ? 2 : 1} scale={mask} chord={chordIv} chordSteps={chordSteps} strum={chordOn ? strum : 0} style={{ flex: 1 }} />
+          <Keyboard slot={track.slot} baseNote={(octave + 1) * 12} octaves={landscape ? 2 : 1} scale={mask} chord={chordIv} chordSteps={chordSteps} strum={chordOn ? strum : 0} arp={arpSel.mode} arpStep={arpStep} arpOctaves={arpSel.octaves} style={{ flex: 1 }} />
         </HelpArea>
         <HelpPressable help="Octave up" onPress={() => setOctave((o) => Math.min(7, o + 1))} style={({ pressed }) => [styles.octBtn, pressed && { opacity: 0.6 }]} accessibilityLabel="Octave up">
           <Text style={styles.octArrow}>▶</Text>

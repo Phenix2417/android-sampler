@@ -7,7 +7,7 @@ import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 
 import { Daw, EngineHost } from "./modules/daw-engine";
-import { InstrumentPanel } from "./src/daw/Instrument";
+import { InstrumentPanel, type InstrumentPage } from "./src/daw/Instrument";
 import { Mixer } from "./src/daw/Mixer";
 import { PianoRoll } from "./src/daw/PianoRoll";
 import { Song } from "./src/daw/Song";
@@ -71,7 +71,8 @@ function App() {
   // The zoom panel (in each page's tool bar) has the Full screen button.
   useEffect(() => setFocusControl({ on: focus, toggle: () => setFocus((f) => !f) }), [focus]);
   // The Edit button on the pads opens the instrument's edit page over the whole screen.
-  const [editing, setEditing] = useState(false);
+  // The instrument page in the top half (sound / scale / chord / arp), or none.
+  const [editing, setEditing] = useState<InstrumentPage | null>(null);
   const { width, height } = useWindowDimensions();
   const landscape = width > height;
   const sideBar = focus && landscape;
@@ -94,7 +95,7 @@ function App() {
           on={mainShown && main === t.key}
           onPress={() => {
             setMain(t.key);
-            setEditing(false);
+            setEditing(null);
             if (control === "mixer") setControl("pads");
           }}
         />
@@ -124,7 +125,7 @@ function App() {
             <View style={styles.half}>
               <View style={styles.content}>
                 <HelpArea k={control === "mixer" ? "Page Mixer" : "Page Instrument"} style={{ flex: 1 }}>
-                  {control === "mixer" ? <Mixer part="controls" /> : <InstrumentPanel screen />}
+                  {control === "mixer" ? <Mixer part="controls" /> : <InstrumentPanel screen page={editing ?? 'sound'} />}
                 </HelpArea>
               </View>
             </View>
@@ -158,7 +159,7 @@ function App() {
               {allTabs}
               <View style={styles.content}>
                 <HelpArea k={`Page ${label(control)}`} style={{ flex: 1 }}>
-                  {control === "mixer" ? <Mixer part="rack" /> : <InstrumentPanel split editing={editing} onToggleEdit={() => setEditing((e) => !e)} />}
+                  {control === "mixer" ? <Mixer part="rack" /> : <InstrumentPanel split page={editing} onToggleEdit={(p = 'sound') => setEditing((e) => (e === p ? null : p))} />}
                 </HelpArea>
                 {controlOpening ? <View style={styles.touchGuard} onStartShouldSetResponder={() => true} onResponderTerminationRequest={() => false} /> : null}
               </View>

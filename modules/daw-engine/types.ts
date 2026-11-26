@@ -113,6 +113,12 @@ export type KeyboardProps = ViewProps & {
   chordSteps?: number;
   /** Strum: ms between a chord's notes (low to high). 0 = all at once. */
   strum?: number;
+  /** Arpeggiator: 0 off, 1 up, 2 down, 3 up-down, 4 random, 5 as played. */
+  arp?: number;
+  /** Arpeggiator step length in ms (from the tempo and the rate). */
+  arpStep?: number;
+  /** Arpeggiator range in octaves (1–3). */
+  arpOctaves?: number;
 };
 
 /** The notes one key plays (scale / chord), or null when the key is outside the scale. */

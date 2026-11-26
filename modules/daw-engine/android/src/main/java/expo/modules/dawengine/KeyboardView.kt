@@ -61,6 +61,69 @@ class KeyboardView(context: Context, appContext: AppContext) : ExpoView(context,
   /** Strum: ms between a chord's notes (low to high); 0 = all at once. */
   var strum: Int = 0
 
+  /** Arpeggiator: 0 off, 1 up, 2 down, 3 up-down, 4 random, 5 as played. */
+  var arp: Int = 0
+    set(value) {
+      if (field == value) return
+      releaseAll()
+      arpStop()
+      field = value
+    }
+  /** Arpeggiator step in ms (from the tempo and the rate) and range in octaves. */
+  var arpStep: Int = 125
+  var arpOctaves: Int = 1
+
+  private data class ArpNote(val note: Int, val vel: Float, val order: Int)
+  private val arpHeld = ArrayList<ArpNote>()
+  private val pointerArp = HashSet<Int>()
+  private var arpCounter = 0
+  private var arpIndex = 0
+  private var arpSounding = -1
+  private var arpRunning = false
+  private val arpGate = Runnable { arpRelease() }
+  private val arpTick: Runnable = object : Runnable {
+    override fun run() {
+      arpRelease()
+      val seq = arpSequence()
+      if (seq.isEmpty()) {
+        arpRunning = false
+        return
+      }
+      val pick = if (arp == 4) seq[(Math.random() * seq.size).toInt().coerceIn(0, seq.size - 1)] else seq[arpIndex % seq.size]
+      arpIndex++
+      DawNative.nativeNoteOn(slot, pick.note, pick.vel)
+      arpSounding = pick.note
+      handler.removeCallbacks(arpGate)
+      handler.postDelayed(arpGate, maxOf(20L, (arpStep * 0.8).toLong()))
+      handler.postDelayed(this, maxOf(20L, arpStep.toLong()))
+    }
+  }
+
+  private fun arpRelease() {
+    if (arpSounding >= 0) DawNative.nativeNoteOff(slot, arpSounding)
+    arpSounding = -1
+  }
+
+  private fun arpStop() {
+    handler.removeCallbacks(arpTick)
+    handler.removeCallbacks(arpGate)
+    arpRunning = false
+    arpRelease()
+    arpHeld.clear()
+  }
+
+  private fun arpSequence(): List<ArpNote> {
+    val base = if (arp == 5) arpHeld.sortedBy { it.order } else arpHeld.sortedBy { it.note }
+    val unique = base.distinctBy { it.note }
+    val up = ArrayList<ArpNote>()
+    for (o in 0 until arpOctaves.coerceIn(1, 4)) for (h in unique) if (h.note + o * 12 < 128) up.add(ArpNote(h.note + o * 12, h.vel, h.order))
+    return when (arp) {
+      2 -> up.reversed()
+      3 -> if (up.size > 2) up + up.subList(1, up.size - 1).reversed() else up
+      else -> up
+    }
+  }
+
   private val pointerKey = HashMap<Int, Int>()
   /** Notes actually sounding for each finger (a strum adds them one by one). */
   private val pointerPlayed = HashMap<Int, ArrayList<Int>>()
@@ -158,6 +221,22 @@ class KeyboardView(context: Context, appContext: AppContext) : ExpoView(context,
   private fun press(pointerId: Int, key: Int, velocity: Float) {
     if (key !in 0..127) return
     val notes = keyNotes(key)
+    if (arp != 0) {
+      // Arpeggiator: the key's notes join the pattern instead of sounding together.
+      pointerKey[pointerId] = key
+      pointerArp.add(pointerId)
+      pointerPlayed[pointerId] = ArrayList(notes.toList())
+      for (n in notes) {
+        arpHeld.add(ArpNote(n, velocity, arpCounter++))
+        held[n]++
+      }
+      if (!arpRunning && arpHeld.isNotEmpty()) {
+        arpRunning = true
+        arpIndex = 0
+        arpTick.run()
+      }
+      return
+    }
     val played = ArrayList<Int>()
     val timers = ArrayList<Runnable>()
     pointerKey[pointerId] = key
@@ -181,6 +260,16 @@ class KeyboardView(context: Context, appContext: AppContext) : ExpoView(context,
   private fun release(pointerId: Int) {
     pointerKey.remove(pointerId)
     pointerTimers.remove(pointerId)?.forEach { handler.removeCallbacks(it) }
+    if (pointerArp.remove(pointerId)) {
+      val notes = pointerPlayed.remove(pointerId) ?: return
+      for (n in notes) {
+        held[n] = maxOf(0, held[n] - 1)
+        val i = arpHeld.indexOfFirst { it.note == n }
+        if (i >= 0) arpHeld.removeAt(i)
+      }
+      if (arpHeld.isEmpty()) arpStop()
+      return
+    }
     val played = pointerPlayed.remove(pointerId) ?: return
     for (n in played) {
       held[n] = maxOf(0, held[n] - 1)
@@ -229,6 +318,7 @@ class KeyboardView(context: Context, appContext: AppContext) : ExpoView(context,
 
   override fun onDetachedFromWindow() {
     releaseAll()
+    arpStop()
     super.onDetachedFromWindow()
   }
 }
