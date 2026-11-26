@@ -845,8 +845,8 @@ function MiniMap(props: {
   colorOf: (pitch: number) => string;
   onJump: (tick: number, y: number) => void;
 }) {
-  const W = 48; // half the old 96
-  const H = Math.min(60, Math.max(24, props.rows.length * 2));
+  const W = 72; // 3/4 of the old 96
+  const H = Math.min(90, Math.max(36, props.rows.length * 3));
   const help = useHelp('Mini map');
   const live = useRef(props);
   live.current = props;
