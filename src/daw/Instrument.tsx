@@ -6,7 +6,6 @@ import React from 'react';
 import Svg, { Rect } from 'react-native-svg';
 import { PanResponder, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
-import { keyNotes } from '../../modules/daw-engine/types';
 import { Daw, IS_EXPO_GO, Keyboard, PAD_BASE_NOTE, PadGrid, useEngineCacheVersion } from '../../modules/daw-engine';
 import { detectTransients } from '../chop';
 import { Button, C, Knob, Slider, ui } from '../ui';
@@ -1621,8 +1620,6 @@ function SynthPanel({ track }: { track: Track }) {
     const degrees = progSel.degrees;
     const edited = !PROGRESSIONS.some((p) => p.join() === degrees.join());
     const progName = (p: number[]) => p.map((d) => progChord(keyRoot, keySteps, d, false).roman).join('–');
-    // A pad's notes: with Chord on, its root through the Chord setting; else its own chord.
-    const padNotes = (own: number[]) => (chordOn ? keyNotes(own[0], mask, chordIv, chordSteps) ?? own : own);
     // The selected pad (its chord can be changed below the progressions).
     const sel = Math.min(editPad ?? 0, degrees.length - 1);
     return (
@@ -1675,8 +1672,8 @@ function SynthPanel({ track }: { track: Track }) {
                 color={track.color}
                 editing={sel === i}
                 onDown={() => {
-                  // Played through the keyboard: Chord (if on) and the arpeggiator / strum apply.
-                  setLitKeys(padNotes(c.notes));
+                  // Played through the keyboard: always its own chord; the strum and the arpeggiator apply.
+                  setLitKeys(c.notes);
                   setEditPad(i);
                 }}
                 onUp={() => setLitKeys(NO_NOTES)}
@@ -1746,7 +1743,7 @@ function SynthPanel({ track }: { track: Track }) {
         <HelpArea k="Keyboard" style={{ flex: 1, gap: 4 }}>
           {/* Portrait: two rows of one octave each (big keys), the higher octave on top; landscape: one row of two.
               One keyboard, so chords and the arpeggiator light notes in either row. */}
-          <Keyboard slot={track.slot} baseNote={(octave + 1) * 12} octaves={landscape ? 2 : 1} rows={landscape ? 1 : 2} scale={mask} chord={chordIv} chordSteps={chordSteps} strum={chordOn ? strum : 0} arp={arpSel.mode} arpStep={arpStep} arpOctaves={arpSel.octaves} arpPattern={arpPattern} hold={litKeys} marks={progMarks} style={{ flex: 1 }} />
+          <Keyboard slot={track.slot} baseNote={(octave + 1) * 12} octaves={landscape ? 2 : 1} rows={landscape ? 1 : 2} scale={mask} chord={chordIv} chordSteps={chordSteps} strum={strum} arp={arpSel.mode} arpStep={arpStep} arpOctaves={arpSel.octaves} arpPattern={arpPattern} hold={litKeys} marks={progMarks} style={{ flex: 1 }} />
         </HelpArea>
         <HelpPressable help="Octave up" onPress={() => setOctave((o) => Math.min(7, o + 1))} style={({ pressed }) => [styles.octBtn, pressed && { opacity: 0.6 }]} accessibilityLabel="Octave up">
           <Text style={styles.octArrow}>▶</Text>
