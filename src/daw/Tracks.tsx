@@ -11,6 +11,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from "react-native";
 
@@ -24,6 +25,7 @@ import {
   BAR,
   mapPattern,
   MidiClip,
+  COLORS,
   newTrack,
   Pattern,
   Project,
@@ -132,6 +134,60 @@ export function Tracks({
         : p;
     });
 
+  // The track menu (the instrument icon in a track's header): replace the instrument, rename,
+  // colour, duplicate, delete.
+  const [menuFor, setMenuFor] = useState<string | null>(null);
+  const [renaming, setRenaming] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const menuTrack = project.tracks.find((t) => t.id === menuFor) ?? null;
+  const closeMenu = () => {
+    setMenuFor(null);
+    setRenaming(false);
+    setConfirmDelete(false);
+  };
+  const replaceInstrument = async (t: Track, type: TrackType) => {
+    if (t.type === type) return;
+    Daw.allNotesOff();
+    const names: Record<TrackType, string> = { drum: "Drums", sampler: "Sampler", synth: "Synth", audio: "Audio" };
+    // Same track (notes, mixer, colour); a fresh instrument of the new kind.
+    const fresh = newTrack(project, type, SYNTH_DEFAULT);
+    updateTrack(t.id, (x) => ({
+      ...x,
+      type,
+      name: /^(Drums|Sampler|Synth|Audio) \d+$/.test(x.name) ? `${names[type]} ${x.name.split(" ")[1]}` : x.name,
+      synth: fresh ? [...fresh.synth] : x.synth,
+      pads: fresh ? fresh.pads.map((p, i) => ({ ...p, version: (x.pads[i]?.version ?? 0) + 1 })) : x.pads,
+      chop: undefined,
+      chops: undefined,
+    }));
+    if (type === "drum") {
+      // Drums start with the built-in kit, as a new drum track does.
+      setTimeout(async () => {
+        const kit = await Daw.loadDefaultKit(t.slot);
+        updateTrack(t.id, (x) => ({ ...x, pads: x.pads.map((p, i) => (kit[i] ? { ...p, label: kit[i], start: 0, end: -1, chop: [0], version: p.version + 1 } : p)) }));
+      }, 50);
+    }
+  };
+  const duplicateTrack = (t: Track) =>
+    update((p) => {
+      const n = newTrack(p, t.type, SYNTH_DEFAULT);
+      if (!n) return p;
+      // Its notes in every pattern are copied; samples stay with the original (load them again).
+      const copy: Track = { ...t, id: n.id, slot: n.slot, name: `${t.name} copy`, pads: t.type === "synth" ? t.pads : n.pads, clips: [], mute: false, solo: false, armed: false };
+      const i = p.tracks.findIndex((x) => x.id === t.id);
+      selectTrack(copy.id);
+      return {
+        ...p,
+        tracks: [...p.tracks.slice(0, i + 1), copy, ...p.tracks.slice(i + 1)],
+        patterns: p.patterns.map((pt) => ({ ...pt, notes: pt.notes[t.id] ? { ...pt.notes, [copy.id]: pt.notes[t.id].map((nn) => ({ ...nn })) } : pt.notes, parts: pt.parts?.[t.id] !== undefined ? { ...pt.parts, [copy.id]: pt.parts[t.id] } : pt.parts })),
+      };
+    });
+  const deleteTrack = (t: Track) => {
+    Daw.allNotesOff();
+    update((p) => ({ ...p, tracks: p.tracks.filter((x) => x.id !== t.id) }));
+    selectTrack(project.tracks.find((x) => x.id !== t.id)?.id ?? null);
+  };
+
   const addTrack = (type: TrackType) =>
     update((p) => {
       const t = newTrack(p, type, SYNTH_DEFAULT);
@@ -159,6 +215,10 @@ export function Tracks({
                 onToggle={(k) =>
                   updateTrack(t.id, (x) => ({ ...x, [k]: !x[k] }))
                 }
+                onMenu={() => {
+                  selectTrack(t.id);
+                  setMenuFor(t.id);
+                }}
               />
             ))}
             {project.tracks.length < MAX_TRACKS ? (
@@ -309,20 +369,102 @@ export function Tracks({
           </View>
         </Pressable>
       </Modal>
+
+      {/* Track menu */}
+      <Modal visible={!!menuTrack} transparent animationType="fade" onRequestClose={closeMenu}>
+        <Pressable style={styles.scrim} onPress={closeMenu}>
+          {menuTrack ? (
+            <View style={styles.menu} onStartShouldSetResponder={() => true}>
+              <View style={styles.menuHead}>
+                <MaterialCommunityIcons name={TYPE_ICON[menuTrack.type]} size={20} color={menuTrack.color} />
+                {renaming ? (
+                  <TextInput
+                    autoFocus
+                    value={menuTrack.name}
+                    onChangeText={(name) => updateTrack(menuTrack.id, (x) => ({ ...x, name }), false)}
+                    onEndEditing={() => {
+                      updateTrack(menuTrack.id, (x) => x);
+                      setRenaming(false);
+                    }}
+                    onSubmitEditing={() => setRenaming(false)}
+                    maxLength={24}
+                    style={styles.renameInput}
+                  />
+                ) : (
+                  <Text style={styles.menuHeadName} numberOfLines={1}>
+                    {menuTrack.name}
+                  </Text>
+                )}
+              </View>
+              <Text style={styles.menuTitle}>Replace instrument</Text>
+              <View style={styles.menuRow}>
+                {TYPES.map(([type, name]) => (
+                  <Pressable
+                    key={type}
+                    accessibilityLabel={`Replace with ${name}`}
+                    onPress={() => {
+                      void replaceInstrument(menuTrack, type);
+                      closeMenu();
+                    }}
+                    style={({ pressed }) => [styles.typeBtn, menuTrack.type === type && styles.typeBtnOn, pressed && { opacity: 0.6 }]}
+                  >
+                    <MaterialCommunityIcons name={TYPE_ICON[type]} size={20} color={menuTrack.type === type ? "#fff" : C.text} />
+                    <Text style={[styles.typeName, menuTrack.type === type && { color: "#fff" }]}>{name}</Text>
+                  </Pressable>
+                ))}
+              </View>
+              <Text style={styles.menuTitle}>Colour</Text>
+              <View style={styles.menuRow}>
+                {COLORS.map((c) => (
+                  <Pressable key={c} accessibilityLabel={`Colour ${c}`} onPress={() => updateTrack(menuTrack.id, (x) => ({ ...x, color: c }))} style={[styles.swatch, { backgroundColor: c }, menuTrack.color === c && styles.swatchOn]} />
+                ))}
+              </View>
+              {(
+                [
+                  ["form-textbox", "Rename", () => setRenaming(true)],
+                  ["content-duplicate", "Duplicate", () => (duplicateTrack(menuTrack), closeMenu())],
+                  ["trash-can-outline", confirmDelete ? "Tap again to delete" : "Delete track", () => (confirmDelete ? (deleteTrack(menuTrack), closeMenu()) : setConfirmDelete(true))],
+                ] as const
+              ).map(([icon, label, act]) => (
+                <Pressable key={icon} accessibilityLabel={label} onPress={act} style={({ pressed }) => [styles.menuItem, pressed && { backgroundColor: "#ffffff14" }]}>
+                  <MaterialCommunityIcons name={icon} size={20} color={icon === "trash-can-outline" ? C.rec : C.accent} />
+                  <Text style={[styles.menuName, icon === "trash-can-outline" && confirmDelete && { color: C.rec }]}>{label}</Text>
+                </Pressable>
+              ))}
+            </View>
+          ) : null}
+        </Pressable>
+      </Modal>
     </View>
   );
 }
+
+/** Each kind of track's instrument icon (track headers, track menu). */
+const TYPE_ICON: Record<TrackType, React.ComponentProps<typeof MaterialCommunityIcons>["name"]> = {
+  drum: "grid",
+  sampler: "content-cut",
+  synth: "sine-wave",
+  audio: "microphone",
+};
+const TYPES: [TrackType, string][] = [
+  ["drum", "Drums"],
+  ["sampler", "Sampler"],
+  ["synth", "Synth"],
+  ["audio", "Audio"],
+];
 
 function Header({
   track,
   selected,
   onPress,
   onToggle,
+  onMenu,
 }: {
   track: Track;
   selected: boolean;
   onPress: () => void;
   onToggle: (k: "mute" | "solo" | "armed") => void;
+  onMenu: () => void;
 }) {
   const helpRef = useHelp("Track header");
   return (
@@ -360,6 +502,10 @@ function Header({
               <Text style={styles.hbText}>R</Text>
             </HelpPressable>
           ) : null}
+          {/* The instrument: tap for the track menu (replace, rename, colour, duplicate, delete). */}
+          <HelpPressable help="Track menu" onPress={onMenu} accessibilityLabel={`${track.name} menu`} style={[styles.hb, styles.hbInst]}>
+            <MaterialCommunityIcons name={TYPE_ICON[track.type]} size={15} color={track.color} />
+          </HelpPressable>
         </View>
       </View>
     </Pressable>
@@ -676,4 +822,14 @@ const styles = themed(() => StyleSheet.create({
     borderRadius: 10,
   },
   menuName: { color: C.text, fontSize: 15, fontWeight: "700" },
+  hbInst: { marginLeft: "auto", minWidth: 30 },
+  menuHead: { flexDirection: "row", alignItems: "center", gap: 10, padding: 10 },
+  menuHeadName: { flex: 1, color: C.text, fontSize: 17, fontWeight: "800" },
+  renameInput: { flex: 1, color: C.text, fontSize: 16, fontWeight: "700", backgroundColor: C.raised, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 6 },
+  menuRow: { flexDirection: "row", flexWrap: "wrap", gap: 6, paddingHorizontal: 8, paddingBottom: 6 },
+  typeBtn: { flex: 1, minWidth: 64, alignItems: "center", gap: 4, paddingVertical: 10, borderRadius: 10, backgroundColor: C.raised },
+  typeBtnOn: { backgroundColor: C.accent },
+  typeName: { color: C.text, fontSize: 12, fontWeight: "700" },
+  swatch: { width: 30, height: 30, borderRadius: 15 },
+  swatchOn: { borderWidth: 3, borderColor: C.text },
 }));

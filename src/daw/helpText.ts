@@ -159,6 +159,7 @@ export const HELP: Record<string, { title: string; text: string }> = {
   'Octave up': { title: 'Octave up', text: 'Moves the keyboard one octave higher.' },
   Grid: { title: 'Grid', text: 'Note grid size: tap for the list (1/4, 1/8, 1/16, 1/32) and Quantize (moves every note of this part onto the grid). New notes and dragging snap to it.' },
   Quantize: { title: 'Quantize', text: 'Moves every note of this part onto the grid.' },
+  'Track menu': { title: 'Track menu', text: 'The track’s instrument (Drums, Sampler, Synth, Audio). Tap for its menu: replace the instrument (the notes stay), rename, colour, duplicate or delete the track.' },
   Strum: { title: 'Strum', text: 'Plays the chord’s notes one after another, low to high: the time between notes. Off = all at once. Double-tap for Off.' },
   SCALE: { title: 'Scale', text: 'Keyboard scale: pick a scale and its root. Keys outside it are dimmed and silent.' },
   CHORD: { title: 'Chord', text: 'Each key plays a chord: pick a chord type (or, with a scale, Triad / 7th / 9th from the scale) and the strum time.' },
