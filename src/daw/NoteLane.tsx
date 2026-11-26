@@ -64,7 +64,7 @@ export const NOTE_ATTRS: Attr[] = [
 ];
 
 /** Open / closed is remembered while the app runs (across tracks and patterns). */
-let laneOpen = true;
+let laneOpen = false;
 /** Full screen starts with the lane closed (just its thin bar). */
 let laneOpenFull = false;
 
