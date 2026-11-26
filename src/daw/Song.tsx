@@ -88,7 +88,7 @@ export function Song({ onEditPattern }: { onEditPattern: () => void }) {
       </ScrollView>
 
       {/* Bottom bar, same layout as on every page: pattern drop-down · tools · length. */}
-      <BottomBar>
+      <BottomBar noFullScreen>
         <BarPattern />
         <BarErase label="Clear song" what="the whole song" disabled={project.song.length === 0} onConfirm={() => setSong(() => [])} />
         {/* Add a step playing the current pattern (P1 ▾ picks which). */}

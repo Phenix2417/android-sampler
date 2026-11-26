@@ -10,14 +10,15 @@ import { PatternPicker } from './Patterns';
 import { useBottomInset, useFocusControl, useHasZoom, zoomRange } from './zoom';
 import { useHelp } from './help';
 
-export function BottomBar({ children }: { children: React.ReactNode }) {
+/** noFullScreen: the page has no Full screen button (e.g. Song). */
+export function BottomBar({ children, noFullScreen }: { children: React.ReactNode; noFullScreen?: boolean }) {
   const onLayout = useBottomInset();
   return (
     <View style={styles.barWrap} onLayout={onLayout}>
       {/* Slides sideways when the buttons don't fit (e.g. half the screen in landscape). */}
       <ScrollView horizontal showsHorizontalScrollIndicator={false} bounces={false} contentContainerStyle={styles.bar} style={{ flexGrow: 0 }}>
         {children}
-        <BarZoom />
+        <BarZoom noFullScreen={noFullScreen} />
       </ScrollView>
     </View>
   );
@@ -337,7 +338,7 @@ const ZOOM_MAX = 8;
  * Last on every tool bar: a tap opens the zoom levels (pages that zoom) and Full screen in a
  * bubble right above it.
  */
-function BarZoom() {
+function BarZoom({ noFullScreen }: { noFullScreen?: boolean }) {
   type Measurable = { measureInWindow: (cb: (x: number, y: number, w: number, h: number) => void) => void };
   const help = useHelp('Zoom');
   const hasZoom = useHasZoom();
@@ -350,6 +351,8 @@ function BarZoom() {
   const maxK = r ? Math.max(1, Math.min(ZOOM_MAX, Math.floor((r.max / r.min) * 2 + 0.001) / 2)) : 1;
   // The current zoom, to the nearest 0.5x.
   const nearest = r ? Math.max(1, Math.min(maxK, Math.round((r.value / r.min) * 2) / 2)) : 1;
+  // Nothing to show: no zoom and no full screen.
+  if (!r && noFullScreen) return null;
   return (
     <>
       <Pressable
@@ -374,11 +377,11 @@ function BarZoom() {
         <Pressable style={{ flex: 1 }} onPress={() => Date.now() - faderReleasedAt > 400 && setOpen(false)}>
           {at ? (
             // One row, floating (no panel behind it): the zoom slider, then the Full screen button right after it.
-            <View onStartShouldSetResponder={() => true} style={[styles.zoomRow, { width: r ? 320 : 64, right: at.right, bottom: at.bottom }]}>
+            <View onStartShouldSetResponder={() => true} style={[styles.zoomRow, { width: r ? (noFullScreen ? 266 : 320) : 64, right: at.right, bottom: at.bottom }]}>
               {r ? (
                 <ZoomFader value={nearest} max={maxK} onChange={(v) => r.set(r.min * v)} />
               ) : null}
-              <Pressable
+              {noFullScreen ? null : <Pressable
                 accessibilityLabel={focus.on ? 'Exit full screen' : 'Full screen'}
                 onPress={() => {
                   setOpen(false);
@@ -388,7 +391,7 @@ function BarZoom() {
               >
                 {/* See-through: just the icon, no colour. */}
                 <MaterialCommunityIcons name={focus.on ? 'fullscreen-exit' : 'fullscreen'} size={22} color={C.text} />
-              </Pressable>
+              </Pressable>}
             </View>
           ) : null}
         </Pressable>

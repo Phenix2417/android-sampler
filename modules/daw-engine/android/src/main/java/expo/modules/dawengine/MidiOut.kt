@@ -45,7 +45,8 @@ object MidiOut {
   @Suppress("DEPRECATION")
   private fun iconOf(ctx: Context, info: MidiDeviceInfo): String? {
     if (info.type != MidiDeviceInfo.TYPE_VIRTUAL) return null
-    val svc = info.properties.getParcelable<ServiceInfo>(MidiDeviceInfo.PROPERTY_SERVICE_INFO) ?: return null
+    // "service_info" = MidiDeviceInfo.PROPERTY_SERVICE_INFO (a hidden API constant)
+    val svc = info.properties.getParcelable<ServiceInfo>("service_info") ?: return null
     val pkg = svc.packageName ?: return null
     icons[pkg]?.let { return it }
     return try {
