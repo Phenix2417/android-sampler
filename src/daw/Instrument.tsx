@@ -1215,7 +1215,8 @@ function MpcButton({ label, onPress, onLongPress, disabled, led }: { label: stri
       hitSlop={4}
       accessibilityRole="button"
       accessibilityLabel={key}
-      style={({ pressed }) => [styles.mpcBtn, led && styles.mpcBtnOn, pressed && styles.mpcBtnDown, disabled && { opacity: 0.35 }]}
+      // No pressed look: the control surface stays perfectly still (only the LED changes).
+      style={[styles.mpcBtn, led && styles.mpcBtnOn, disabled && { opacity: 0.35 }]}
     >
       <MaterialCommunityIcons name={MPC_ICON[label] ?? 'help'} size={22} color={led ? '#fff' : C.text} />
     </Pressable>
@@ -1465,8 +1466,6 @@ const styles = themed(() => StyleSheet.create({
   mpcBtnCompact: { paddingHorizontal: 2, gap: 3 },
   mpcBtnTextCompact: { fontSize: 10, letterSpacing: 0 },
   mpcBtnOn: { backgroundColor: C.accent, borderBottomColor: A('#a8381c') },
-  // Pressed: sinks a little without changing the layout (a held or stuck press must not move what's below).
-  mpcBtnDown: { transform: [{ translateY: 2 }], backgroundColor: A('#1f2024') },
   mpcBtnText: { color: A('#d8d8de'), fontSize: 11, fontWeight: '800', letterSpacing: 0.8 },
   led: { width: 7, height: 7, borderRadius: 4, backgroundColor: A('#3a2a26') },
   ledOn: { backgroundColor: A('#ff5c33'), shadowColor: A('#ff5c33'), shadowOpacity: 0.9, shadowRadius: 4 },
