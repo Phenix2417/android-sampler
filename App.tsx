@@ -68,6 +68,8 @@ function App() {
   // Full screen: only the main view (no tabs, no control surface); the transport bar stays
   // (down the right edge in landscape).
   const [focus, setFocus] = useState(false);
+  // The Edit button on the pads opens the instrument's edit page over the whole screen.
+  const [editing, setEditing] = useState(false);
   const { width, height } = useWindowDimensions();
   const landscape = width > height;
   const sideBar = focus && landscape;
@@ -96,6 +98,14 @@ function App() {
       <WebRecorderHost />
       <View style={{ flex: 1, flexDirection: sideBar ? "row-reverse" : "column" }}>
         {sideBar ? <Transport vertical /> : null}
+        {editing ? (
+          <View style={styles.content}>
+            <FitPatternRuler />
+            <HelpArea k="Page Instrument" style={{ flex: 1 }}>
+              <InstrumentPanel editing onToggleEdit={() => setEditing(false)} />
+            </HelpArea>
+          </View>
+        ) : (
         <View style={[styles.split, landscape && styles.splitRow]}>
           {/* ---- main view: tracks, piano roll, song ---- */}
           <View style={styles.half}>
@@ -128,13 +138,14 @@ function App() {
               {tabs(CONTROL, control, setControl)}
               <View style={styles.content}>
                 <HelpArea k={`Page ${label(control)}`} style={{ flex: 1 }}>
-                  {control === "mixer" ? <Mixer /> : <InstrumentPanel split />}
+                  {control === "mixer" ? <Mixer /> : <InstrumentPanel split onToggleEdit={() => setEditing(true)} />}
                 </HelpArea>
                 {controlOpening ? <View style={styles.touchGuard} onStartShouldSetResponder={() => true} onResponderTerminationRequest={() => false} /> : null}
               </View>
             </View>
           )}
         </View>
+        )}
         {sideBar ? null : <Transport />}
       </View>
       <HelpOverlay />

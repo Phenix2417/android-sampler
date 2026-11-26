@@ -24,25 +24,27 @@ import { openWebRecorder } from './WebRecorder';
  * selected pad carries over. 'all' shows everything (one page).
  */
 export type PanelMode = 'all' | 'pads' | 'sample';
-const ModeCtx = React.createContext<{ mode: PanelMode; toggle: () => void }>({ mode: 'all', toggle: () => {} });
+/** Selected pad / sample / slice per track, kept across the pads view and the edit page. */
+const remembered = new Map<string, number>();
+const ModeCtx = React.createContext<{ mode: PanelMode; toggle?: () => void; editing: boolean }>({ mode: 'all', editing: false });
 const usePanelMode = () => React.useContext(ModeCtx).mode;
-/** The Edit (waveform) button flips the control surface between the pads and the sample page. */
+/** The Edit (waveform / knob) button: opens or closes the full-screen edit page. */
 const usePanelToggle = () => React.useContext(ModeCtx).toggle;
-let lastPanelMode: PanelMode = 'pads';
+const usePanelEditing = () => React.useContext(ModeCtx).editing;
 
-export function InstrumentPanel({ split = false }: { split?: boolean }) {
-  const [m, setM] = useState<PanelMode>(lastPanelMode);
-  const mode: PanelMode = split ? m : 'all';
-  const toggle = () =>
-    setM((x) => {
-      lastPanelMode = x === 'pads' ? 'sample' : 'pads';
-      return lastPanelMode;
-    });
+/**
+ * split: the control surface (function buttons and pads only). editing: the full-screen edit
+ * page (sample screen, tools, strip and pads), opened by the Edit button. onToggleEdit opens /
+ * closes it.
+ */
+export function InstrumentPanel({ split = false, editing = false, onToggleEdit }: { split?: boolean; editing?: boolean; onToggleEdit?: () => void }) {
+  const mode: PanelMode = split ? 'pads' : 'all';
+  const toggle = onToggleEdit;
   const { project, selectedTrackId } = useStore();
   const track = project.tracks.find((t) => t.id === selectedTrackId);
   if (!track) return <Text style={styles.empty}>Select a track on the Tracks tab.</Text>;
   return (
-    <ModeCtx.Provider value={{ mode, toggle }}>
+    <ModeCtx.Provider value={{ mode, toggle, editing }}>
     <View style={{ flex: 1 }}>
       {mode !== 'pads' ? <View style={styles.title}>
         <View style={[styles.dot, { backgroundColor: track.color }]} />
@@ -62,8 +64,14 @@ export function InstrumentPanel({ split = false }: { split?: boolean }) {
 function SamplerPanel({ track }: { track: Track }) {
   const mode = usePanelMode();
   const toggle = usePanelToggle();
+  const editingPage = usePanelEditing();
   const { updateTrack, update, beginGesture, endGesture } = useStore();
-  const [selected, setSelected] = useState(0);
+  // The selected pad is kept per track, so the pads and the edit page show the same one.
+  const [selected, setSelected0] = useState(remembered.get(`${track.id}:pad`) ?? 0);
+  const setSelected = (p: number) => {
+    remembered.set(`${track.id}:pad`, p);
+    setSelected0(p);
+  };
   const [loading, setLoading] = useState(false);
   const [editing, setEditing] = useState(false);
   const screenHelp = useHelp('Screen');
@@ -221,7 +229,7 @@ function SamplerPanel({ track }: { track: Track }) {
   const pads = (
     <PadGrid
       slot={track.slot}
-      style={{ width: landscape && mode === 'all' ? padSize : padW, height: landscape && mode === 'all' ? padSize : padArea.h, alignSelf: 'center' }}
+      style={{ width: mode === 'all' ? padSize : padW, height: mode === 'all' ? padSize : padArea.h, alignSelf: 'center' }}
       labels={track.pads.map((p) => p.label)}
       selectedPad={selected}
       // Sampler: pads with a sound glow in their color (MPC Sample), empty pads are dark.
@@ -404,7 +412,7 @@ function SamplerPanel({ track }: { track: Track }) {
       {/* ---- function buttons ---- */}
       <View style={[styles.funcs, styles.funcsOneRow]}>
         <MpcButton compact={landscape} label={loading ? 'LOADING' : 'LOAD'} onPress={load} disabled={loading} />
-        <MpcButton compact={landscape} label="SAMPLE EDIT" led={mode === 'sample'} onPress={() => (mode === 'all' ? setEditing(true) : toggle())} onLongPress={() => setEditing(true)} disabled={!hasSample && mode !== 'sample'} />
+        <MpcButton compact={landscape} label="SAMPLE EDIT" led={editingPage} onPress={() => (toggle ? toggle() : setEditing(true))} onLongPress={() => setEditing(true)} disabled={!hasSample && !editingPage} />
         <MpcButton compact={landscape} label="NOTE ON" led={pad.gate} onPress={() => setPad(selected, { gate: !pad.gate })} disabled={!hasSample} />
         <MpcButton compact={landscape} label="CHOKE" led={pad.mono} onPress={() => setPad(selected, { mono: !pad.mono })} disabled={!hasSample} />
         <MpcButton
@@ -468,6 +476,7 @@ const MIN_SLICE = 64; // frames
 function ChopPanel({ track, landscape }: { track: Track; landscape: boolean }) {
   const mode = usePanelMode();
   const toggle = usePanelToggle();
+  const editingPage = usePanelEditing();
   const { updateTrack, beginGesture, endGesture } = useStore();
   const screenHelp = useHelp('Screen');
   const chopTypeHelp = useHelp('Chop type');
@@ -476,7 +485,11 @@ function ChopPanel({ track, landscape }: { track: Track; landscape: boolean }) {
   const stored = track.chops ?? (track.chop ? [{ ...track.chop, src: 0 }] : []);
   const chops = stored.filter((c) => track.pads[c.src]?.label && c.version === track.pads[c.src].version);
   const groupOf = (p: number) => chops.find((c) => p >= c.src && p < c.src + c.markers.length);
-  const [cur0, setCur] = useState(0);
+  const [cur0, setCur0] = useState(remembered.get(`${track.id}:cur`) ?? 0);
+  const setCur = (p: number) => {
+    remembered.set(`${track.id}:cur`, p);
+    setCur0(p);
+  };
   const cur = cur0;
   const src = cur;
   const pad0 = track.pads[src];
@@ -511,7 +524,11 @@ function ChopPanel({ track, landscape }: { track: Track; landscape: boolean }) {
   }, [valid, src, pad0.label, frames]);
   const N = chop.markers.length;
   const hasSample = !!pad0.label && frames > 0;
-  const [sel, setSel] = useState(0);
+  const [sel, setSel0] = useState(remembered.get(`${track.id}:sel`) ?? 0);
+  const setSel = (k: number) => {
+    remembered.set(`${track.id}:sel`, k);
+    setSel0(k);
+  };
   const s = Math.min(sel, N - 1);
   const sliceStart = (i: number) => chop.markers[i];
   const sliceEnd = (i: number) => (i + 1 < N ? chop.markers[i + 1] : chop.end);
@@ -983,7 +1000,7 @@ function ChopPanel({ track, landscape }: { track: Track; landscape: boolean }) {
         {/* ---- function buttons ---- */}
         <View style={[styles.funcs, styles.funcs4]}>
           <MpcButton compact={landscape} label={loading ? 'LOADING' : 'LOAD'} onPress={load} disabled={loading} />
-          {mode !== 'all' ? <MpcButton label="SAMPLE EDIT" led={mode === 'sample'} onPress={toggle} /> : null}
+          {toggle ? <MpcButton label="SAMPLE EDIT" led={editingPage} onPress={toggle} /> : null}
           <MpcButton compact={landscape} label="NOTE ON" led={!!sp.gate} disabled={!hasSample} onPress={() => setPadAt(src + s, { gate: !sp.gate })} />
           <MpcButton compact={landscape} label="CHOKE" led={!!sp.mono} disabled={!hasSample} onPress={() => setPadAt(src + s, { mono: !sp.mono })} />
           <MpcButton compact={landscape} label="CLEAR" disabled={!hasSample || N < 2} onPress={() => { stop(); setSel(0); commit({ type: 'manual', markers: [chop.markers[0]] }); }} />
@@ -992,23 +1009,23 @@ function ChopPanel({ track, landscape }: { track: Track; landscape: boolean }) {
 
       {/* ---- pads ---- */}
       {mode !== 'sample' ? (
-        <ChopPads track={track} selected={src + s} badges={badges} lightColors={lightColors} lightModes={lightModes} onPadDown={onPadDown} onPadUp={onPadUp} landscape={landscape && mode === 'all'} />
+        <ChopPads track={track} selected={src + s} badges={badges} lightColors={lightColors} lightModes={lightModes} onPadDown={onPadDown} onPadUp={onPadUp} landscape={landscape && mode === 'all'} square={mode === 'all'} />
       ) : null}
     </View>
   );
 }
 
-function ChopPads(props: { track: Track; selected: number; badges: string[]; lightColors: string[]; lightModes: number[]; onPadDown: (p: number) => void; onPadUp: (p: number) => void; landscape: boolean }) {
+function ChopPads(props: { track: Track; selected: number; badges: string[]; lightColors: string[]; lightModes: number[]; onPadDown: (p: number) => void; onPadUp: (p: number) => void; landscape: boolean; square?: boolean }) {
   const [area, setArea] = useState({ w: 0, h: 0 });
   const padsHelp = useHelp('Pads');
   const size = Math.max(0, Math.min(area.w, area.h));
-  const w = props.landscape ? size : area.w;
+  const w = props.landscape || props.square ? size : area.w;
   return (
     <View ref={padsHelp as never} style={styles.padArea} onLayout={(e) => setArea({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
       {size > 0 ? (
         <PadGrid
           slot={props.track.slot}
-          style={{ width: w, height: props.landscape ? size : area.h, alignSelf: 'center' }}
+          style={{ width: w, height: props.landscape || props.square ? size : area.h, alignSelf: 'center' }}
           labels={props.track.pads.map((p) => p.label)}
           selectedPad={props.selected}
           lightColors={props.lightColors}
@@ -1232,6 +1249,7 @@ const WAVE_SHORT = ['Saw', 'Sqr', 'Tri', 'Sin'];
 function SynthPanel({ track }: { track: Track }) {
   const mode = usePanelMode();
   const toggle = usePanelToggle();
+  const editingPage = usePanelEditing();
   const { updateTrack, beginGesture, endGesture } = useStore();
   const [octave, setOctave] = useState(3); // lowest C shown = C3 (MIDI 48)
   const { width: winW, height: winH } = useWindowDimensions();
@@ -1281,10 +1299,10 @@ function SynthPanel({ track }: { track: Track }) {
   return (
     <Box style={styles.synth} {...(mode === 'sample' ? { contentContainerStyle: { gap: 8, paddingBottom: 12 } } : {})}>
       {/* Control surface: the knobs button flips between the keyboard and the sound's knobs. */}
-      {mode !== 'all' ? (
+      {toggle ? (
         <View style={[styles.funcs, styles.funcsOneRow, { paddingTop: 6 }]}>
           <View style={{ width: 64 }}>
-            <MpcButton label="SOUND" led={mode === 'sample'} onPress={toggle} />
+            <MpcButton label="SOUND" led={editingPage} onPress={toggle} />
           </View>
         </View>
       ) : null}
