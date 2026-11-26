@@ -121,6 +121,8 @@ export type KeyboardProps = ViewProps & {
   arpOctaves?: number;
   /** Notes lit from outside (e.g. a progression pad being played). */
   lit?: number[];
+  /** Notes held from outside (a progression pad): played like a key, through the strum and the arpeggiator. */
+  hold?: number[];
   /** A label per pitch class (12 entries, C … B; '' = none), shown on every key of that note (e.g. the progression's I, V, vi). */
   marks?: string[];
   /** Rows of keys (portrait: 2), each `octaves` wide, the higher ones on top. */

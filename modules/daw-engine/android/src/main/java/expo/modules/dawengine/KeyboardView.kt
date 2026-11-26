@@ -28,6 +28,17 @@ class KeyboardView(context: Context, appContext: AppContext) : ExpoView(context,
         invalidate()
       }
     }
+  /** Notes held from outside (a progression pad): played like a key (strum, arpeggiator) and lit. */
+  var hold: IntArray = IntArray(0)
+    set(value) {
+      if (field.contentEquals(value)) return
+      field = value
+      release(EXT)
+      if (value.isNotEmpty()) press(EXT, value[0], 0.85f, value)
+      invalidate()
+    }
+  private val EXT = -1
+
   /** Notes lit from outside (e.g. a progression pad being played). */
   var lit: IntArray = IntArray(0)
     set(value) {
@@ -325,9 +336,10 @@ class KeyboardView(context: Context, appContext: AppContext) : ExpoView(context,
   // Velocity: lower on the key = louder (within its row).
   private fun velocityAt(y: Float) = (0.45f + 0.55f * (rowAt(y).second / rowHeight().coerceAtLeast(1f))).coerceIn(0.1f, 1f)
 
-  private fun press(pointerId: Int, key: Int, velocity: Float) {
+  /** given: notes from outside (a progression pad) instead of the key's own notes. */
+  private fun press(pointerId: Int, key: Int, velocity: Float, given: IntArray? = null) {
     if (key !in 0..127) return
-    val notes = keyNotes(key)
+    val notes = given ?: keyNotes(key)
     if (arp != 0) {
       // Arpeggiator: the key's notes join the pattern instead of sounding together.
       pointerKey[pointerId] = key

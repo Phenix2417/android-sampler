@@ -107,7 +107,7 @@ export function GoPadGrid({ slot, labels, selectedPad = -1, onPadDown, onPadUp, 
 const WHITE_STEPS = [0, 2, 4, 5, 7, 9, 11];
 const HAS_BLACK = [true, true, false, true, true, true, false];
 
-export function GoKeyboard({ slot, baseNote, octaves = 2, style, scale, chord, chordSteps, strum = 0, arp = 0, arpStep, arpOctaves, arpPattern, rows = 1, lit: litFromProps, marks }: KeyboardProps) {
+export function GoKeyboard({ slot, baseNote, octaves = 2, style, scale, chord, chordSteps, strum = 0, arp = 0, arpStep, arpOctaves, arpPattern, rows = 1, lit: litFromProps, marks, hold }: KeyboardProps) {
   const t = useLocalTouches();
   // Each finger: the key it is on and the notes that key plays (a chord plays several).
   const fingers = useRef(new Map<string, { key: number; notes: number[]; played: number[]; timers: ReturnType<typeof setTimeout>[]; arp?: boolean }>());
@@ -158,8 +158,9 @@ export function GoKeyboard({ slot, baseNote, octaves = 2, style, scale, chord, c
     return whiteNote(Math.max(0, Math.min(whiteCount - 1, Math.floor(x / ww))));
   };
   const count = (n: number, d: number) => setHeld((p) => ({ ...p, [n]: Math.max(0, (p[n] ?? 0) + d) }));
-  const press = (id: string, key: number, vel: number) => {
-    const notes = keyNotes(key, scale, chord, chordSteps) ?? [];
+  // notes: given from outside (a progression pad) instead of the key's own notes.
+  const press = (id: string, key: number, vel: number, given?: number[]) => {
+    const notes = given ?? keyNotes(key, scale, chord, chordSteps) ?? [];
     const f = { key, notes, played: [] as number[], timers: [] as ReturnType<typeof setTimeout>[], arp: arpEng.on };
     fingers.current.set(id, f);
     if (f.arp) {
@@ -191,6 +192,13 @@ export function GoKeyboard({ slot, baseNote, octaves = 2, style, scale, chord, c
       count(n, -1);
     });
   };
+  // A progression pad held: its notes play like a key (strum, arpeggiator) and light.
+  const holdKey = (hold ?? []).join(',');
+  useEffect(() => {
+    release('ext');
+    if (hold && hold.length) press('ext', hold[0], 0.85, hold);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [holdKey]);
   // Velocity: lower on the key = louder (within its row).
   const vel = (y: number, h: number) => 0.45 + 0.55 * Math.min(1, ((y / (h / rows)) % 1) || 0);
   const ww = 100 / whiteCount;
