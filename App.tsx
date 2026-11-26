@@ -23,7 +23,7 @@ import { HelpArea, HelpOverlay, setHelpMode, useHelp, useHelpMode } from "./src/
 type Tab = "song" | "tracks" | "piano" | "mixer" | "instrument" | "pads";
 /** The screen is split: the main view on top (or left in landscape), the control surface below. */
 const MAIN: Tab[] = ["tracks", "piano", "song"];
-const CONTROL: Tab[] = ["pads", "instrument", "mixer"];
+const CONTROL: Tab[] = ["pads", "mixer"];
 type IconName = ComponentProps<typeof MaterialCommunityIcons>["name"];
 const TABS: { key: Tab; label: string; icon: IconName }[] = [
   { key: "tracks", label: "Tracks", icon: "view-agenda-outline" },
@@ -128,7 +128,7 @@ function App() {
               {tabs(CONTROL, control, setControl)}
               <View style={styles.content}>
                 <HelpArea k={`Page ${label(control)}`} style={{ flex: 1 }}>
-                  {control === "mixer" ? <Mixer /> : <InstrumentPanel mode={control === "pads" ? "pads" : "sample"} />}
+                  {control === "mixer" ? <Mixer /> : <InstrumentPanel split />}
                 </HelpArea>
                 {controlOpening ? <View style={styles.touchGuard} onStartShouldSetResponder={() => true} onResponderTerminationRequest={() => false} /> : null}
               </View>

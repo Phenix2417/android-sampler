@@ -24,15 +24,25 @@ import { openWebRecorder } from './WebRecorder';
  * selected pad carries over. 'all' shows everything (one page).
  */
 export type PanelMode = 'all' | 'pads' | 'sample';
-const ModeCtx = React.createContext<PanelMode>('all');
-const usePanelMode = () => React.useContext(ModeCtx);
+const ModeCtx = React.createContext<{ mode: PanelMode; toggle: () => void }>({ mode: 'all', toggle: () => {} });
+const usePanelMode = () => React.useContext(ModeCtx).mode;
+/** The Edit (waveform) button flips the control surface between the pads and the sample page. */
+const usePanelToggle = () => React.useContext(ModeCtx).toggle;
+let lastPanelMode: PanelMode = 'pads';
 
-export function InstrumentPanel({ mode = 'all' }: { mode?: PanelMode }) {
+export function InstrumentPanel({ split = false }: { split?: boolean }) {
+  const [m, setM] = useState<PanelMode>(lastPanelMode);
+  const mode: PanelMode = split ? m : 'all';
+  const toggle = () =>
+    setM((x) => {
+      lastPanelMode = x === 'pads' ? 'sample' : 'pads';
+      return lastPanelMode;
+    });
   const { project, selectedTrackId } = useStore();
   const track = project.tracks.find((t) => t.id === selectedTrackId);
   if (!track) return <Text style={styles.empty}>Select a track on the Tracks tab.</Text>;
   return (
-    <ModeCtx.Provider value={mode}>
+    <ModeCtx.Provider value={{ mode, toggle }}>
     <View style={{ flex: 1 }}>
       {mode !== 'pads' ? <View style={styles.title}>
         <View style={[styles.dot, { backgroundColor: track.color }]} />
@@ -51,6 +61,7 @@ export function InstrumentPanel({ mode = 'all' }: { mode?: PanelMode }) {
 
 function SamplerPanel({ track }: { track: Track }) {
   const mode = usePanelMode();
+  const toggle = usePanelToggle();
   const { updateTrack, update, beginGesture, endGesture } = useStore();
   const [selected, setSelected] = useState(0);
   const [loading, setLoading] = useState(false);
@@ -393,7 +404,7 @@ function SamplerPanel({ track }: { track: Track }) {
       {/* ---- function buttons ---- */}
       <View style={[styles.funcs, styles.funcsOneRow]}>
         <MpcButton compact={landscape} label={loading ? 'LOADING' : 'LOAD'} onPress={load} disabled={loading} />
-        <MpcButton compact={landscape} label="SAMPLE EDIT" onPress={() => setEditing(true)} disabled={!hasSample} />
+        <MpcButton compact={landscape} label="SAMPLE EDIT" led={mode === 'sample'} onPress={() => (mode === 'all' ? setEditing(true) : toggle())} onLongPress={() => setEditing(true)} disabled={!hasSample && mode !== 'sample'} />
         <MpcButton compact={landscape} label="NOTE ON" led={pad.gate} onPress={() => setPad(selected, { gate: !pad.gate })} disabled={!hasSample} />
         <MpcButton compact={landscape} label="CHOKE" led={pad.mono} onPress={() => setPad(selected, { mono: !pad.mono })} disabled={!hasSample} />
         <MpcButton
@@ -456,6 +467,7 @@ const MIN_SLICE = 64; // frames
  */
 function ChopPanel({ track, landscape }: { track: Track; landscape: boolean }) {
   const mode = usePanelMode();
+  const toggle = usePanelToggle();
   const { updateTrack, beginGesture, endGesture } = useStore();
   const screenHelp = useHelp('Screen');
   const chopTypeHelp = useHelp('Chop type');
@@ -971,6 +983,7 @@ function ChopPanel({ track, landscape }: { track: Track; landscape: boolean }) {
         {/* ---- function buttons ---- */}
         <View style={[styles.funcs, styles.funcs4]}>
           <MpcButton compact={landscape} label={loading ? 'LOADING' : 'LOAD'} onPress={load} disabled={loading} />
+          {mode !== 'all' ? <MpcButton label="SAMPLE EDIT" led={mode === 'sample'} onPress={toggle} /> : null}
           <MpcButton compact={landscape} label="NOTE ON" led={!!sp.gate} disabled={!hasSample} onPress={() => setPadAt(src + s, { gate: !sp.gate })} />
           <MpcButton compact={landscape} label="CHOKE" led={!!sp.mono} disabled={!hasSample} onPress={() => setPadAt(src + s, { mono: !sp.mono })} />
           <MpcButton compact={landscape} label="CLEAR" disabled={!hasSample || N < 2} onPress={() => { stop(); setSel(0); commit({ type: 'manual', markers: [chop.markers[0]] }); }} />
@@ -1181,15 +1194,17 @@ const MPC_ICON: Record<string, React.ComponentProps<typeof MaterialCommunityIcon
   CHOKE: 'volume-variant-off',
   CLEAR: 'broom',
   KIT: 'view-grid-outline',
+  SOUND: 'knob',
 };
 
-function MpcButton({ label, onPress, disabled, led }: { label: string; onPress: () => void; disabled?: boolean; led?: boolean; compact?: boolean }) {
+function MpcButton({ label, onPress, onLongPress, disabled, led }: { label: string; onPress: () => void; onLongPress?: () => void; disabled?: boolean; led?: boolean; compact?: boolean }) {
   const key = label === 'LOADING' ? 'LOAD' : label === 'EDIT' ? 'SAMPLE EDIT' : label;
   const ref = useHelp(key);
   return (
     <Pressable
       ref={ref as never}
       onPress={onPress}
+      onLongPress={onLongPress}
       disabled={disabled}
       hitSlop={4}
       accessibilityRole="button"
@@ -1216,6 +1231,7 @@ const WAVE_SHORT = ['Saw', 'Sqr', 'Tri', 'Sin'];
 
 function SynthPanel({ track }: { track: Track }) {
   const mode = usePanelMode();
+  const toggle = usePanelToggle();
   const { updateTrack, beginGesture, endGesture } = useStore();
   const [octave, setOctave] = useState(3); // lowest C shown = C3 (MIDI 48)
   const { width: winW, height: winH } = useWindowDimensions();
@@ -1264,6 +1280,14 @@ function SynthPanel({ track }: { track: Track }) {
   const Box = mode === 'sample' ? ScrollView : View;
   return (
     <Box style={styles.synth} {...(mode === 'sample' ? { contentContainerStyle: { gap: 8, paddingBottom: 12 } } : {})}>
+      {/* Control surface: the knobs button flips between the keyboard and the sound's knobs. */}
+      {mode !== 'all' ? (
+        <View style={[styles.funcs, styles.funcsOneRow, { paddingTop: 6 }]}>
+          <View style={{ width: 64 }}>
+            <MpcButton label="SOUND" led={mode === 'sample'} onPress={toggle} />
+          </View>
+        </View>
+      ) : null}
       {mode !== 'pads' ? (<>
       <View style={[styles.synthTop, landscape && { flexWrap: 'nowrap' }]}>
         {SYNTH_PRESETS.map((p) => (

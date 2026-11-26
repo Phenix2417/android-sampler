@@ -3,7 +3,8 @@ export const HELP: Record<string, { title: string; text: string }> = {
   // ---- app ----
   'Tab Tracks': { title: 'Tracks', text: 'All tracks of the current pattern, one lane each. Tap a part to select its track, double-tap to open it in the piano roll.' },
   'Tab Piano roll': { title: 'Piano roll', text: 'Edit the notes of the selected track in this pattern. Tap to add a note, drag to move or stretch it, tap a note for its settings.' },
-  'Tab Pads': { title: 'Pads', text: 'Play the selected track: its pads (Drums, Sampler) or keyboard (Synth), with the pad buttons above.' },
+  'Tab Pads': { title: 'Pads', text: 'Play the selected track: its pads (Drums, Sampler) or keyboard (Synth). The waveform button opens the sample page (screen, tools, strip); the knob button a synth’s knobs.' },
+  SOUND: { title: 'Sound', text: 'Shows the synth’s knobs instead of the keyboard; tap again for the keyboard.' },
   'Tab Instrument': { title: 'Instrument', text: 'The selected track’s sound: the sample screen, its tools and the touch strip (Drums, Sampler), knobs for synths, recording for audio tracks.' },
   'Tab Mixer': { title: 'Mixer', text: 'Volume, pan, mute and solo for every track, and the selected track’s effects (filter, delay, reverb).' },
   'Tab Song': { title: 'Song', text: 'Chain patterns into a song, each step with a repeat count. Turn SONG on in the transport bar to play it.' },
@@ -56,7 +57,7 @@ export const HELP: Record<string, { title: string; text: string }> = {
   Extract: { title: 'Extract', text: 'Copies the selected slice to the first empty pad as its own sample. The chop stays as it is.' },
   Erase: { title: 'Erase', text: 'While lit, tapping a slice pad removes that slice (it joins the one before). On slice 1 it cuts that part away: its pad empties and the other slices keep their pads and marks. With one slice left, the sample is erased.' },
   LOAD: { title: 'Load', text: 'Loads an audio file onto the selected pad.' },
-  'SAMPLE EDIT': { title: 'Sample edit', text: 'Opens the trim editor for the selected pad.' },
+  'SAMPLE EDIT': { title: 'Sample page', text: 'Shows the selected pad’s sample page (waveform, Start / End, Level, Tune, the touch strip) instead of the pads; tap again for the pads. Hold it for the trim editor.' },
   EDIT: { title: 'Sample edit', text: 'Opens the trim editor for the selected pad.' },
   'NOTE ON': { title: 'Note on', text: 'When lit, the pad plays only while you hold it. Off: a tap plays the whole sound (one-shot).' },
   CHOKE: { title: 'Choke', text: 'Pads with CHOKE on cut each other off, like open and closed hi-hats. A pad always cuts its own previous hit.' },
