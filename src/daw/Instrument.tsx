@@ -1208,7 +1208,7 @@ const MPC_ICON: Record<string, React.ComponentProps<typeof MaterialCommunityIcon
   SCALE: 'stairs-up',
   CHORD: 'layers-triple-outline',
   ARP: 'chart-line-variant',
-  PROG: 'view-grid-plus-outline',
+  PROG: 'view-grid-outline',
 };
 
 /** text: shown beside the icon (e.g. the current scale / chord). */

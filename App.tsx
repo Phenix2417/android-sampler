@@ -1,5 +1,6 @@
 import { A, isDark, themed, useScheme } from './src/theme';
 import { MaterialCommunityIcons } from "@expo/vector-icons";
+import Svg, { Circle, Line, Rect } from "react-native-svg";
 import { StatusBar } from "expo-status-bar";
 import { NavigationBar } from "expo-navigation-bar";
 import { ComponentProps, useEffect, useState } from "react";
@@ -28,7 +29,7 @@ type IconName = ComponentProps<typeof MaterialCommunityIcons>["name"];
 const TABS: { key: Tab; label: string; icon: IconName }[] = [
   { key: "tracks", label: "Tracks", icon: "view-agenda-outline" },
   { key: "piano", label: "Piano roll", icon: "piano" },
-  { key: "pads", label: "Pads", icon: "view-grid-outline" },
+  { key: "pads", label: "Pads", icon: "piano" /* drawn as a synthesizer: SynthIcon */ },
   { key: "instrument", label: "Instrument", icon: "knob" },
   { key: "mixer", label: "Mixer", icon: "tune-vertical" },
   { key: "song", label: "Song", icon: "playlist-music" },
@@ -184,6 +185,25 @@ function useJustOpened(key: string) {
   return on;
 }
 
+/** The instrument tab's icon: a little synthesizer (knobs over a keyboard). */
+function SynthIcon({ size, color }: { size: number; color: string }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24">
+      <Rect x={1.5} y={4} width={21} height={16} rx={2.5} stroke={color} strokeWidth={1.8} fill="none" />
+      <Circle cx={6} cy={8.3} r={1.5} fill={color} />
+      <Circle cx={10.5} cy={8.3} r={1.5} fill={color} />
+      <Rect x={14} y={7.4} width={5.5} height={1.8} rx={0.9} fill={color} />
+      <Line x1={1.5} y1={11.5} x2={22.5} y2={11.5} stroke={color} strokeWidth={1.4} />
+      <Line x1={6.75} y1={11.5} x2={6.75} y2={20} stroke={color} strokeWidth={1.2} />
+      <Line x1={12} y1={11.5} x2={12} y2={20} stroke={color} strokeWidth={1.2} />
+      <Line x1={17.25} y1={11.5} x2={17.25} y2={20} stroke={color} strokeWidth={1.2} />
+      <Rect x={5.3} y={11.5} width={2.9} height={4.6} fill={color} />
+      <Rect x={10.55} y={11.5} width={2.9} height={4.6} fill={color} />
+      <Rect x={15.8} y={11.5} width={2.9} height={4.6} fill={color} />
+    </Svg>
+  );
+}
+
 function TabButton({ t, on, onPress }: { t: (typeof TABS)[number]; on: boolean; onPress: () => void }) {
   const ref = useHelp(`Tab ${t.label}`);
   return (
@@ -195,7 +215,7 @@ function TabButton({ t, on, onPress }: { t: (typeof TABS)[number]; on: boolean; 
       accessibilityLabel={t.label}
       accessibilityState={{ selected: on }}
     >
-      <MaterialCommunityIcons name={t.icon} size={24} color={on ? C.text : C.dim} />
+      {t.key === "pads" ? <SynthIcon size={26} color={on ? C.text : C.dim} /> : <MaterialCommunityIcons name={t.icon} size={24} color={on ? C.text : C.dim} />}
     </Pressable>
   );
 }
