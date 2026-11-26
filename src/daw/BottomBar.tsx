@@ -247,6 +247,90 @@ export function BarMenu({ label, value, options, onPick, current = value, list =
 
 export const BarSpacer = () => <View style={{ flex: 1 }} />;
 
+/**
+ * Edit: one button for the part's edit tools. A tap opens them in a bubble right above it:
+ * Quantize and Clear (asks once more before erasing).
+ */
+export function BarEdit({ onQuantize, clearWhat, onClear }: { onQuantize: () => void; clearWhat: string; onClear: () => void }) {
+  type Measurable = { measureInWindow: (cb: (x: number, y: number, w: number, h: number) => void) => void };
+  const help = useHelp('Edit');
+  const btn = useRef<Measurable | null>(null);
+  const scrim = useRef<Measurable | null>(null);
+  const [btnAt, setBtnAt] = useState<{ x: number; y: number; w: number } | null>(null);
+  const [box, setBox] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
+  const [open, setOpen] = useState(false);
+  const [confirm, setConfirm] = useState(false);
+  const bw = 260;
+  const at = btnAt && box ? { left: Math.max(8, Math.min(box.w - bw - 8, btnAt.x - box.x - 12)), bottom: box.h - (btnAt.y - box.y) + 8, tail: btnAt.x - box.x + btnAt.w / 2 } : null;
+  const close = () => {
+    setOpen(false);
+    setConfirm(false);
+  };
+  return (
+    <>
+      <Pressable
+        ref={((n: Measurable | null) => {
+          btn.current = n;
+          help(n);
+        }) as never}
+        hitSlop={4}
+        accessibilityRole="button"
+        accessibilityLabel="Edit"
+        onPress={() => {
+          setBox(null);
+          btn.current?.measureInWindow((x, y, w) => setBtnAt({ x, y, w }));
+          setOpen(true);
+        }}
+        style={({ pressed }) => [styles.erase, pressed && { opacity: 0.6 }]}
+      >
+        <MaterialCommunityIcons name="tune-variant" size={20} color={C.text} />
+        <MenuArrow />
+      </Pressable>
+      <Modal visible={open} transparent animationType="fade" onRequestClose={close}>
+        <Pressable
+          ref={scrim as never}
+          style={styles.scrim}
+          onPress={close}
+          onLayout={(e) => {
+            const { width: w, height: h } = e.nativeEvent.layout;
+            scrim.current?.measureInWindow((x, y) => setBox({ x, y, w, h }));
+          }}
+        >
+          <View style={[styles.bubble, { width: bw }, at ? { left: at.left, bottom: at.bottom } : { opacity: 0 }]}>
+            <View style={[styles.bubbleRow, { justifyContent: 'flex-start' }]}>
+              <Pressable
+                accessibilityLabel="Quantize"
+                onPress={() => {
+                  close();
+                  onQuantize();
+                }}
+                style={({ pressed }) => [styles.bBtn, { flex: 1 }, pressed && { opacity: 0.6 }]}
+              >
+                <MaterialCommunityIcons name="format-align-justify" size={16} color={C.text} />
+                <Text style={styles.bBtnText}>Quantize</Text>
+              </Pressable>
+              <Pressable
+                accessibilityLabel={confirm ? 'Confirm erase' : 'Clear notes'}
+                onPress={() => {
+                  if (!confirm) return setConfirm(true);
+                  close();
+                  onClear();
+                }}
+                style={({ pressed }) => [styles.bBtn, { flex: 1 }, confirm && styles.bBtnErase, pressed && { opacity: 0.6 }]}
+              >
+                <MaterialCommunityIcons name="eraser" size={16} color={confirm ? A('#fff') : A('#ff8a80')} />
+                <Text style={[styles.bBtnText, confirm && { color: A('#fff') }]}>{confirm ? 'Erase?' : 'Clear'}</Text>
+              </Pressable>
+            </View>
+            {confirm ? <Text style={styles.menuTitle}>Tap Erase? again to erase {clearWhat}.</Text> : null}
+          </View>
+          {at ? <View style={[styles.tail, { left: at.tail - 8, bottom: at.bottom - 8 }]} /> : null}
+        </Pressable>
+      </Modal>
+    </>
+  );
+}
+
 const styles = themed(() => StyleSheet.create({
   barWrap: { backgroundColor: C.panel, borderTopWidth: 1, borderTopColor: C.line },
   bar: { flexGrow: 1, flexDirection: 'row', alignItems: 'center', gap: 4, padding: 6, minHeight: 52 },

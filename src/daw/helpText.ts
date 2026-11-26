@@ -158,5 +158,6 @@ export const HELP: Record<string, { title: string; text: string }> = {
   'Octave up': { title: 'Octave up', text: 'Moves the keyboard one octave higher.' },
   Grid: { title: 'Grid', text: 'Note grid size: tap for the list (1/4, 1/8, 1/16, 1/32). New notes and dragging snap to it.' },
   Quantize: { title: 'Quantize', text: 'Moves every note of this part onto the grid.' },
+  Edit: { title: 'Edit', text: 'Edit tools for this part: tap for the bubble. Quantize moves every note onto the grid; Clear erases this track\u2019s notes (tap twice).' },
   'Part length (bars)': { title: 'Part length', text: 'How many bars the selected track’s part is in this pattern: tap for the list. Notes past the end are kept, just not played.' },
 };
