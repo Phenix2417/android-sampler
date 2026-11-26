@@ -73,7 +73,7 @@ export type Track = {
   solo: boolean;
   armed: boolean;
   /** MIDI out tracks: where the notes go (device by name, so it survives restarts); channel 0-15. */
-  midi?: { device: string | null; port: number; channel: number };
+  midi?: { device: string | null; port: number; channel: number; /** the destination app's icon (data URI) */ icon?: string };
   /** Audio tracks: record from the microphone or from what other apps play. */
   inputSource?: 'mic' | 'phone' | 'browser';
   fx: Fx;

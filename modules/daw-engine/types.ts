@@ -31,7 +31,7 @@ export type RecordResult = {
 };
 
 /** A MIDI destination: another app's synth (virtual), or a USB / Bluetooth device. */
-export type MidiDevice = { name: string; ports: string[]; kind: 'virtual' | 'usb' | 'bluetooth' | 'other' };
+export type MidiDevice = { name: string; ports: string[]; kind: 'virtual' | 'usb' | 'bluetooth' | 'other'; /** the app's icon (data URI), virtual devices only */ icon?: string };
 
 export type RecordSource = 'none' | 'mic' | 'phone';
 

@@ -1,3 +1,4 @@
+import { TrackIcon } from "./TrackIcon";
 import { TYPE_ICON } from "./trackIcons";
 import { A, themed } from '../theme';
 import { BarErase, BarLength, BarPattern, BarSpacer, BottomBar } from "./BottomBar";
@@ -379,7 +380,7 @@ export function Tracks({
           {menuTrack ? (
             <View style={styles.menu} onStartShouldSetResponder={() => true}>
               <View style={styles.menuHead}>
-                <MaterialCommunityIcons name={TYPE_ICON[menuTrack.type]} size={20} color={menuTrack.color} />
+                <TrackIcon track={menuTrack} size={20} color={menuTrack.color} />
                 {renaming ? (
                   <TextInput
                     autoFocus
@@ -501,7 +502,7 @@ function Header({
           ) : null}
           {/* The instrument: tap for the track menu (replace, rename, colour, duplicate, delete). */}
           <HelpPressable help="Track menu" onPress={onMenu} accessibilityLabel={`${track.name} menu`} style={[styles.hb, styles.hbInst]}>
-            <MaterialCommunityIcons name={TYPE_ICON[track.type]} size={15} color={track.color} />
+            <TrackIcon track={track} size={15} color={track.color} />
           </HelpPressable>
         </View>
       </View>

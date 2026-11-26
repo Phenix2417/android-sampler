@@ -2,6 +2,11 @@ package expo.modules.dawengine
 
 import android.content.Context
 import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.util.Base64
+import java.io.ByteArrayOutputStream
 import android.media.midi.MidiDevice
 import android.media.midi.MidiDeviceInfo
 import android.media.midi.MidiInputPort
@@ -34,6 +39,29 @@ object MidiOut {
       ?: listOfNotNull(p.getString(MidiDeviceInfo.PROPERTY_MANUFACTURER), p.getString(MidiDeviceInfo.PROPERTY_PRODUCT)).joinToString(" ").ifEmpty { "MIDI device ${info.id}" }
   }
 
+  private val icons = ConcurrentHashMap<String, String>()  // package -> data URI
+
+  /** The app behind a virtual MIDI device: its launcher icon as a PNG data URI (null for hardware). */
+  @Suppress("DEPRECATION")
+  private fun iconOf(ctx: Context, info: MidiDeviceInfo): String? {
+    if (info.type != MidiDeviceInfo.TYPE_VIRTUAL) return null
+    val svc = info.properties.getParcelable<ServiceInfo>(MidiDeviceInfo.PROPERTY_SERVICE_INFO) ?: return null
+    val pkg = svc.packageName ?: return null
+    icons[pkg]?.let { return it }
+    return try {
+      val d = ctx.packageManager.getApplicationIcon(pkg)
+      val size = 96
+      val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+      d.setBounds(0, 0, size, size)
+      d.draw(Canvas(bmp))
+      val out = ByteArrayOutputStream()
+      bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
+      ("data:image/png;base64," + Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)).also { icons[pkg] = it }
+    } catch (_: Exception) {
+      null
+    }
+  }
+
   @Suppress("DEPRECATION")
   private fun infos(m: MidiManager): List<MidiDeviceInfo> = m.devices.filter { it.inputPortCount > 0 }
 
@@ -42,8 +70,9 @@ object MidiOut {
     val m = manager(ctx) ?: return emptyList()
     return infos(m).map { info ->
       val inPorts = info.ports.filter { it.type == android.media.midi.MidiDeviceInfo.PortInfo.TYPE_INPUT }.sortedBy { it.portNumber }
-      mapOf(
+      listOfNotNull(
         "name" to nameOf(info),
+        iconOf(ctx, info)?.let { "icon" to it },
         "ports" to inPorts.map { it.name.ifEmpty { "Port ${it.portNumber + 1}" } },
         "kind" to when (info.type) {
           MidiDeviceInfo.TYPE_VIRTUAL -> "virtual"
@@ -51,7 +80,7 @@ object MidiOut {
           MidiDeviceInfo.TYPE_BLUETOOTH -> "bluetooth"
           else -> "other"
         },
-      )
+      ).toMap()
     }
   }
 

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'r
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import React from 'react';
 import Svg, { Rect } from 'react-native-svg';
-import { PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Image, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { Daw, IS_EXPO_GO, Keyboard, MidiDevice, PAD_BASE_NOTE, PadGrid, useEngineCacheVersion } from '../../modules/daw-engine';
 import { detectTransients } from '../chop';
@@ -1394,14 +1394,20 @@ export function MidiOutPage({ track, bare }: { track: Track; bare?: boolean }) {
   const refresh = () => setDevices(Daw.midiDevices?.() ?? []);
   const m = track.midi ?? { device: null, port: 0, channel: 0 };
   const set = (x: Partial<typeof m>) => updateTrack(track.id, (t) => ({ ...t, midi: { ...m, ...x } }));
+  // Keep the saved app icon fresh (the app may have been updated).
+  useEffect(() => {
+    const d = devices.find((x) => x.name === m.device);
+    if (d && d.icon !== m.icon) set({ icon: d.icon });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [devices]);
   const missing = m.device !== null && !devices.some((d) => d.name === m.device);
   const test = () => {
     Daw.noteOn(track.slot, 60, 0.8);
     setTimeout(() => Daw.noteOff(track.slot, 60), 400);
   };
-  const row = (key: string, icon: React.ComponentProps<typeof MaterialCommunityIcons>['name'], name: string, on: boolean, onPress: () => void, dim = false) => (
+  const row = (key: string, icon: React.ComponentProps<typeof MaterialCommunityIcons>['name'], name: string, on: boolean, onPress: () => void, dim = false, image?: string) => (
     <Pressable key={key} onPress={onPress} accessibilityLabel={`MIDI out ${name}`} style={[styles.midiRow, on && { borderColor: C.accent }]}>
-      <MaterialCommunityIcons name={icon} size={20} color={on ? C.accent : C.dim} />
+      {image ? <Image source={{ uri: image }} style={styles.midiApp} /> : <MaterialCommunityIcons name={icon} size={20} color={on ? C.accent : C.dim} />}
       <Text style={[styles.midiName, dim && { color: C.dim }]} numberOfLines={1}>{name}</Text>
       {on ? <MaterialCommunityIcons name="check" size={18} color={C.accent} /> : null}
     </Pressable>
@@ -1415,7 +1421,9 @@ export function MidiOutPage({ track, bare }: { track: Track; bare?: boolean }) {
         <Button small label="Test" help="MIDI out" onPress={test} />
       </View>
       {row('none', 'close', 'Nowhere', m.device === null, () => set({ device: null }))}
-      {devices.map((d) => row(d.name, MIDI_KIND_ICON[d.kind] ?? 'midi-port', d.name, m.device === d.name, () => set({ device: d.name, port: 0 })))}
+      {devices.map((d) => row(d.name, MIDI_KIND_ICON[d.kind] ?? 'midi-port', d.name, m.device === d.name, () =>
+            // A default name (or the last app's) becomes the app / device name.
+            updateTrack(track.id, (t) => ({ ...t, name: /^MIDI \d+$/.test(t.name) || t.name === m.device ? d.name.slice(0, 24) : t.name, midi: { ...m, device: d.name, port: 0, icon: d.icon } })), false, d.icon))}
       {missing ? row('missing', 'alert-circle-outline', `${m.device} (not found)`, true, refresh, true) : null}
       {(() => {
         const ports = devices.find((d) => d.name === m.device)?.ports ?? [];
@@ -2054,6 +2062,7 @@ const styles = themed(() => StyleSheet.create({
   midiHead: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   midiTitle: { flex: 1, color: C.text, fontSize: 15, fontWeight: '700' },
   midiRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, height: 46, borderRadius: 10, borderWidth: 1.5, borderColor: 'transparent', backgroundColor: C.panel },
+  midiApp: { width: 24, height: 24, borderRadius: 5 },
   midiName: { flex: 1, color: C.text, fontSize: 14, fontWeight: '600' },
   midiLabel: { color: C.dim, fontSize: 12, fontWeight: '600' },
   midiChannels: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },

@@ -10,8 +10,7 @@ const D = defaultFx();
 import { useStore } from './store';
 import { useHelp } from './help';
 import { MidiOutPage } from './Instrument';
-import { TYPE_ICON } from './trackIcons';
-import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { TrackIcon } from './TrackIcon';
 
 const DELAY_TIMES = [
   { label: '1/16', beats: 0.25 },
@@ -95,7 +94,7 @@ function Strip({ track, selected, onSelect, faderH }: { track: Track; selected: 
     <Pressable ref={stripHelp as never} onPress={onSelect} style={[styles.strip, selected && styles.stripSel]}>
       <View style={[styles.colorTop, { backgroundColor: track.color }]} />
       <View style={styles.nameRow}>
-        <MaterialCommunityIcons name={TYPE_ICON[track.type]} size={13} color={track.color} />
+        <TrackIcon track={track} size={13} color={track.color} />
         <Text style={[styles.name, { marginTop: 0, flexShrink: 1 }]} numberOfLines={1}>
           {track.name}
         </Text>

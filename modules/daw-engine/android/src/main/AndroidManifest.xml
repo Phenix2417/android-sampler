@@ -6,6 +6,13 @@
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
   <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+  <!-- MIDI out tracks: see other apps' MIDI synths (their names and icons) on Android 11+ -->
+  <queries>
+    <intent>
+      <action android:name="android.media.midi.MidiDeviceService" />
+    </intent>
+  </queries>
+
   <application>
     <service
       android:name="expo.modules.dawengine.CaptureService"
