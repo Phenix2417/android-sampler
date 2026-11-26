@@ -1,3 +1,4 @@
+import { TYPE_ICON } from "./trackIcons";
 import { A, themed } from '../theme';
 import { BarErase, BarLength, BarPattern, BarSpacer, BottomBar } from "./BottomBar";
 import { HelpPressable, useHelp } from "./help";
@@ -441,14 +442,6 @@ export function Tracks({
   );
 }
 
-/** Each kind of track's instrument icon (track headers, track menu). */
-const TYPE_ICON: Record<TrackType, React.ComponentProps<typeof MaterialCommunityIcons>["name"]> = {
-  drum: "grid",
-  sampler: "content-cut",
-  synth: "sine-wave",
-  audio: "microphone",
-  midi: "midi-port",
-};
 const TYPES: [TrackType, string][] = [
   ["drum", "Drums"],
   ["sampler", "Sampler"],

@@ -1388,7 +1388,7 @@ function customChord(notes: number[], keyRoot: number, steps: number[]) {
 
 const MIDI_KIND_ICON: Record<string, React.ComponentProps<typeof MaterialCommunityIcons>['name']> = { virtual: 'application', usb: 'usb', bluetooth: 'bluetooth', other: 'midi-port' };
 /** MIDI out track: the app or device its notes go to, and the channel. */
-function MidiOutPage({ track }: { track: Track }) {
+export function MidiOutPage({ track, bare }: { track: Track; bare?: boolean }) {
   const { updateTrack } = useStore();
   const [devices, setDevices] = useState<MidiDevice[]>(() => Daw.midiDevices?.() ?? []);
   const refresh = () => setDevices(Daw.midiDevices?.() ?? []);
@@ -1406,8 +1406,9 @@ function MidiOutPage({ track }: { track: Track }) {
       {on ? <MaterialCommunityIcons name="check" size={18} color={C.accent} /> : null}
     </Pressable>
   );
+  const Box = bare ? View : ScrollView;
   return (
-    <ScrollView style={styles.synth} contentContainerStyle={{ gap: 8, paddingTop: 10, paddingBottom: 12 }}>
+    <Box {...(bare ? { style: { gap: 8 } } : { style: styles.synth, contentContainerStyle: { gap: 8, paddingTop: 10, paddingBottom: 12 } })}>
       <View style={styles.midiHead}>
         <Text style={styles.midiTitle}>Send notes to</Text>
         <Button small label="Refresh" help="MIDI out" onPress={refresh} />
@@ -1440,7 +1441,7 @@ function MidiOutPage({ track }: { track: Track }) {
             ? 'Nothing takes MIDI in right now. Open the synth app (it has to offer MIDI input), or plug in a USB / Bluetooth MIDI device, then tap Refresh.'
             : 'The other app makes the sound: keep it open in the background. Its audio does not go through this mixer.'}
       </Text>
-    </ScrollView>
+    </Box>
   );
 }
 

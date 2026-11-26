@@ -9,6 +9,9 @@ import { defaultFx, Fx, Track } from './model';
 const D = defaultFx();
 import { useStore } from './store';
 import { useHelp } from './help';
+import { MidiOutPage } from './Instrument';
+import { TYPE_ICON } from './trackIcons';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 
 const DELAY_TIMES = [
   { label: '1/16', beats: 0.25 },
@@ -74,7 +77,8 @@ export function Mixer({ part }: { part?: 'rack' | 'controls' } = {}) {
               }}
             />
           </View>
-          <FxEditor track={track} landscape={landscape} />
+          {/* MIDI out: no sound here, so its settings (where the notes go) instead of effects. */}
+          {track.type === 'midi' ? <MidiOutPage track={track} bare /> : <FxEditor track={track} landscape={landscape} />}
         </ScrollView>
       ) : null}
     </View>
@@ -90,9 +94,12 @@ function Strip({ track, selected, onSelect, faderH }: { track: Track; selected: 
   return (
     <Pressable ref={stripHelp as never} onPress={onSelect} style={[styles.strip, selected && styles.stripSel]}>
       <View style={[styles.colorTop, { backgroundColor: track.color }]} />
-      <Text style={styles.name} numberOfLines={1}>
-        {track.name}
-      </Text>
+      <View style={styles.nameRow}>
+        <MaterialCommunityIcons name={TYPE_ICON[track.type]} size={13} color={track.color} />
+        <Text style={[styles.name, { marginTop: 0, flexShrink: 1 }]} numberOfLines={1}>
+          {track.name}
+        </Text>
+      </View>
       <Text style={styles.small}>{db(track.volume)}</Text>
       <Fader height={faderH} value={track.volume} defaultValue={0.8} color={track.color} onStart={beginGesture} onEnd={endGesture} onChange={(v) => updateTrack(track.id, (t) => ({ ...t, volume: v }), false)} />
       <PanKnob value={track.pan} onStart={beginGesture} onEnd={endGesture} onChange={(pan) => updateTrack(track.id, (t) => ({ ...t, pan }), false)} />
@@ -184,6 +191,7 @@ const styles = themed(() => StyleSheet.create({
   master: { backgroundColor: A('#1f1f25') },
   colorTop: { position: 'absolute', top: 0, left: 0, right: 0, height: 4 },
   name: { color: C.text, fontSize: 12, fontWeight: '700', marginTop: 4 },
+  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 3, marginTop: 4, maxWidth: '100%' },
   small: { color: C.dim, fontSize: 10, fontVariant: ['tabular-nums'] },
   ms: { flexDirection: 'row', gap: 6 },
   msb: { width: 30, height: 26, borderRadius: 6, backgroundColor: C.raised, alignItems: 'center', justifyContent: 'center' },
