@@ -494,7 +494,7 @@ const styles = themed(() => StyleSheet.create({
   faderCap: { position: 'absolute', top: 2, width: 22, height: 32, borderRadius: 4, backgroundColor: A('#3a3b4299'), borderWidth: 1, borderColor: A('#ffffff40'), borderBottomWidth: 3, borderBottomColor: A('#1a1b1f'), alignItems: 'center', justifyContent: 'center', shadowColor: '#000', shadowOpacity: 0.4, shadowRadius: 3, shadowOffset: { width: 0, height: 2 }, elevation: 4 },
   faderCapLine: { width: 2, height: 18, borderRadius: 1, backgroundColor: C.accent },
   // See-through, like the old floating bar.
-  zoomFull: { width: 44, height: 44, alignSelf: 'flex-end', borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: A('#2a2a3166'), borderWidth: 1, borderColor: A('#ffffff26') },
+  zoomFull: { width: 44, height: 44, alignSelf: 'flex-end', borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   bBtnOn: { backgroundColor: C.accentDim },
   toggleText: { color: C.text, fontSize: 11, fontWeight: '800' },
   scrim: { flex: 1, backgroundColor: A('#0006') },
