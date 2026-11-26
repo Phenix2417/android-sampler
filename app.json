@@ -21,7 +21,26 @@
     },
     "plugins": [
       "expo-audio",
-      ["expo-navigation-bar", { "hidden": true }]
+      [
+        "expo-navigation-bar",
+        {
+          "hidden": true
+        }
+      ],
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "enableMinifyInReleaseBuilds": true,
+            "enableShrinkResourcesInReleaseBuilds": true,
+            "enablePngCrunchInReleaseBuilds": true,
+            "buildArchs": [
+              "arm64-v8a"
+            ],
+            "extraProguardRules": "-keep class expo.modules.dawengine.** { *; }"
+          }
+        }
+      ]
     ],
     "runtimeVersion": {
       "policy": "sdkVersion"
