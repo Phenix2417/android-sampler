@@ -1313,6 +1313,21 @@ function scaleMask(root: number, scale: number) {
 }
 
 
+/** A compact row of equal segments (one is on). dim: greyed, still tappable. */
+function Seg({ items, on, onPick, dim }: { items: string[]; on: number; onPick: (i: number) => void; dim?: boolean }) {
+  return (
+    <View style={[styles.seg, dim && { opacity: 0.45 }]}>
+      {items.map((it, i) => (
+        <Pressable key={it} accessibilityLabel={it} onPress={() => onPick(i)} style={[styles.segItem, i === on && styles.segOn]}>
+          <Text numberOfLines={1} style={[styles.segText, i === on && { color: '#fff' }]}>
+            {it}
+          </Text>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
 function Choice({ label, on, onPress, wide }: { label: string; on: boolean; onPress: () => void; wide?: boolean }) {
   return (
     <Pressable onPress={onPress} accessibilityLabel={label} style={({ pressed }) => [styles.choice, wide && styles.choiceWide, on && styles.choiceOn, pressed && { opacity: 0.6 }]}>
@@ -1443,55 +1458,51 @@ function SynthPanel({ track }: { track: Track }) {
           <Slider compact label="Strum" help="Strum" value={strum} min={0} max={200} step={5} defaultValue={0} format={(v) => (v ? `${Math.round(v)} ms` : 'Off')} onChange={(v) => setStrum(Math.round(v))} />
       </>
     ),
+    // Fits the top half without scrolling: compact segmented rows, then the pattern grid fills the rest.
     arp: (
-      <>
-        <Text style={styles.choiceTitle}>Arpeggiator</Text>
-        <View style={styles.choiceRow}>
-          {ARP_MODES.map((m, i) => (
-            <Choice key={m} label={m} on={arpSel.mode === i} onPress={() => setArpSel({ ...arpSel, mode: i })} />
-          ))}
+      <View style={styles.arpPage}>
+        <Seg items={ARP_MODES} on={arpSel.mode} onPick={(i) => setArpSel({ ...arpSel, mode: i })} />
+        <View style={styles.arpLine}>
+          <Text style={styles.segLabel}>Rate</Text>
+          <View style={{ flex: 1 }}>
+            <Seg items={ARP_RATES.map((r) => r.name)} on={arpSel.rate} onPick={(i) => setArpSel({ ...arpSel, rate: i, mode: arpSel.mode || 1 })} />
+          </View>
         </View>
-        <Text style={styles.choiceTitle}>{`Rate (at ${Math.round(bpm)} BPM)`}</Text>
-        <View style={styles.choiceRow}>
-          {ARP_RATES.map((r, i) => (
-            <Choice key={r.name} label={r.name} on={arpSel.rate === i} onPress={() => setArpSel({ ...arpSel, rate: i, mode: arpSel.mode || 1 })} />
-          ))}
+        {/* Octaves and steps (steps are for Custom) together in one row. */}
+        <View style={styles.arpLine}>
+          <Text style={styles.segLabel}>Oct</Text>
+          <View style={{ flex: 3 }}>
+            <Seg items={['1', '2', '3']} on={arpSel.octaves - 1} onPick={(i) => setArpSel({ ...arpSel, octaves: i + 1, mode: arpSel.mode || 1 })} />
+          </View>
+          <Text style={styles.segLabel}>Steps</Text>
+          <View style={{ flex: 4 }}>
+            <Seg items={ARP_LENGTHS.map(String)} on={ARP_LENGTHS.indexOf(arpPat.len)} onPick={(i) => setArpPat({ ...arpPat, len: ARP_LENGTHS[i] })} dim={arpSel.mode !== 6} />
+          </View>
         </View>
-        <Text style={styles.choiceTitle}>Octaves</Text>
-        <View style={styles.choiceRow}>
-          {[1, 2, 3].map((o) => (
-            <Choice key={o} label={String(o)} on={arpSel.octaves === o} onPress={() => setArpSel({ ...arpSel, octaves: o, mode: arpSel.mode || 1 })} />
-          ))}
-        </View>
-        {arpSel.mode === 6 ? (
-          <>
-            {/* Custom pattern: tap a cell to play that note on that step; tap it again for a rest. */}
-            <Text style={styles.choiceTitle}>Pattern (rows: held notes, low at the bottom · empty column = rest)</Text>
-            <View style={styles.choiceRow}>
-              {ARP_LENGTHS.map((n) => (
-                <Choice key={n} label={`${n} steps`} on={arpPat.len === n} onPress={() => setArpPat({ ...arpPat, len: n })} />
+        {/* Custom pattern (rows: held notes, 1 = lowest; empty column = rest). Tap to set, tap again to clear.
+            Editing it switches the arpeggiator to Custom. */}
+        <View style={[styles.arpGrid, arpSel.mode !== 6 && { opacity: 0.4 }]}>
+          {Array.from({ length: ARP_ROWS }, (_, r) => ARP_ROWS - 1 - r).map((row) => (
+            <View key={row} style={styles.arpRow}>
+              <Text style={styles.arpRowLabel}>{row + 1}</Text>
+              {arpPattern.map((v, i) => (
+                <Pressable
+                  key={i}
+                  accessibilityLabel={`Step ${i + 1} note ${row + 1}`}
+                  onPress={() => {
+                    setStepNote(i, row);
+                    if (arpSel.mode !== 6) setArpSel({ ...arpSel, mode: 6 });
+                  }}
+                  style={[styles.arpCell, i % 4 === 0 && styles.arpCellBeat, v === row && { backgroundColor: track.color }]}
+                />
               ))}
             </View>
-            <View style={styles.arpGrid}>
-              {Array.from({ length: ARP_ROWS }, (_, r) => ARP_ROWS - 1 - r).map((row) => (
-                <View key={row} style={styles.arpRow}>
-                  <Text style={styles.arpRowLabel}>{row + 1}</Text>
-                  {arpPattern.map((v, i) => (
-                    <Pressable
-                      key={i}
-                      accessibilityLabel={`Step ${i + 1} note ${row + 1}`}
-                      onPress={() => setStepNote(i, row)}
-                      style={[styles.arpCell, i % 4 === 0 && styles.arpCellBeat, v === row && { backgroundColor: track.color }]}
-                    />
-                  ))}
-                </View>
-              ))}
-            </View>
-          </>
-        ) : null}
-      </>
+          ))}
+        </View>
+      </View>
     ),
   };
+  if (mode === 'sample' && page === 'arp') return <View style={[styles.synth, { paddingTop: 8 }]}>{settings.arp}</View>;
   if (mode === 'sample' && page && page !== 'sound') {
     return (
       <ScrollView style={styles.synth} contentContainerStyle={{ gap: 8, paddingTop: 10, paddingBottom: 12 }}>
@@ -1688,10 +1699,17 @@ const styles = themed(() => StyleSheet.create({
   choice: { minWidth: 48, height: 34, paddingHorizontal: 6, borderRadius: 8, backgroundColor: C.raised, alignItems: 'center', justifyContent: 'center' },
   choiceWide: { minWidth: 82 },
   choiceOn: { backgroundColor: C.accentDim },
-  arpGrid: { gap: 4 },
-  arpRow: { flexDirection: 'row', gap: 3, alignItems: 'center' },
-  arpRowLabel: { width: 14, color: C.dim, fontSize: 11, fontWeight: '700', textAlign: 'center' },
-  arpCell: { flex: 1, height: 30, borderRadius: 5, backgroundColor: C.raised },
+  arpPage: { flex: 1, gap: 6 },
+  arpLine: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  seg: { flexDirection: 'row', gap: 3, height: 32 },
+  segItem: { flex: 1, borderRadius: 7, backgroundColor: C.raised, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 2 },
+  segOn: { backgroundColor: C.accent },
+  segText: { color: C.text, fontSize: 11, fontWeight: '800' },
+  segLabel: { color: C.dim, fontSize: 11, fontWeight: '700', width: 34 },
+  arpGrid: { flex: 1, gap: 3, minHeight: 0 },
+  arpRow: { flex: 1, flexDirection: 'row', gap: 3, alignItems: 'stretch' },
+  arpRowLabel: { width: 14, color: C.dim, fontSize: 11, fontWeight: '700', textAlign: 'center', alignSelf: 'center' },
+  arpCell: { flex: 1, borderRadius: 5, backgroundColor: C.raised },
   arpCellBeat: { borderLeftWidth: 2, borderLeftColor: C.line },
   choiceText: { color: C.text, fontSize: 12, fontWeight: '800' },
   chopType: { flexDirection: 'row', alignItems: 'center', gap: 2 },
