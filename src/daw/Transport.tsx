@@ -442,10 +442,9 @@ export function Transport({ vertical = false }: { vertical?: boolean }) {
         active={project.loopOn}
         help="Loop"
       />
-      <View style={{ flex: 1 }} />
-      <TButton label="?" onPress={() => setHelpMode(!helpOn)} active={helpOn} help="Help" accessibilityLabel="Help" />
       <TButton label="↶" onPress={undo} disabled={!canUndo} help="Undo" />
       <TButton label="↷" onPress={redo} disabled={!canRedo} help="Redo" />
+      <TButton label="?" onPress={() => setHelpMode(!helpOn)} active={helpOn} help="Help" accessibilityLabel="Help" />
     </>
   );
   if (vertical) {
@@ -465,9 +464,11 @@ export function Transport({ vertical = false }: { vertical?: boolean }) {
 }
 
 const styles = themed(() => StyleSheet.create({
+  // No gap: the buttons spread evenly across the bar.
   bar: {
     flexDirection: "row",
     alignItems: "center",
+    justifyContent: "space-between",
     gap: 3,
     paddingHorizontal: 5,
     paddingVertical: 6,
