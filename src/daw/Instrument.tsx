@@ -1448,7 +1448,7 @@ function MidiOutPage({ track }: { track: Track }) {
 const heldNotes = new Map<string, number[]>();
 
 /** A big chord pad: plays while held (its keys light on the keyboard); long-press to change its chord. */
-function ChordPad({ notes: _notes, roman, name, editing, onDown, onUp }: { slot: number; notes: number[]; roman: string; name: string; color: string; editing: boolean; onDown: () => void; onUp: () => void; onEdit: () => void }) {
+function ChordPad({ notes: _notes, roman, name, editing, modified, onDown, onUp }: { slot: number; notes: number[]; roman: string; name: string; color: string; editing: boolean; modified?: boolean; onDown: () => void; onUp: () => void; onEdit: () => void }) {
   const [down, setDown] = useState(false);
   const start = () => {
     setDown(true);
@@ -1481,7 +1481,11 @@ function ChordPad({ notes: _notes, roman, name, editing, onDown, onUp }: { slot:
       {...(web as object)}
       style={[styles.progPad, down && { backgroundColor: C.accent }, editing && styles.progPadEdit]}
     >
-      <Text style={[styles.progRoman, down && { color: '#fff' }]}>{roman}</Text>
+      {/* * : not the chosen progression's own chord (changed in the row, or learned from the keyboard). */}
+      <Text style={[styles.progRoman, down && { color: '#fff' }]}>
+        {roman}
+        {modified ? <Text style={{ color: down ? '#fff' : C.accent }}>*</Text> : null}
+      </Text>
       <Text style={[styles.progName, down && { color: '#fff' }]}>{name}</Text>
     </View>
   );
@@ -1783,6 +1787,7 @@ function SynthPanel({ track }: { track: Track }) {
                 name={c.name}
                 color={track.color}
                 editing={sel === i}
+                modified={!!progSel.custom[i]?.length || PROGRESSIONS[progSel.prog]?.[i] !== degrees[i]}
                 onDown={() => {
                   setEditPad(i);
                   // Keys held on the keyboard (played or a Chord-page chord): they become this pad's chord.
