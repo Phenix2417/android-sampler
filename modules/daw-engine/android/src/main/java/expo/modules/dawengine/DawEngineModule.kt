@@ -241,6 +241,7 @@ class DawEngineModule : Module() {
 
     View(KeyboardView::class) {
       Name("KeyboardView")
+      Events("onNotes")
       Prop("slot") { view: KeyboardView, slot: Int -> view.slot = slot }
       Prop("baseNote") { view: KeyboardView, note: Int -> view.baseNote = note }
       Prop("octaves") { view: KeyboardView, n: Int -> view.octaves = n }

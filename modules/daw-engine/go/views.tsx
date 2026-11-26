@@ -107,7 +107,7 @@ export function GoPadGrid({ slot, labels, selectedPad = -1, onPadDown, onPadUp, 
 const WHITE_STEPS = [0, 2, 4, 5, 7, 9, 11];
 const HAS_BLACK = [true, true, false, true, true, true, false];
 
-export function GoKeyboard({ slot, baseNote, octaves = 2, style, scale, chord, chordSteps, strum = 0, arp = 0, arpStep, arpOctaves, arpPattern, rows = 1, lit: litFromProps, marks, hold }: KeyboardProps) {
+export function GoKeyboard({ slot, baseNote, octaves = 2, style, scale, chord, chordSteps, strum = 0, arp = 0, arpStep, arpOctaves, arpPattern, rows = 1, lit: litFromProps, marks, hold, onNotes }: KeyboardProps) {
   const t = useLocalTouches();
   // Each finger: the key it is on and the notes that key plays (a chord plays several).
   const fingers = useRef(new Map<string, { key: number; notes: number[]; played: number[]; timers: ReturnType<typeof setTimeout>[]; arp?: boolean }>());
@@ -163,6 +163,7 @@ export function GoKeyboard({ slot, baseNote, octaves = 2, style, scale, chord, c
     const notes = given ?? keyNotes(key, scale, chord, chordSteps) ?? [];
     const f = { key, notes, played: [] as number[], timers: [] as ReturnType<typeof setTimeout>[], arp: arpEng.on };
     fingers.current.set(id, f);
+    if (id !== 'ext') reportNotes();
     if (f.arp) {
       arpEng.add(notes, vel);
       notes.forEach((n) => count(n, 1));
@@ -180,6 +181,7 @@ export function GoKeyboard({ slot, baseNote, octaves = 2, style, scale, chord, c
     const r = fingers.current.get(id);
     if (!r) return;
     fingers.current.delete(id);
+    if (id !== 'ext') reportNotes();
     if (r.arp) {
       arpEng.remove(r.notes);
       r.notes.forEach((n) => count(n, -1));
@@ -191,6 +193,12 @@ export function GoKeyboard({ slot, baseNote, octaves = 2, style, scale, chord, c
       if (!still.has(n)) GoDaw.noteOff(slot, n);
       count(n, -1);
     });
+  };
+  // The fingers' notes (not a progression pad's), reported each time they change.
+  const reportNotes = () => {
+    if (!onNotes) return;
+    const notes = [...new Set([...fingers.current.entries()].filter(([id]) => ((id) => id !== 'ext')(id)).flatMap(([, f]) => f.notes))].sort((a, b) => a - b);
+    onNotes({ nativeEvent: { notes } });
   };
   // A progression pad held: its notes play like a key (strum, arpeggiator) and light.
   const holdKey = (hold ?? []).join(',');

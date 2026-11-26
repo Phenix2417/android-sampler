@@ -11,6 +11,7 @@ import android.os.Looper
 import android.view.MotionEvent
 import expo.modules.kotlin.AppContext
 import expo.modules.kotlin.views.ExpoView
+import expo.modules.kotlin.viewevent.EventDispatcher
 
 /**
  * Multi-touch piano keyboard, drawn and touch-handled natively like the pad grid: a key press
@@ -38,6 +39,14 @@ class KeyboardView(context: Context, appContext: AppContext) : ExpoView(context,
       invalidate()
     }
   private val EXT = -1
+
+  /** The notes the fingers hold now (after Scale / Chord), sent to JS each time they change. */
+  private val onNotes by EventDispatcher()
+  private val fingerNotes = HashMap<Int, IntArray>()
+  private fun reportNotes() {
+    val notes = fingerNotes.values.flatMap { it.toList() }.distinct().sorted()
+    onNotes(mapOf("notes" to notes))
+  }
 
   /** Notes lit from outside (e.g. a progression pad being played). */
   var lit: IntArray = IntArray(0)
@@ -340,6 +349,10 @@ class KeyboardView(context: Context, appContext: AppContext) : ExpoView(context,
   private fun press(pointerId: Int, key: Int, velocity: Float, given: IntArray? = null) {
     if (key !in 0..127) return
     val notes = given ?: keyNotes(key)
+    if (pointerId != EXT) {
+      fingerNotes[pointerId] = notes
+      reportNotes()
+    }
     if (arp != 0) {
       // Arpeggiator: the key's notes join the pattern instead of sounding together.
       pointerKey[pointerId] = key
@@ -377,6 +390,7 @@ class KeyboardView(context: Context, appContext: AppContext) : ExpoView(context,
   }
 
   private fun release(pointerId: Int) {
+    if (pointerId != EXT && fingerNotes.remove(pointerId) != null) reportNotes()
     pointerKey.remove(pointerId)
     pointerTimers.remove(pointerId)?.forEach { handler.removeCallbacks(it) }
     if (pointerArp.remove(pointerId)) {
