@@ -160,8 +160,9 @@ export const HELP: Record<string, { title: string; text: string }> = {
   Grid: { title: 'Grid', text: 'Note grid size: tap for the list (1/4, 1/8, 1/16, 1/32) and Quantize (moves every note of this part onto the grid). New notes and dragging snap to it.' },
   Quantize: { title: 'Quantize', text: 'Moves every note of this part onto the grid.' },
   Strum: { title: 'Strum', text: 'Plays the chord’s notes one after another, low to high: the time between notes. Off = all at once. Double-tap for Off.' },
-  SCALE: { title: 'Scale', text: 'Keyboard scale: pick a scale and its root. Keys outside it are dimmed and silent. The button shows the scale while on.' },
-  CHORD: { title: 'Chord', text: 'Each key plays a chord: pick a chord type (or, with a scale, Triad / 7th / 9th from the scale) and the strum time. The button shows the chord while on.' },
-  ARP: { title: 'Arpeggiator', text: 'Hold keys and their notes play one at a time: pick the pattern (Up, Down, Up-Dn, Random, Played, or Custom: draw which held note plays on each step, empty steps rest), the rate (synced to the tempo) and the range in octaves. The button shows the rate while on.' },
+  SCALE: { title: 'Scale', text: 'Keyboard scale: pick a scale and its root. Keys outside it are dimmed and silent.' },
+  CHORD: { title: 'Chord', text: 'Each key plays a chord: pick a chord type (or, with a scale, Triad / 7th / 9th from the scale) and the strum time.' },
+  ARP: { title: 'Arpeggiator', text: 'Hold keys and their notes play one at a time: pick the pattern (Up, Down, Up-Dn, Random, Played, or Custom: draw which held note plays on each step, empty steps rest), the rate (synced to the tempo) and the range in octaves.' },
+  PROG: { title: 'Progression', text: 'Chord pads for a progression: pick the key and a progression (major or minor), turn on 7th for four-note chords, then tap the big pads to play each chord.' },
   'Part length (bars)': { title: 'Part length', text: 'How many bars the selected track’s part is in this pattern: tap for the list. Notes past the end are kept, just not played.' },
 };

@@ -59,7 +59,7 @@ let splitPadH = 0;
 /** Edit page in portrait: function buttons and pads sit exactly where they are in the split. */
 const useFixedPads = (mode: PanelMode, landscape: boolean) => mode === 'all' && !landscape && splitPadH > 0;
 /** Pages the top half can show for the instrument: its sound (sample screen / knobs), or the keyboard's Scale / Chord / Arp settings. */
-export type InstrumentPage = 'sound' | 'scale' | 'chord' | 'arp';
+export type InstrumentPage = 'sound' | 'scale' | 'chord' | 'arp' | 'prog';
 const ModeCtx = React.createContext<{ mode: PanelMode; toggle?: (page?: InstrumentPage) => void; editing: boolean; page: InstrumentPage | null }>({ mode: 'all', editing: false, page: null });
 const usePanelPage = () => React.useContext(ModeCtx).page;
 const usePanelMode = () => React.useContext(ModeCtx).mode;
@@ -1208,6 +1208,7 @@ const MPC_ICON: Record<string, React.ComponentProps<typeof MaterialCommunityIcon
   SCALE: 'stairs-up',
   CHORD: 'layers-triple-outline',
   ARP: 'chart-line-variant',
+  PROG: 'view-grid-plus-outline',
 };
 
 /** text: shown beside the icon (e.g. the current scale / chord). */
@@ -1291,6 +1292,58 @@ const ARP_MODES = ['Off', 'Up', 'Down', 'Up-Dn', 'Random', 'Played', 'Custom'];
 /** Custom pattern: rows = which held note (1 = lowest), columns = steps. */
 const ARP_ROWS = 4;
 const ARP_LENGTHS = [4, 8, 12, 16];
+
+/** Chord progressions: scale degrees (0 = I) in a major or minor key. */
+const PROGRESSIONS: { name: string; minor?: boolean; degrees: number[] }[] = [
+  { name: 'I–V–vi–IV', degrees: [0, 4, 5, 3] },
+  { name: 'I–vi–IV–V', degrees: [0, 5, 3, 4] },
+  { name: 'vi–IV–I–V', degrees: [5, 3, 0, 4] },
+  { name: 'ii–V–I', degrees: [1, 4, 0] },
+  { name: 'I–IV–V', degrees: [0, 3, 4] },
+  { name: 'i–VI–III–VII', minor: true, degrees: [0, 5, 2, 6] },
+  { name: 'i–iv–v', minor: true, degrees: [0, 3, 4] },
+  { name: 'i–VII–VI–V', minor: true, degrees: [0, 6, 5, 4] },
+];
+const MAJOR_STEPS = [0, 2, 4, 5, 7, 9, 11];
+const MINOR_STEPS = [0, 2, 3, 5, 7, 8, 10];
+const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'];
+/** A diatonic chord: its notes (from octave 3), roman numeral and name. */
+function progChord(root: number, minor: boolean, degree: number, sevenths: boolean) {
+  const steps = minor ? MINOR_STEPS : MAJOR_STEPS;
+  const note = (k: number) => 48 + root + steps[(degree + k) % 7] + Math.floor((degree + k) / 7) * 12;
+  const notes = [0, 2, 4, ...(sevenths ? [6] : [])].map(note);
+  const third = notes[1] - notes[0];
+  const fifth = notes[2] - notes[0];
+  const quality = fifth === 6 ? 'dim' : third === 3 ? 'min' : 'maj';
+  const roman = quality === 'maj' ? ROMAN[degree] : ROMAN[degree].toLowerCase() + (quality === 'dim' ? '°' : '');
+  const base = ROOTS[(root + steps[degree]) % 12];
+  const name = !sevenths
+    ? base + (quality === 'min' ? 'm' : quality === 'dim' ? 'dim' : '')
+    : base + (quality === 'dim' ? 'm7b5' : quality === 'min' ? 'm7' : notes[3] - notes[0] === 11 ? 'maj7' : '7');
+  return { notes, roman, name };
+}
+
+/** A big chord pad: plays while held. */
+function ChordPad({ slot, notes, roman, name, color }: { slot: number; notes: number[]; roman: string; name: string; color: string }) {
+  const [down, setDown] = useState(false);
+  return (
+    <Pressable
+      accessibilityLabel={`Chord ${name}`}
+      onPressIn={() => {
+        notes.forEach((n) => Daw.noteOn(slot, n, 0.85));
+        setDown(true);
+      }}
+      onPressOut={() => {
+        notes.forEach((n) => Daw.noteOff(slot, n));
+        setDown(false);
+      }}
+      style={[styles.progPad, down && { backgroundColor: color }]}
+    >
+      <Text style={[styles.progRoman, down && { color: '#fff' }]}>{roman}</Text>
+      <Text style={[styles.progName, down && { color: '#fff' }]}>{name}</Text>
+    </Pressable>
+  );
+}
 const ARP_RATES: { name: string; beats: number }[] = [
   { name: '1/4', beats: 1 },
   { name: '1/8', beats: 0.5 },
@@ -1362,6 +1415,8 @@ function SynthPanel({ track }: { track: Track }) {
   // Fixed chords work with or without a scale (their notes may leave the scale).
   const chordIv = chordSteps ? NO_NOTES : CHORDS.find((c) => c.name === chordSel)?.iv ?? NO_NOTES;
   const [strum, setStrum] = useShared(`${track.id}:strum`, 0);
+  // Chord progression pads (top panel): key, progression, 7ths.
+  const [progSel, setProgSel] = useShared(`${track.id}:prog`, { root: 0, prog: 0, sevenths: false });
   // Arpeggiator: pattern, rate (synced to the tempo) and range.
   const [arpSel, setArpSel] = useShared(`${track.id}:arp`, { mode: 0, rate: 3, octaves: 1 });
   const arpStep = Math.round((60000 / Math.max(20, bpm)) * ARP_RATES[arpSel.rate].beats);
@@ -1503,10 +1558,39 @@ function SynthPanel({ track }: { track: Track }) {
     ),
   };
   if (mode === 'sample' && page === 'arp') return <View style={[styles.synth, { paddingTop: 8 }]}>{settings.arp}</View>;
+  if (mode === 'sample' && page === 'prog') {
+    // Chord progression: pick the key and a progression; tap the big pads to play its chords.
+    const pr = PROGRESSIONS[progSel.prog];
+    return (
+      <View style={[styles.synth, styles.arpPage, { paddingTop: 8 }]}>
+        <View style={styles.arpLine}>
+          <Text style={styles.segLabel}>Key</Text>
+          <View style={{ flex: 1 }}>
+            <Seg items={ROOTS} on={progSel.root} onPick={(i) => setProgSel({ ...progSel, root: i })} />
+          </View>
+        </View>
+        <Seg items={PROGRESSIONS.slice(0, 4).map((p) => p.name)} on={progSel.prog} onPick={(i) => setProgSel({ ...progSel, prog: i })} />
+        <View style={styles.arpLine}>
+          <View style={{ flex: 4 }}>
+            <Seg items={PROGRESSIONS.slice(4).map((p) => p.name)} on={progSel.prog - 4} onPick={(i) => setProgSel({ ...progSel, prog: i + 4 })} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Seg items={['7th']} on={progSel.sevenths ? 0 : -1} onPick={() => setProgSel({ ...progSel, sevenths: !progSel.sevenths })} />
+          </View>
+        </View>
+        <View style={styles.progPads}>
+          {pr.degrees.map((d, i) => {
+            const c = progChord(progSel.root, !!pr.minor, d, progSel.sevenths);
+            return <ChordPad key={`${i}:${c.name}`} slot={track.slot} notes={c.notes} roman={c.roman} name={c.name} color={track.color} />;
+          })}
+        </View>
+      </View>
+    );
+  }
   if (mode === 'sample' && page && page !== 'sound') {
     return (
       <ScrollView style={styles.synth} contentContainerStyle={{ gap: 8, paddingTop: 10, paddingBottom: 12 }}>
-        {settings[page]}
+        {settings[page as 'scale' | 'chord' | 'arp']}
       </ScrollView>
     );
   }
@@ -1518,11 +1602,11 @@ function SynthPanel({ track }: { track: Track }) {
       {toggle ? (
         <View style={[styles.funcs, styles.funcsOneRow, { paddingTop: 6 }]}>
           <MpcButton label="SOUND" led={page === 'sound'} onPress={() => toggle?.('sound')} />
-          {/* Lit and showing the current scale / chord while on. */}
-          <MpcButton label="SCALE" led={scaleOn || page === 'scale'} text={scaleOn ? `${ROOTS[scaleSel.root]} ${SCALES[scaleSel.scale].short}` : undefined} onPress={() => toggle?.('scale')} />
-          <MpcButton label="CHORD" led={chordOn || page === 'chord'} text={chordOn ? chordSel : undefined} onPress={() => toggle?.('chord')} />
-          <MpcButton label="ARP" led={arpSel.mode > 0 || page === 'arp'} text={arpSel.mode > 0 ? ARP_RATES[arpSel.rate].name : undefined} onPress={() => toggle?.('arp')} />
-          <View style={styles.funcsGap} />
+          {/* Icons only; lit while on or while their page is open. */}
+          <MpcButton label="SCALE" led={scaleOn || page === 'scale'} onPress={() => toggle?.('scale')} />
+          <MpcButton label="CHORD" led={chordOn || page === 'chord'} onPress={() => toggle?.('chord')} />
+          <MpcButton label="ARP" led={arpSel.mode > 0 || page === 'arp'} onPress={() => toggle?.('arp')} />
+          <MpcButton label="PROG" led={page === 'prog'} onPress={() => toggle?.('prog')} />
           <View style={styles.funcsGap} />
         </View>
       ) : null}
@@ -1707,6 +1791,10 @@ const styles = themed(() => StyleSheet.create({
   segText: { color: C.text, fontSize: 11, fontWeight: '800' },
   segLabel: { color: C.dim, fontSize: 11, fontWeight: '700', width: 34 },
   arpGrid: { flex: 1, gap: 3, minHeight: 0 },
+  progPads: { flex: 1, flexDirection: 'row', gap: 6, minHeight: 0 },
+  progPad: { flex: 1, borderRadius: 10, backgroundColor: C.raised, alignItems: 'center', justifyContent: 'center', gap: 4 },
+  progRoman: { color: C.text, fontSize: 22, fontWeight: '800' },
+  progName: { color: C.dim, fontSize: 13, fontWeight: '700' },
   arpRow: { flex: 1, flexDirection: 'row', gap: 3, alignItems: 'stretch' },
   arpRowLabel: { width: 14, color: C.dim, fontSize: 11, fontWeight: '700', textAlign: 'center', alignSelf: 'center' },
   arpCell: { flex: 1, borderRadius: 5, backgroundColor: C.raised },
