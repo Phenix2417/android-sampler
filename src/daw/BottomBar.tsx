@@ -1,11 +1,11 @@
 import { A, themed } from '../theme';
 // The tool bar every page shows at the bottom, in one layout: the pattern
 // drop-down first, then the page's tools, then the part length (− bars +) on the right.
-import React, { useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { Modal, Pressable, StyleSheet, Text, View, ScrollView, useWindowDimensions } from 'react-native';
+import { Modal, PanResponder, Pressable, StyleSheet, Text, View, ScrollView, useWindowDimensions } from 'react-native';
 
-import { C, Slider } from '../ui';
+import { C } from '../ui';
 import { PatternPicker } from './Patterns';
 import { useBottomInset, useFocusControl, useHasZoom, zoomRange } from './zoom';
 import { useHelp } from './help';
@@ -248,6 +248,85 @@ export function BarMenu({ label, value, options, onPick, current = value, list =
 
 export const BarSpacer = () => <View style={{ flex: 1 }} />;
 
+/**
+ * Horizontal fader (like a mixer's, on its side): a groove with a mark at every 1x, and a cap to
+ * drag. Snaps to 0.5x; double-tap for 1x.
+ */
+/** When the last fader drag ended: the click that ends a drag doesn't close the panel. */
+let faderReleasedAt = 0;
+function ZoomFader({ value, max, onChange }: { value: number; max: number; onChange: (v: number) => void }) {
+  const [w, setW] = useState(0);
+  const live = useRef({ value, max, onChange, w });
+  live.current = { value, max, onChange, w };
+  const start = useRef(0);
+  const lastTap = useRef(0);
+  const CAP = 22;
+  const responder = useMemo(
+    () =>
+      PanResponder.create({
+        onStartShouldSetPanResponder: () => true,
+        onMoveShouldSetPanResponder: () => true,
+        onPanResponderTerminationRequest: () => false,
+        onPanResponderGrant: (e) => {
+          const p = live.current;
+          const now = Date.now();
+          if (now - lastTap.current < 300) {
+            lastTap.current = 0;
+            p.onChange(1);
+            start.current = -1;
+            return;
+          }
+          lastTap.current = now;
+          // Touching the groove jumps the cap there; then it follows the finger.
+          const span = Math.max(1, p.w - CAP);
+          const x = e.nativeEvent.locationX - CAP / 2;
+          const v = 1 + Math.max(0, Math.min(1, x / span)) * (p.max - 1);
+          start.current = v;
+          const snapped = Math.round(v * 2) / 2;
+          if (snapped !== p.value) p.onChange(snapped);
+        },
+        onPanResponderRelease: () => {
+          faderReleasedAt = Date.now();
+        },
+        onPanResponderTerminate: () => {
+          faderReleasedAt = Date.now();
+        },
+        onPanResponderMove: (_e, g) => {
+          const p = live.current;
+          if (start.current < 0) return;
+          const span = Math.max(1, p.w - CAP);
+          const v = Math.max(1, Math.min(p.max, start.current + (g.dx / span) * (p.max - 1)));
+          const snapped = Math.round(v * 2) / 2;
+          if (snapped !== p.value) p.onChange(snapped);
+        },
+      }),
+    [],
+  );
+  const span = Math.max(0, w - CAP);
+  const pos = max > 1 ? ((value - 1) / (max - 1)) * span : 0;
+  const marks = Array.from({ length: Math.floor(max) }, (_, i) => i + 1);
+  return (
+    <View style={styles.fader} onLayout={(e) => setW(e.nativeEvent.layout.width)} {...responder.panHandlers}>
+      {/* marks at 1x, 2x, … with their numbers */}
+      {w > 0
+        ? marks.map((m) => {
+            const x = CAP / 2 + (max > 1 ? ((m - 1) / (max - 1)) * span : 0);
+            return (
+              <View key={m} pointerEvents="none" style={[styles.faderMark, { left: x - 8 }]}>
+                <View style={styles.faderTick} />
+                <Text style={styles.faderNum}>{m}</Text>
+              </View>
+            );
+          })
+        : null}
+      <View pointerEvents="none" style={styles.faderGroove} />
+      <View pointerEvents="none" style={[styles.faderCap, { left: pos }]}>
+        <View style={styles.faderCapLine} />
+      </View>
+    </View>
+  );
+}
+
 /** Zoom: 1x = fully zoomed out, up to 8x (or as far as the page zooms), in 0.5 steps. */
 const ZOOM_MAX = 8;
 /**
@@ -288,24 +367,12 @@ function BarZoom() {
         <MenuArrow />
       </Pressable>
       <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
-        <Pressable style={{ flex: 1 }} onPress={() => setOpen(false)}>
+        <Pressable style={{ flex: 1 }} onPress={() => Date.now() - faderReleasedAt > 400 && setOpen(false)}>
           {at ? (
             // One row, floating (no panel behind it): the zoom slider, then the Full screen button right after it.
-            <View style={[styles.zoomRow, { width: r ? 320 : 64, right: at.right, bottom: at.bottom }]}>
+            <View onStartShouldSetResponder={() => true} style={[styles.zoomRow, { width: r ? 320 : 64, right: at.right, bottom: at.bottom }]}>
               {r ? (
-                <View style={{ flex: 1 }}>
-                <Slider
-                  compact
-                  label="Zoom"
-                  value={nearest}
-                  min={1}
-                  max={maxK}
-                  step={0.5}
-                  defaultValue={1}
-                  format={(v) => `${v}x`}
-                  onChange={(v) => r.set(r.min * v)}
-                />
-                </View>
+                <ZoomFader value={nearest} max={maxK} onChange={(v) => r.set(r.min * v)} />
               ) : null}
               <Pressable
                 accessibilityLabel={focus.on ? 'Exit full screen' : 'Full screen'}
@@ -313,7 +380,7 @@ function BarZoom() {
                   setOpen(false);
                   focus.toggle();
                 }}
-                style={({ pressed }) => [styles.bBtn, styles.zoomFull, focus.on && styles.bBtnOn, pressed && { opacity: 0.6 }]}
+                style={({ pressed }) => [styles.zoomFull, focus.on && { backgroundColor: A('#ff5a3680') }, pressed && { opacity: 0.6 }]}
               >
                 <MaterialCommunityIcons name={focus.on ? 'fullscreen-exit' : 'fullscreen'} size={22} color={C.text} />
               </Pressable>
@@ -419,7 +486,15 @@ const styles = themed(() => StyleSheet.create({
   menuTitle: { color: C.dim, fontSize: 12, fontWeight: '700' },
   bOpt: { width: 54, paddingHorizontal: 0, justifyContent: 'center' },
   zoomRow: { position: 'absolute', flexDirection: 'row', alignItems: 'center', gap: 10, padding: 8 },
-  zoomFull: { width: 44, height: 44, alignSelf: 'flex-end', paddingHorizontal: 0, justifyContent: 'center' },
+  fader: { flex: 1, height: 48, justifyContent: 'center' },
+  faderGroove: { position: 'absolute', left: 11, right: 11, top: 15, height: 6, borderRadius: 3, backgroundColor: A('#111'), borderWidth: 1, borderColor: A('#ffffff33') },
+  faderMark: { position: 'absolute', top: 26, width: 16, alignItems: 'center' },
+  faderTick: { width: 1, height: 5, backgroundColor: C.dim },
+  faderNum: { color: C.dim, fontSize: 9, fontWeight: '700' },
+  faderCap: { position: 'absolute', top: 2, width: 22, height: 32, borderRadius: 4, backgroundColor: A('#3a3b4299'), borderWidth: 1, borderColor: A('#ffffff40'), borderBottomWidth: 3, borderBottomColor: A('#1a1b1f'), alignItems: 'center', justifyContent: 'center', shadowColor: '#000', shadowOpacity: 0.4, shadowRadius: 3, shadowOffset: { width: 0, height: 2 }, elevation: 4 },
+  faderCapLine: { width: 2, height: 18, borderRadius: 1, backgroundColor: C.accent },
+  // See-through, like the old floating bar.
+  zoomFull: { width: 44, height: 44, alignSelf: 'flex-end', borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: A('#2a2a3166'), borderWidth: 1, borderColor: A('#ffffff26') },
   bBtnOn: { backgroundColor: C.accentDim },
   toggleText: { color: C.text, fontSize: 11, fontWeight: '800' },
   scrim: { flex: 1, backgroundColor: A('#0006') },
