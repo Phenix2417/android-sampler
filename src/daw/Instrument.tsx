@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'r
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import React from 'react';
 import Svg, { Rect } from 'react-native-svg';
-import { PanResponder, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { Daw, IS_EXPO_GO, Keyboard, PAD_BASE_NOTE, PadGrid, useEngineCacheVersion } from '../../modules/daw-engine';
 import { detectTransients } from '../chop';
@@ -1389,26 +1389,56 @@ function customChord(notes: number[], keyRoot: number, steps: number[]) {
 const heldNotes = new Map<string, number[]>();
 
 /** A big chord pad: plays while held (its keys light on the keyboard); long-press to change its chord. */
-function ChordPad({ slot, notes, roman, name, color, editing, onDown, onUp, onEdit }: { slot: number; notes: number[]; roman: string; name: string; color: string; editing: boolean; onDown: () => void; onUp: () => void; onEdit: () => void }) {
+function ChordPad({ notes: _notes, roman, name, editing, onDown, onUp }: { slot: number; notes: number[]; roman: string; name: string; color: string; editing: boolean; onDown: () => void; onUp: () => void; onEdit: () => void }) {
   const [down, setDown] = useState(false);
+  // Raw touches, not Pressable: a finger already holding the keyboard owns the responder,
+  // and a Pressable would then never get this second finger.
+  const touch = useRef<number | null>(null);
+  const lastTouch = useRef(0);
+  const start = () => {
+    setDown(true);
+    onDown();
+  };
+  const end = () => {
+    setDown(false);
+    onUp();
+  };
+  const web = Platform.OS === 'web'
+    ? {
+        // Mouse on web (skipped right after a touch, which also sends mouse events).
+        onMouseDown: () => Date.now() - lastTouch.current > 600 && start(),
+        onMouseUp: () => Date.now() - lastTouch.current > 600 && end(),
+        onMouseLeave: () => Date.now() - lastTouch.current > 600 && down && end(),
+      }
+    : {};
   return (
-    <Pressable
+    <View
+      accessible
+      accessibilityRole="button"
       accessibilityLabel={`Chord ${name}`}
-      delayLongPress={450}
-      onPressIn={() => {
-        setDown(true);
-        onDown();
+      onTouchStart={(e) => {
+        lastTouch.current = Date.now();
+        if (touch.current !== null) return;
+        touch.current = e.nativeEvent.changedTouches[0]?.identifier ?? 0;
+        start();
       }}
-      onPressOut={() => {
-        setDown(false);
-        onUp();
+      onTouchEnd={(e) => {
+        lastTouch.current = Date.now();
+        if (touch.current === null || !e.nativeEvent.changedTouches.some((t) => t.identifier === touch.current)) return;
+        touch.current = null;
+        end();
       }}
-      onLongPress={onEdit}
+      onTouchCancel={() => {
+        if (touch.current === null) return;
+        touch.current = null;
+        end();
+      }}
+      {...(web as object)}
       style={[styles.progPad, down && { backgroundColor: C.accent }, editing && styles.progPadEdit]}
     >
       <Text style={[styles.progRoman, down && { color: '#fff' }]}>{roman}</Text>
       <Text style={[styles.progName, down && { color: '#fff' }]}>{name}</Text>
-    </Pressable>
+    </View>
   );
 }
 const ARP_RATES: { name: string; beats: number }[] = [
