@@ -71,7 +71,12 @@ export function Tracks({
   const [scrollX, setScrollX] = useState(0);
   const [addOpen, setAddOpen] = useState(false);
   const addHelp = useHelp("Add track");
-  useZoomHandler((f) => setZoom((z) => Math.max(0.4, Math.min(4, z * f))));
+  const zoomNow = useRef(zoom);
+  zoomNow.current = zoom;
+  useZoomHandler(
+    (f) => setZoom((z) => Math.max(0.4, Math.min(4, z * f))),
+    () => ({ min: 0.4, max: 4, value: zoomNow.current, set: (v) => setZoom(Math.max(0.4, Math.min(4, v))) }),
+  );
   if (!pat) return null;
 
   const bars = Math.max(1, Math.round(pat.length / BAR));

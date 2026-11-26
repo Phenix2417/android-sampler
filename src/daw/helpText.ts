@@ -11,6 +11,7 @@ export const HELP: Record<string, { title: string; text: string }> = {
   'Help': { title: 'Help', text: 'Help mode is on: tap anything to see what it does. Tap ? again to go back to playing.' },
   'Zoom in': { title: 'Zoom in', text: 'Shows less time across the screen, so you can place things more precisely.' },
   'Zoom out': { title: 'Zoom out', text: 'Shows more time across the screen.' },
+  Zoom: { title: 'Zoom', text: 'Tap for the zoom levels: 1x shows the whole part, then 1.5x, 2x … up to Max (closest).' },
   'Enlarge': { title: 'Full screen', text: 'Hides the tabs and page toolbars to give the page more room. The transport bar stays. Tap again to bring everything back.' },
   'Ruler': { title: 'Ruler', text: 'Bars and beats of the pattern. Tap or drag to move the playhead. With loop on, the yellow selection is the loop: drag its two ends to change it.' },
 

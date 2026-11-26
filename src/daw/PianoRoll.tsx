@@ -544,7 +544,12 @@ function Editor({
   const setLength = (bars: number) => setClip((c) => ({ ...c, length: bars * BAR }));
   // Zooming out stops once the whole pattern fits on screen.
   const minPpt = (len = live.current.clip.length, w = live.current.size.w) => (w > 0 ? Math.min(0.8, w / len) : 0.02);
-  useZoomHandler((f) => setPpt((p) => Math.max(minPpt(), Math.min(0.8, p * f))));
+  const pptNow = useRef(ppt);
+  pptNow.current = ppt;
+  useZoomHandler(
+    (f) => setPpt((p) => Math.max(minPpt(), Math.min(0.8, p * f))),
+    () => ({ min: minPpt(), max: 0.8, value: pptNow.current, set: (v) => setPpt(Math.max(minPpt(), Math.min(0.8, v))) }),
+  );
   useEffect(() => {
     const m = minPpt(clip.length, size.w);
     if (ppt < m) setPpt(m);

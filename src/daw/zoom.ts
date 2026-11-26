@@ -4,18 +4,28 @@ import { useEffect, useRef, useState } from 'react';
  * The floating zoom buttons live in App; the page on screen registers what zooming means for it.
  */
 type Handler = (factor: number) => void;
+/** The page's zoom range: 1x = fully zoomed out (min), up to max. */
+export type ZoomRange = { min: number; max: number; value: number; set: (v: number) => void };
 let current: Handler | null = null;
+let currentRange: (() => ZoomRange) | null = null;
+/** The zoom range of the page on screen (for the zoom levels bubble). */
+export const zoomRange = () => currentRange?.() ?? null;
 const subs = new Set<() => void>();
 
 /** Pages with a zoomable view call this; the zoom buttons show while it is mounted. */
-export function useZoomHandler(fn: Handler) {
+export function useZoomHandler(fn: Handler, range?: () => ZoomRange) {
   const ref = useRef(fn);
   ref.current = fn;
+  const rref = useRef(range);
+  rref.current = range;
   useEffect(() => {
     const h: Handler = (f) => ref.current(f);
+    const r = () => rref.current!();
     current = h;
+    currentRange = rref.current ? r : null;
     subs.forEach((s) => s());
     return () => {
+      if (currentRange === r) currentRange = null;
       if (current === h) current = null;
       subs.forEach((s) => s());
     };

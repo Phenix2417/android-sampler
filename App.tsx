@@ -2,8 +2,8 @@ import { A, isDark, themed, useScheme } from './src/theme';
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { StatusBar } from "expo-status-bar";
 import { NavigationBar } from "expo-navigation-bar";
-import { ComponentProps, useEffect, useState } from "react";
-import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
+import { ComponentProps, useEffect, useRef, useState } from "react";
+import { Modal, Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 
 import { Daw, EngineHost } from "./modules/daw-engine";
@@ -13,7 +13,7 @@ import { PianoRoll } from "./src/daw/PianoRoll";
 import { Song } from "./src/daw/Song";
 import { Tracks } from "./src/daw/Tracks";
 import { FitPatternRuler } from "./src/daw/PatternRuler";
-import { useFloatingBottom, useFloatingCovered, useHasZoom, zoomBy } from "./src/daw/zoom";
+import { useFloatingBottom, useFloatingCovered, useHasZoom, zoomRange } from "./src/daw/zoom";
 import { StoreProvider, useStore } from "./src/daw/store";
 import { WebRecorderHost } from "./src/daw/WebRecorder";
 import { notify, Transport } from "./src/daw/Transport";
@@ -221,6 +221,66 @@ function BarButton({ icon, label, help, onPress, lit }: { icon: IconName; label:
   );
 }
 
+/** Zoom levels: 1x = fully zoomed out, then 1.5x, 2x … up to the page's full zoom (Max). */
+const ZOOM_STEPS = [1, 1.5, 2, 3, 4, 6, 8, 12, 16, 24, 32];
+function ZoomButton() {
+  type Measurable = { measureInWindow: (cb: (x: number, y: number, w: number, h: number) => void) => void };
+  const help = useHelp("Zoom");
+  const btn = useRef<Measurable | null>(null);
+  const [at, setAt] = useState<{ right: number; bottom: number } | null>(null);
+  const [open, setOpen] = useState(false);
+  const { width: winW, height: winH } = useWindowDimensions();
+  const r = open ? zoomRange() : null;
+  const steps = r ? ZOOM_STEPS.filter((k) => r.min * k < r.max * 0.97) : [];
+  const now = r ? r.value / r.min : 1;
+  // The level closest to the current zoom is lit.
+  const maxK = r ? r.max / r.min : 1;
+  const nearest = [...steps, maxK].reduce((a, k) => (Math.abs(Math.log(now / k)) < Math.abs(Math.log(now / a)) ? k : a), 1);
+  const isNow = (k: number) => k === nearest;
+  const pick = (v: number) => {
+    r?.set(v);
+    setOpen(false);
+  };
+  return (
+    <>
+      <Pressable
+        ref={((n: Measurable | null) => {
+          btn.current = n;
+          help(n);
+        }) as never}
+        accessibilityRole="button"
+        accessibilityLabel="Zoom"
+        onPress={() => {
+          btn.current?.measureInWindow((x, y, _w, h) => setAt({ right: winW - x + 8, bottom: Math.max(8, winH - (y + h)) }));
+          setOpen(true);
+        }}
+        style={({ pressed }) => [styles.barBtn, open && styles.barBtnLit, pressed && { opacity: 0.6, transform: [{ scale: 0.92 }] }]}
+      >
+        <MaterialCommunityIcons name="magnify" size={22} color={C.text} />
+      </Pressable>
+      <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
+        <Pressable style={styles.zoomScrim} onPress={() => setOpen(false)}>
+          {r && at ? (
+            <View style={[styles.zoomBubble, { right: at.right, bottom: at.bottom }]}>
+              <Text style={styles.zoomTitle}>Zoom</Text>
+              <View style={styles.zoomGrid}>
+                {steps.map((k) => (
+                  <Pressable key={k} onPress={() => pick(r.min * k)} style={({ pressed }) => [styles.zoomOpt, isNow(k) && styles.zoomOptOn, pressed && { opacity: 0.6 }]}>
+                    <Text style={styles.zoomText}>{k}x</Text>
+                  </Pressable>
+                ))}
+                <Pressable onPress={() => pick(r.max)} style={({ pressed }) => [styles.zoomOpt, isNow(maxK) && styles.zoomOptOn, pressed && { opacity: 0.6 }]}>
+                  <Text style={styles.zoomText}>Max</Text>
+                </Pressable>
+              </View>
+            </View>
+          ) : null}
+        </Pressable>
+      </Modal>
+    </>
+  );
+}
+
 function FloatingBar({
   focused,
   onToggle,
@@ -241,9 +301,7 @@ function FloatingBar({
       <View style={styles.barSep} />
       {hasZoom ? (
         <>
-          {btn("magnify-plus-outline", "Zoom in", () => zoomBy(1 / 0.7))}
-          <View style={styles.barSep} />
-          {btn("magnify-minus-outline", "Zoom out", () => zoomBy(0.7))}
+          <ZoomButton />
           <View style={styles.barSep} />
         </>
       ) : null}
@@ -293,6 +351,13 @@ const styles = themed(() => StyleSheet.create({
   },
   barBtnLit: { backgroundColor: C.accent, borderRadius: 20 },
   barSep: { width: 24, height: 1, backgroundColor: A("#ffffff22") },
+  zoomScrim: { flex: 1, backgroundColor: A("#0004") },
+  zoomBubble: { position: "absolute", width: 194, backgroundColor: C.panel, borderRadius: 12, borderWidth: 1, borderColor: C.line, padding: 10, gap: 8 },
+  zoomTitle: { color: C.dim, fontSize: 12, fontWeight: "700" },
+  zoomGrid: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
+  zoomOpt: { width: 52, height: 36, borderRadius: 8, backgroundColor: C.raised, alignItems: "center", justifyContent: "center" },
+  zoomOptOn: { backgroundColor: C.accentDim },
+  zoomText: { color: C.text, fontSize: 13, fontWeight: "800" },
   tabs: {
     flexDirection: "row",
     backgroundColor: C.panel,
