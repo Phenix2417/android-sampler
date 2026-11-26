@@ -1329,29 +1329,29 @@ const ARP_MODES = ['Off', 'Up', 'Down', 'Up-Dn', 'Random', 'Played', 'Custom'];
 const ARP_ROWS = 4;
 const ARP_LENGTHS = [4, 8, 12, 16];
 
-/** Chord progressions: scale degrees (0 = I) in a major or minor key. */
-const PROGRESSIONS: { name: string; minor?: boolean; degrees: number[] }[] = [
-  { name: 'I–V–vi–IV', degrees: [0, 4, 5, 3] },
-  { name: 'I–vi–IV–V', degrees: [0, 5, 3, 4] },
-  { name: 'vi–IV–I–V', degrees: [5, 3, 0, 4] },
-  { name: 'ii–V–I', degrees: [1, 4, 0] },
-  { name: 'I–IV–V', degrees: [0, 3, 4] },
-  { name: 'i–VI–III–VII', minor: true, degrees: [0, 5, 2, 6] },
-  { name: 'i–iv–v', minor: true, degrees: [0, 3, 4] },
-  { name: 'i–VII–VI–V', minor: true, degrees: [0, 6, 5, 4] },
+/** Chord progressions: scale degrees (0 = the 1st chord). Their numerals follow the Scale page's key. */
+const PROGRESSIONS: number[][] = [
+  [0, 4, 5, 3],
+  [0, 5, 3, 4],
+  [5, 3, 0, 4],
+  [1, 4, 0],
+  [0, 3, 4],
+  [0, 5, 2, 6],
+  [0, 6, 5, 4],
+  [0, 3, 6, 2],
 ];
 const MAJOR_STEPS = [0, 2, 4, 5, 7, 9, 11];
-const MINOR_STEPS = [0, 2, 3, 5, 7, 8, 10];
 const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'];
-/** A diatonic chord: its notes (from octave 3), roman numeral and name. */
-function progChord(root: number, minor: boolean, degree: number, sevenths: boolean) {
-  const steps = minor ? MINOR_STEPS : MAJOR_STEPS;
-  const note = (k: number) => 48 + root + steps[(degree + k) % 7] + Math.floor((degree + k) / 7) * 12;
+/** A chord built from the key's scale (`steps`): its notes (from octave 3), roman numeral and name. */
+function progChord(root: number, steps: number[], degree: number, sevenths: boolean) {
+  const n = steps.length;
+  degree = degree % n;
+  const note = (k: number) => 48 + root + steps[(degree + k) % n] + Math.floor((degree + k) / n) * 12;
   const notes = [0, 2, 4, ...(sevenths ? [6] : [])].map(note);
   const third = notes[1] - notes[0];
   const fifth = notes[2] - notes[0];
   const quality = fifth === 6 ? 'dim' : third === 3 ? 'min' : 'maj';
-  const roman = quality === 'maj' ? ROMAN[degree] : ROMAN[degree].toLowerCase() + (quality === 'dim' ? '°' : '');
+  const roman = quality === 'maj' ? ROMAN[degree % 7] : ROMAN[degree % 7].toLowerCase() + (quality === 'dim' ? '°' : '');
   const base = ROOTS[(root + steps[degree]) % 12];
   const name = !sevenths
     ? base + (quality === 'min' ? 'm' : quality === 'dim' ? 'dim' : '')
@@ -1458,7 +1458,9 @@ function SynthPanel({ track }: { track: Track }) {
   // Chord progression pads (top panel): key, progression, 7ths.
   // The key (root) is shared with the Scale page.
   const keyRoot = scaleSel.root;
-  const [progSel, setProgSel] = useShared(`${track.id}:prog`, { prog: 0, sevenths: false, minor: false, degrees: [0, 4, 5, 3] });
+  // The key and scale come from the Scale page (Major when it is off).
+  const keySteps = scaleSel.scale >= 0 ? SCALES[scaleSel.scale].steps : MAJOR_STEPS;
+  const [progSel, setProgSel] = useShared(`${track.id}:prog`, { prog: 0, sevenths: false, degrees: [0, 4, 5, 3] });
   // The pad whose chord is being changed (long-press a pad), and the notes lit on the keyboard while a pad plays.
   const [editPad, setEditPad] = useShared<number | null>(`${track.id}:progEdit`, null);
   const [litKeys, setLitKeys] = useShared<number[]>(`${track.id}:lit`, NO_NOTES);
@@ -1467,11 +1469,11 @@ function SynthPanel({ track }: { track: Track }) {
     if (page !== 'prog') return NO_MARKS;
     const m = Array<string>(12).fill('');
     for (const d of progSel.degrees) {
-      const c = progChord(keyRoot, progSel.minor, d, false);
+      const c = progChord(keyRoot, keySteps, d, false);
       m[c.notes[0] % 12] = c.roman;
     }
     return m;
-  }, [page, progSel, keyRoot]);
+  }, [page, progSel, keyRoot, keySteps]);
   // Arpeggiator: pattern, rate (synced to the tempo) and range.
   const [arpSel, setArpSel] = useShared(`${track.id}:arp`, { mode: 0, rate: 3, octaves: 1 });
   const arpStep = Math.round((60000 / Math.max(20, bpm)) * ARP_RATES[arpSel.rate].beats);
@@ -1614,25 +1616,20 @@ function SynthPanel({ track }: { track: Track }) {
   };
   if (mode === 'sample' && page === 'arp') return <View style={[styles.synth, { paddingTop: 8 }]}>{settings.arp}</View>;
   if (mode === 'sample' && page === 'prog') {
-    // Chord progression: pick the key and a progression; tap the big pads to play its chords.
+    // Chord progression in the Scale page's key: pick a progression; tap the big pads to play its chords.
     // Long-press a pad to change its chord (or add / remove pads).
-    const pickProg = (i: number) => setProgSel({ ...progSel, prog: i, minor: !!PROGRESSIONS[i].minor, degrees: PROGRESSIONS[i].degrees });
+    const pickProg = (i: number) => setProgSel({ ...progSel, prog: i, degrees: PROGRESSIONS[i] });
     const degrees = progSel.degrees;
-    const edited = !PROGRESSIONS.some((p) => p.degrees.join() === degrees.join() && !!p.minor === progSel.minor);
+    const edited = !PROGRESSIONS.some((p) => p.join() === degrees.join());
+    const progName = (p: number[]) => p.map((d) => progChord(keyRoot, keySteps, d, false).roman).join('–');
     return (
       <View style={[styles.synth, styles.arpPage, { paddingTop: 8 }]}>
-        <View style={styles.arpLine}>
-          <Text style={styles.segLabel}>Key</Text>
-          <View style={{ flex: 1 }}>
-            <Seg items={ROOTS} on={keyRoot} onPick={(i) => setScaleSel({ ...scaleSel, root: i })} />
-          </View>
-        </View>
         {editPad === null ? (
           <>
-            <Seg items={PROGRESSIONS.slice(0, 4).map((p) => p.name)} on={edited ? -1 : progSel.prog} onPick={pickProg} />
+            <Seg items={PROGRESSIONS.slice(0, 4).map(progName)} on={edited ? -1 : progSel.prog} onPick={pickProg} />
             <View style={styles.arpLine}>
               <View style={{ flex: 4 }}>
-                <Seg items={PROGRESSIONS.slice(4).map((p) => p.name)} on={edited ? -1 : progSel.prog - 4} onPick={(i) => pickProg(i + 4)} />
+                <Seg items={PROGRESSIONS.slice(4).map(progName)} on={edited ? -1 : progSel.prog - 4} onPick={(i) => pickProg(i + 4)} />
               </View>
               <View style={{ flex: 1 }}>
                 <Seg items={['7th']} on={progSel.sevenths ? 0 : -1} onPick={() => setProgSel({ ...progSel, sevenths: !progSel.sevenths })} />
@@ -1641,22 +1638,19 @@ function SynthPanel({ track }: { track: Track }) {
           </>
         ) : (
           <>
-            {/* Editing one pad: its chord (the key's chords), Major / Minor key, add / remove pads. */}
+            {/* Editing one pad: its chord (the key's chords), add / remove pads. */}
             <View style={styles.arpLine}>
               <Text style={styles.segLabel}>{`Pad ${editPad + 1}`}</Text>
               <View style={{ flex: 1 }}>
                 <Seg
-                  items={Array.from({ length: 7 }, (_, d) => progChord(keyRoot, progSel.minor, d, false).roman)}
+                  items={Array.from({ length: keySteps.length }, (_, d) => progChord(keyRoot, keySteps, d, false).roman)}
                   on={degrees[editPad]}
                   onPick={(d) => setProgSel({ ...progSel, degrees: degrees.map((x, k) => (k === editPad ? d : x)) })}
                 />
               </View>
             </View>
             <View style={styles.arpLine}>
-              <View style={{ flex: 2 }}>
-                <Seg items={['Major', 'Minor']} on={progSel.minor ? 1 : 0} onPick={(i) => setProgSel({ ...progSel, minor: i === 1 })} />
-              </View>
-              <View style={{ flex: 3 }}>
+              <View style={{ flex: 1 }}>
                 <Seg
                   items={['− Pad', '+ Pad', 'Done']}
                   on={-1}
@@ -1676,7 +1670,7 @@ function SynthPanel({ track }: { track: Track }) {
         )}
         <View style={styles.progPads}>
           {degrees.map((d, i) => {
-            const c = progChord(keyRoot, progSel.minor, d, progSel.sevenths);
+            const c = progChord(keyRoot, keySteps, d, progSel.sevenths);
             return (
               <ChordPad
                 key={i}
