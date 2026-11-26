@@ -394,9 +394,10 @@ function BarZoom() {
                   setOpen(false);
                   focus.toggle();
                 }}
-                style={({ pressed }) => [styles.zoomFull, focus.on && { backgroundColor: A('#ff5a3680') }, pressed && { opacity: 0.6 }]}
+                style={({ pressed }) => [styles.zoomFull, pressed && { opacity: 0.6 }]}
               >
-                <MaterialCommunityIcons name={focus.on ? 'fullscreen-exit' : 'fullscreen'} size={22} color={C.text} />
+                {/* See-through: just the icon (orange while full screen is on). */}
+                <MaterialCommunityIcons name={focus.on ? 'fullscreen-exit' : 'fullscreen'} size={22} color={focus.on ? C.accent : C.text} />
               </Pressable>
             </View>
           ) : null}

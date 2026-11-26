@@ -1328,11 +1328,12 @@ function SynthPanel({ track }: { track: Track }) {
           <Text style={styles.octText}>C{octave}</Text>
         </HelpPressable>
         <HelpArea k="Keyboard" style={{ flex: 1 }}>
-          <Keyboard slot={track.slot} baseNote={(octave + 1) * 12} octaves={2} style={{ flex: 1 }} />
+          {/* Portrait: one octave, so the keys are big; landscape: two. */}
+          <Keyboard slot={track.slot} baseNote={(octave + 1) * 12} octaves={landscape ? 2 : 1} style={{ flex: 1 }} />
         </HelpArea>
         <HelpPressable help="Octave up" onPress={() => setOctave((o) => Math.min(7, o + 1))} style={({ pressed }) => [styles.octBtn, pressed && { opacity: 0.6 }]} accessibilityLabel="Octave up">
           <Text style={styles.octArrow}>▶</Text>
-          <Text style={styles.octText}>C{octave + 2}</Text>
+          <Text style={styles.octText}>C{octave + (landscape ? 2 : 1)}</Text>
         </HelpPressable>
       </View>
       )}
