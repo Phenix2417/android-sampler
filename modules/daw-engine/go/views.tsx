@@ -120,12 +120,13 @@ export function GoKeyboard({ slot, baseNote, octaves = 2, style, scale, chord, c
   // The arpeggiator's note sounding now: lit brightly (held keys are lit pale while it runs).
   const [arpNote, setArpNote] = useState(-1);
   arpEng.onSound = setArpNote;
+  // Key colours are fixed (white and black keys in both themes).
   // Notes past the keys shown (chords, the arpeggiator's octaves) light the same-name key in the top row.
   const keyColor = (n: number, base: string) => {
     const lit = new Map<number, string>();
-    for (const k in held) if (held[k] > 0) lit.set(shownKey(+k, baseNote, octaves, rows), arp ? A('#ffb199') : A('#ff5c33'));
-    if (arpNote >= 0) lit.set(shownKey(arpNote, baseNote, octaves, rows), A('#ff5c33'));
-    litFromProps?.forEach((k) => lit.set(shownKey(k, baseNote, octaves, rows), A('#ff5c33')));
+    for (const k in held) if (held[k] > 0) lit.set(shownKey(+k, baseNote, octaves, rows), arp ? '#ffb199' : '#ff5c33');
+    if (arpNote >= 0) lit.set(shownKey(arpNote, baseNote, octaves, rows), '#ff5c33');
+    litFromProps?.forEach((k) => lit.set(shownKey(k, baseNote, octaves, rows), '#ff5c33'));
     return lit.get(n) ?? base;
   };
   if (arpEng.mode !== arp && !arp) arpEng.stop();
@@ -230,7 +231,7 @@ export function GoKeyboard({ slot, baseNote, octaves = 2, style, scale, chord, c
               {Array.from({ length: whiteCount }, (_, i) => {
                 const n = whiteNote(i) + off;
                 return (
-                  <View key={`w${i}`} style={[styles.white, { left: `${i * ww}%`, width: `${ww}%`, backgroundColor: keyColor(n, inScale(n, scale) ? A('#e8e8ec') : A('#8e8e96')) }]}>
+                  <View key={`w${i}`} style={[styles.white, { left: `${i * ww}%`, width: `${ww}%`, backgroundColor: keyColor(n, inScale(n, scale) ? '#e8e8ec' : '#8e8e96') }]}>
                     {marks?.[n % 12] ? <Text style={styles.mark}>{marks[n % 12]}</Text> : null}
                     {(n - baseNote) % 12 === 0 ? <Text style={styles.c}>C{Math.floor(n / 12) - 1}</Text> : null}
                   </View>
@@ -239,7 +240,7 @@ export function GoKeyboard({ slot, baseNote, octaves = 2, style, scale, chord, c
               {Array.from({ length: whiteCount - 1 }, (_, i) => {
                 if (!HAS_BLACK[i % 7]) return null;
                 const n = whiteNote(i) + 1 + off;
-                return <View key={`b${i}`} style={[styles.black, { left: `${(i + 1) * ww - ww * 0.31}%`, width: `${ww * 0.62}%`, backgroundColor: keyColor(n, inScale(n, scale) ? A('#1e1e22') : A('#55555c')) }]}>
+                return <View key={`b${i}`} style={[styles.black, { left: `${(i + 1) * ww - ww * 0.31}%`, width: `${ww * 0.62}%`, backgroundColor: keyColor(n, inScale(n, scale) ? '#1e1e22' : '#55555c') }]}>
                   {marks?.[n % 12] ? <Text style={styles.markB}>{marks[n % 12]}</Text> : null}
                 </View>;
               })}
@@ -261,9 +262,9 @@ const styles = themed(() => StyleSheet.create({
   padSel: { borderWidth: 2.5, borderColor: C.text },
   num: { color: A('#ffffff80'), fontSize: 10 },
   label: { color: A('#ffffffdd'), fontSize: 12, fontWeight: '700' },
-  white: { position: 'absolute', top: 0, bottom: 0, borderRadius: 4, borderWidth: 1, borderColor: A('#121214'), alignItems: 'center', justifyContent: 'flex-end', paddingBottom: 6 },
+  white: { position: 'absolute', top: 0, bottom: 0, borderRadius: 4, borderWidth: 1, borderColor: '#121214', alignItems: 'center', justifyContent: 'flex-end', paddingBottom: 6 },
   black: { position: 'absolute', top: 0, height: '60%', borderRadius: 4 },
-  c: { color: A('#6e6e78'), fontSize: 10 },
+  c: { color: '#6e6e78', fontSize: 10 },
   mark: { color: '#ff5c33', fontSize: 13, fontWeight: '800', marginBottom: 14 },
   markB: { position: 'absolute', bottom: 6, left: 0, right: 0, textAlign: 'center', color: '#ff8a66', fontSize: 11, fontWeight: '800' },
 }));

@@ -1,4 +1,4 @@
-import { A, isDark } from '../../../src/theme';
+import { isDark } from '../../../src/theme';
 // Browser versions of the native PadGridView and KeyboardView. Audio is triggered first in the
 // pointer handler, then the UI updates.
 import { useEffect, useRef, useState } from 'react';
@@ -110,12 +110,13 @@ export function Keyboard({ slot, baseNote, octaves = 2, style, scale, chord, cho
   // The arpeggiator's note sounding now: lit brightly (held keys are lit pale while it runs).
   const [arpNote, setArpNote] = useState(-1);
   arpEng.onSound = setArpNote;
+  // Key colours are fixed (white and black keys in both themes).
   // Notes past the keys shown (chords, the arpeggiator's octaves) light the same-name key in the top row.
   const keyColor = (n: number, base: string) => {
     const lit = new Map<number, string>();
-    for (const k in held) if (held[k] > 0) lit.set(shownKey(+k, baseNote, octaves, rows), arp ? A('#ffb199') : A('#ff5c33'));
-    if (arpNote >= 0) lit.set(shownKey(arpNote, baseNote, octaves, rows), A('#ff5c33'));
-    litFromProps?.forEach((k) => lit.set(shownKey(k, baseNote, octaves, rows), A('#ff5c33')));
+    for (const k in held) if (held[k] > 0) lit.set(shownKey(+k, baseNote, octaves, rows), arp ? '#ffb199' : '#ff5c33');
+    if (arpNote >= 0) lit.set(shownKey(arpNote, baseNote, octaves, rows), '#ff5c33');
+    litFromProps?.forEach((k) => lit.set(shownKey(k, baseNote, octaves, rows), '#ff5c33'));
     return lit.get(n) ?? base;
   };
   if (arpEng.mode !== arp && !arp) arpEng.stop();
@@ -222,10 +223,10 @@ export function Keyboard({ slot, baseNote, octaves = 2, style, scale, chord, cho
           {Array.from({ length: whiteCount }, (_, i) => {
             const n = whiteNote(i) + off;
             return (
-              <div key={`w${i}`} style={{ position: 'absolute', left: `${i * ww}%`, width: `calc(${ww}% - 2px)`, top: 0, bottom: 0, marginLeft: 1, borderRadius: 4, background: keyColor(n, inScale(n, scale) ? A('#e8e8ec') : A('#8e8e96')) }}>
+              <div key={`w${i}`} style={{ position: 'absolute', left: `${i * ww}%`, width: `calc(${ww}% - 2px)`, top: 0, bottom: 0, marginLeft: 1, borderRadius: 4, background: keyColor(n, inScale(n, scale) ? '#e8e8ec' : '#8e8e96') }}>
                 {marks?.[n % 12] ? <span style={{ position: 'absolute', bottom: '22%', width: '100%', textAlign: 'center', fontSize: 13, fontWeight: 800, color: '#ff5c33', fontFamily: 'system-ui, sans-serif' }}>{marks[n % 12]}</span> : null}
                 {(n - baseNote) % 12 === 0 ? (
-                  <span style={{ position: 'absolute', bottom: 6, width: '100%', textAlign: 'center', fontSize: 10, color: A('#6e6e78'), fontFamily: 'system-ui, sans-serif' }}>
+                  <span style={{ position: 'absolute', bottom: 6, width: '100%', textAlign: 'center', fontSize: 10, color: '#6e6e78', fontFamily: 'system-ui, sans-serif' }}>
                     C{Math.floor(n / 12) - 1}
                   </span>
                 ) : null}
@@ -236,7 +237,7 @@ export function Keyboard({ slot, baseNote, octaves = 2, style, scale, chord, cho
             if (!HAS_BLACK[i % 7]) return null;
             const n = whiteNote(i) + 1 + off;
             return (
-              <div key={`b${i}`} style={{ position: 'absolute', left: `${(i + 1) * ww - ww * 0.31}%`, width: `${ww * 0.62}%`, top: 0, height: '60%', borderRadius: 4, background: keyColor(n, inScale(n, scale) ? A('#1e1e22') : A('#55555c')), pointerEvents: 'none' }}>
+              <div key={`b${i}`} style={{ position: 'absolute', left: `${(i + 1) * ww - ww * 0.31}%`, width: `${ww * 0.62}%`, top: 0, height: '60%', borderRadius: 4, background: keyColor(n, inScale(n, scale) ? '#1e1e22' : '#55555c'), pointerEvents: 'none' }}>
                 {marks?.[n % 12] ? <span style={{ position: 'absolute', bottom: 6, width: '100%', textAlign: 'center', fontSize: 11, fontWeight: 800, color: '#ff8a66', fontFamily: 'system-ui, sans-serif' }}>{marks[n % 12]}</span> : null}
               </div>
             );

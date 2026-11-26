@@ -1235,12 +1235,12 @@ function ArpIcon({ size, color }: { size: number; color: string }) {
   );
 }
 
-/** The progression's icon: tall pads side by side, like its chord pads. */
+/** The progression's icon: 4 tall pads side by side (outlined), like its chord pads. */
 function ProgIcon({ size, color }: { size: number; color: string }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24">
       {[0, 1, 2, 3].map((i) => (
-        <Rect key={i} x={2 + i * 5.3} y={3.5} width={4.3} height={17} rx={1.2} fill={color} />
+        <Rect key={i} x={1.8 + i * 5.6} y={3.5} width={3.2} height={17} rx={1.2} stroke={color} strokeWidth={1.5} fill="none" />
       ))}
     </Svg>
   );
@@ -1377,7 +1377,7 @@ function ChordPad({ slot, notes, roman, name, color, editing, onDown, onUp, onEd
         onUp();
       }}
       onLongPress={onEdit}
-      style={[styles.progPad, down && { backgroundColor: color }, editing && styles.progPadEdit]}
+      style={[styles.progPad, down && { backgroundColor: C.accent }, editing && styles.progPadEdit]}
     >
       <Text style={[styles.progRoman, down && { color: '#fff' }]}>{roman}</Text>
       <Text style={[styles.progName, down && { color: '#fff' }]}>{name}</Text>
