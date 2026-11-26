@@ -1207,8 +1207,8 @@ const padName = (p: number) => `A${String(p + 1).padStart(2, '0')}`;
 const MPC_ICON: Record<string, React.ComponentProps<typeof MaterialCommunityIcons>['name']> = {
   LOAD: 'folder-music-outline',
   LOADING: 'timer-sand',
-  'SAMPLE EDIT': 'pencil-outline',
-  EDIT: 'pencil-outline',
+  'SAMPLE EDIT': 'content-cut',
+  EDIT: 'content-cut',
   'NOTE ON': 'gesture-tap-hold',
   CHOKE: 'volume-variant-off',
   CLEAR: 'broom',
@@ -1230,7 +1230,7 @@ function MpcButton({ label, onPress, onLongPress, disabled, led }: { label: stri
       accessibilityLabel={key}
       style={({ pressed }) => [styles.mpcBtn, led && styles.mpcBtnOn, pressed && styles.mpcBtnDown, disabled && { opacity: 0.35 }]}
     >
-      <MaterialCommunityIcons name={led && key === 'SAMPLE EDIT' ? 'pencil' : (MPC_ICON[label] ?? 'help')} size={22} color={led ? '#fff' : C.text} />
+      <MaterialCommunityIcons name={MPC_ICON[label] ?? 'help'} size={22} color={led ? '#fff' : C.text} />
     </Pressable>
   );
 }
