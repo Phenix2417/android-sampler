@@ -1,6 +1,6 @@
 import { themed } from '../theme';
 import { useMemo, useRef, useState } from "react";
-import { useHelp } from "./help";
+import { setHelpMode, useHelp, useHelpMode } from "./help";
 import {
   Alert,
   Modal,
@@ -213,6 +213,7 @@ function TButton({
 
 /** vertical: the bar down the right edge (landscape full screen). */
 export function Transport({ vertical = false }: { vertical?: boolean }) {
+  const helpOn = useHelpMode();
   const {
     project,
     update,
@@ -442,6 +443,7 @@ export function Transport({ vertical = false }: { vertical?: boolean }) {
         help="Loop"
       />
       <View style={{ flex: 1 }} />
+      <TButton label="?" onPress={() => setHelpMode(!helpOn)} active={helpOn} help="Help" accessibilityLabel="Help" />
       <TButton label="↶" onPress={undo} disabled={!canUndo} help="Undo" />
       <TButton label="↷" onPress={redo} disabled={!canRedo} help="Redo" />
     </>

@@ -3,11 +3,11 @@ import { A, themed } from '../theme';
 // drop-down first, then the page's tools, then the part length (− bars +) on the right.
 import React, { useRef, useState } from 'react';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { Modal, Pressable, StyleSheet, Text, View, ScrollView } from 'react-native';
+import { Modal, Pressable, StyleSheet, Text, View, ScrollView, useWindowDimensions } from 'react-native';
 
 import { C } from '../ui';
 import { PatternPicker } from './Patterns';
-import { useBottomInset } from './zoom';
+import { useBottomInset, useFocusControl, useHasZoom, zoomRange } from './zoom';
 import { useHelp } from './help';
 
 export function BottomBar({ children }: { children: React.ReactNode }) {
@@ -17,6 +17,7 @@ export function BottomBar({ children }: { children: React.ReactNode }) {
       {/* Slides sideways when the buttons don't fit (e.g. half the screen in landscape). */}
       <ScrollView horizontal showsHorizontalScrollIndicator={false} bounces={false} contentContainerStyle={styles.bar} style={{ flexGrow: 0 }}>
         {children}
+        <BarZoom />
       </ScrollView>
     </View>
   );
@@ -247,6 +248,85 @@ export function BarMenu({ label, value, options, onPick, current = value, list =
 
 export const BarSpacer = () => <View style={{ flex: 1 }} />;
 
+/** Zoom levels: 1x = fully zoomed out, then 1.5x, 2x … up to the page's full zoom (Max). */
+const ZOOM_STEPS = [1, 1.5, 2, 3, 4, 6, 8, 12, 16, 24, 32];
+/**
+ * Last on every tool bar: a tap opens the zoom levels (pages that zoom) and Full screen in a
+ * bubble right above it.
+ */
+function BarZoom() {
+  type Measurable = { measureInWindow: (cb: (x: number, y: number, w: number, h: number) => void) => void };
+  const help = useHelp('Zoom');
+  const hasZoom = useHasZoom();
+  const focus = useFocusControl();
+  const btn = useRef<Measurable | null>(null);
+  const [at, setAt] = useState<{ right: number; bottom: number } | null>(null);
+  const [open, setOpen] = useState(false);
+  const { width: winW, height: winH } = useWindowDimensions();
+  const r = open && hasZoom ? zoomRange() : null;
+  const steps = r ? ZOOM_STEPS.filter((k) => r.min * k < r.max * 0.97) : [];
+  const now = r ? r.value / r.min : 1;
+  // The level closest to the current zoom is lit.
+  const maxK = r ? r.max / r.min : 1;
+  const nearest = [...steps, maxK].reduce((a, k) => (Math.abs(Math.log(now / k)) < Math.abs(Math.log(now / a)) ? k : a), 1);
+  const pick = (v: number) => {
+    r?.set(v);
+    setOpen(false);
+  };
+  return (
+    <>
+      <Pressable
+        ref={((n: Measurable | null) => {
+          btn.current = n;
+          help(n);
+        }) as never}
+        hitSlop={4}
+        accessibilityRole="button"
+        accessibilityLabel="Zoom"
+        onPress={() => {
+          btn.current?.measureInWindow((x, y, w) => setAt({ right: Math.max(8, winW - (x + w)), bottom: winH - y + 8 }));
+          setOpen(true);
+        }}
+        style={({ pressed }) => [styles.erase, (pressed || open) && { opacity: 0.6 }]}
+      >
+        <MaterialCommunityIcons name={focus.on ? 'fullscreen-exit' : 'magnify'} size={20} color={C.text} />
+        <MenuArrow />
+      </Pressable>
+      <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
+        <Pressable style={styles.scrim} onPress={() => setOpen(false)}>
+          {at ? (
+            <View style={[styles.bubble, { width: 194, right: at.right, bottom: at.bottom }]}>
+              {r ? (
+                <>
+                  <Text style={styles.menuTitle}>Zoom</Text>
+                  <View style={[styles.bubbleRow, { flexWrap: 'wrap', justifyContent: 'flex-start', gap: 6 }]}>
+                    {[...steps, maxK].map((k) => (
+                      <Pressable key={k} onPress={() => pick(r.min * k)} style={({ pressed }) => [styles.bBtn, styles.zOpt, k === nearest && styles.bBtnOn, pressed && { opacity: 0.6 }]}>
+                        <Text style={styles.bBtnText}>{k === maxK ? 'Max' : `${k}x`}</Text>
+                      </Pressable>
+                    ))}
+                  </View>
+                </>
+              ) : null}
+              <Pressable
+                accessibilityLabel={focus.on ? 'Exit full screen' : 'Full screen'}
+                onPress={() => {
+                  setOpen(false);
+                  focus.toggle();
+                }}
+                style={({ pressed }) => [styles.bBtn, focus.on && styles.bBtnOn, pressed && { opacity: 0.6 }]}
+              >
+                <MaterialCommunityIcons name={focus.on ? 'fullscreen-exit' : 'fullscreen'} size={18} color={C.text} />
+                <Text style={styles.bBtnText}>{focus.on ? 'Exit full screen' : 'Full screen'}</Text>
+              </Pressable>
+            </View>
+          ) : null}
+        </Pressable>
+      </Modal>
+    </>
+  );
+}
+
 /**
  * Edit: one button for the part's edit tools. A tap opens them in a bubble right above it:
  * Quantize and Clear (asks once more before erasing).
@@ -340,6 +420,7 @@ const styles = themed(() => StyleSheet.create({
   arrow: { position: 'absolute', right: 0, bottom: -1 },
   menuTitle: { color: C.dim, fontSize: 12, fontWeight: '700' },
   bOpt: { width: 54, paddingHorizontal: 0, justifyContent: 'center' },
+  zOpt: { width: 52, paddingHorizontal: 0, justifyContent: 'center' },
   bBtnOn: { backgroundColor: C.accentDim },
   toggleText: { color: C.text, fontSize: 11, fontWeight: '800' },
   scrim: { flex: 1, backgroundColor: A('#0006') },

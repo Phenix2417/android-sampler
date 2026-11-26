@@ -252,7 +252,8 @@ export function Tracks({
         </View>
       </ScrollView>
 
-      {focus ? null : (
+      {/* The tool bar stays in full screen (its zoom panel turns full screen off). */}
+      {
         <BottomBar>
           <BarPattern />
           <BarErase label="Clear this track's notes" what={sel ? `${sel.name}'s part in this pattern` : ''} disabled={!sel} onConfirm={() => sel && clearTrack(sel.id)} />
@@ -267,7 +268,7 @@ export function Tracks({
           <BarSpacer />
           <BarLength bars={partBars} onChange={setLength} />
         </BottomBar>
-      )}
+      }
 
       <Modal
         visible={addOpen}

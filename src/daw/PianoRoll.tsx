@@ -810,7 +810,8 @@ function Editor({
         apiRef={laneApi}
         onTap={() => setSelectedNote(null)}
       />
-      {focus ? null : (
+      {/* The tool bar stays in full screen (its zoom panel turns full screen off). */}
+      {
         <BottomBar>
           <BarPattern />
           {/* Edit: Quantize and Clear in one bubble. */}
@@ -824,7 +825,7 @@ function Editor({
           <BarMenu label="Grid" value={GRIDS[grid].label} options={GRIDS.map((g) => g.label)} onPick={setGrid} />
           <BarLength bars={Math.round(clip.length / BAR)} onChange={(n) => setLength(Math.max(1, Math.min(64, n)))} max={64} />
         </BottomBar>
-      )}
+      }
     </View>
   );
 }

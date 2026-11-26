@@ -115,3 +115,23 @@ export function useFloatingCovered() {
   }, []);
   return v;
 }
+
+/** Full screen (Enlarge): App owns it; the zoom panel's button toggles it. */
+let focusCtl: { on: boolean; toggle: () => void } = { on: false, toggle: () => {} };
+const focusSubs = new Set<() => void>();
+export function setFocusControl(c: { on: boolean; toggle: () => void }) {
+  focusCtl = c;
+  focusSubs.forEach((s) => s());
+}
+export function useFocusControl() {
+  const [v, setV] = useState(focusCtl);
+  useEffect(() => {
+    const s = () => setV(focusCtl);
+    focusSubs.add(s);
+    s();
+    return () => {
+      focusSubs.delete(s);
+    };
+  }, []);
+  return v;
+}
