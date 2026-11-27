@@ -144,7 +144,7 @@ export function GoKeyboard({ slot, baseNote, octaves = 2, style, scale, chord, c
   arpEng.pattern = arpPattern ?? [];
   useEffect(() => () => arpEng.stop(), [arpEng]);
   const [held, setHeld] = useState<Record<number, number>>({});
-  const whiteCount = octaves * 7; // C to B (no closing C)
+  const whiteCount = octaves * 7 + 1;
   const whiteNote = (i: number) => baseNote + Math.floor(i / 7) * 12 + WHITE_STEPS[i % 7];
   // Rows: the lowest at the bottom; y picks the row, then the key in it.
   const noteAt = (x: number, y0: number, w: number, h0: number) => {
