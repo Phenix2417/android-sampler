@@ -273,7 +273,7 @@ export function GoKeyboard({ slot, baseNote, octaves = 2, style, scale, chord, c
                 if (!HAS_BLACK[i % 7]) return null;
                 const n = whiteNote(i) + 1 + off;
                 return <View key={`b${i}`} style={[styles.black, { left: `${(i + 1) * ww - ww * 0.31}%`, width: `${ww * 0.62}%`, backgroundColor: keyColor(n, inScale(n, scale) ? '#1e1e22' : '#55555c') }]}>
-                  {marks?.[n % 12] ? <Text style={styles.markB}>{marks[n % 12]}</Text> : null}
+                  {marks?.[n % 12] ? <Text style={styles.markB} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.4}>{marks[n % 12]}</Text> : null}
                 </View>;
               })}
             </View>

@@ -351,6 +351,8 @@ class KeyboardView(context: Context, appContext: AppContext) : ExpoView(context,
         val m = mark(note)
         if (m.isNotEmpty()) {
           markPaint.textSize = 11f * density
+          val bt = markPaint.measureText(m)
+          if (bt > bw - 2 * density) markPaint.textSize *= (bw - 2 * density) / bt  // one line, fits the key
           markPaint.color = Color.rgb(200, 200, 208)
           canvas.drawText(m, cx, top + bh - 8 * density, markPaint)
         }

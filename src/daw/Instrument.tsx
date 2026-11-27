@@ -1710,6 +1710,7 @@ function SynthPanel({ track }: { track: Track }) {
   // Keyboard helpers (per track, kept while the app runs): scale (root + type, -1 = off) and chord.
   const [scaleSel, setScaleSel] = useShared(`${track.id}:scale`, { root: 0, scale: -1 });
   const [chordSel, setChordSel] = useShared(`${track.id}:chord`, 'Off');
+  const [chordNames, setChordNames] = useShared('chordNames', true);
   const scaleOn = scaleSel.scale >= 0;
   const mask = scaleMask(scaleSel.root, scaleSel.scale);
   const chordSteps = scaleOn ? SCALE_CHORDS.find((c) => c.name === chordSel)?.steps ?? 0 : 0;
@@ -1723,12 +1724,12 @@ function SynthPanel({ track }: { track: Track }) {
   const keySteps = scaleSel.scale >= 0 ? SCALES[scaleSel.scale].steps : MAJOR_STEPS;
   // Chord mode on: each key shows the chord it plays (e.g. Cmaj, Dm), by pitch class.
   const chordMarks = useMemo(() => {
-    if (!chordSteps && !chordIv.length) return undefined;
+    if (!chordNames || (!chordSteps && !chordIv.length)) return undefined;
     return Array.from({ length: 12 }, (_, pc) => {
       const notes = keyNotes(60 + pc, mask, chordIv, chordSteps);
       return notes && notes.length > 1 ? shortChord(customChord(notes, keyRoot, keySteps)) : '';
     });
-  }, [chordIv, chordSteps, mask, keyRoot, keySteps]);
+  }, [chordNames, chordIv, chordSteps, mask, keyRoot, keySteps]);
   // custom[i]: a chord played on the keyboard while holding pad i (replaces its scale chord).
   const [progSel, setProgSel] = useShared<{ prog: number; sevenths: boolean; degrees: number[]; custom: (number[] | null)[] }>(`${track.id}:prog`, { prog: 0, sevenths: false, degrees: [0, 4, 5, 3], custom: [] });
   const padChord = (i: number) => {
@@ -1815,6 +1816,8 @@ function SynthPanel({ track }: { track: Track }) {
       <>
           <View style={styles.choiceRow}>
             <Choice label="Off" on={!chordOn} onPress={() => setChordSel('Off')} />
+            {/* Show / hide the chord names on the keyboard's keys. */}
+            <Choice label="Names" on={chordNames} onPress={() => setChordNames(!chordNames)} wide />
           </View>
           {scaleOn ? (
             <>
