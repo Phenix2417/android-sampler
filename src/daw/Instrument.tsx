@@ -1573,11 +1573,25 @@ function MiniKeys({ notes, on }: { notes: number[]; on: boolean }) {
         );
     }
   }
+  // The octave number (60 = C4) under the chord's first key in each octave.
+  const keyX = (n: number) => (IS_BLACK[n % 12] ? (wi(n - 1) - first + 1) * ww : (wi(n) - first) * ww + ww / 2);
+  const firsts = new Map<number, number>();
+  [...notes].sort((x, y) => x - y).forEach((n) => {
+    const o = Math.floor(n / 12) - 1;
+    if (!firsts.has(o)) firsts.set(o, n);
+  });
+  const octave = [...firsts].map(([o, n]) => (
+    <SvgText key={`o${o}`} x={keyX(n)} y={h + 10} fontSize={9} fontWeight="800" textAnchor="middle" fill={on ? '#ffffff' : C.dim}>
+      {String(o)}
+    </SvgText>
+  ));
+  const H = h + 12;
   return (
-    // Letters on the chord's keys, as on chord charts.
-    <Svg width="88%" viewBox={`0 0 ${whites * ww} ${h}`} style={{ marginTop: 8, aspectRatio: (whites * ww) / h }} accessibilityLabel={`Keys ${notes.map(noteName).join(' ')}`}>
+    // Letters on the chord's keys, as on chord charts; octave numbers under each octave's first one.
+    <Svg width="88%" viewBox={`0 0 ${whites * ww} ${H}`} style={{ marginTop: 8, aspectRatio: (whites * ww) / H }} accessibilityLabel={`Keys ${notes.map(noteName).join(' ')}`}>
       {whiteKeys}
       {blackKeys}
+      {octave}
     </Svg>
   );
 }
