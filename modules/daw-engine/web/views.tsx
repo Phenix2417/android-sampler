@@ -129,6 +129,12 @@ export function Keyboard({ slot, baseNote, octaves = 2, style, scale, chord, cho
     ext.forEach((k) => lit.set(shownKey(k, baseNote, octaves, rows), '#ff5c33')); // a MIDI controller's keys
     return lit.get(n) ?? base;
   };
+  // The closing C of a lower row is the same note as the first key of the row above:
+  // that copy lights dimmed, the one above at full colour.
+  const dupColor = (n: number, base: string) => {
+    const c = keyColor(n, base);
+    return c === base ? base : '#ffb199';
+  };
   if (arpEng.mode !== arp && !arp) arpEng.stop();
   arpEng.mode = (arp ?? 0) as ArpMode;
   arpEng.stepMs = arpStep ?? 125;
@@ -259,7 +265,7 @@ export function Keyboard({ slot, baseNote, octaves = 2, style, scale, chord, cho
           {Array.from({ length: whiteCount }, (_, i) => {
             const n = whiteNote(i) + off;
             return (
-              <div key={`w${i}`} style={{ position: 'absolute', left: `${i * ww}%`, width: `calc(${ww}% - 2px)`, top: 0, bottom: 0, marginLeft: 1, borderRadius: 4, background: keyColor(n, inScale(n, scale) ? '#e8e8ec' : '#8e8e96') }}>
+              <div key={`w${i}`} style={{ position: 'absolute', left: `${i * ww}%`, width: `calc(${ww}% - 2px)`, top: 0, bottom: 0, marginLeft: 1, borderRadius: 4, background: (fromTop > 0 && i === whiteCount - 1 ? dupColor : keyColor)(n, inScale(n, scale) ? '#e8e8ec' : '#8e8e96') }}>
                 {marks?.[n % 12] ? <span style={{ position: 'absolute', bottom: '22%', width: '100%', textAlign: 'center', fontSize: 13, fontWeight: 800, color: '#ff5c33', fontFamily: 'system-ui, sans-serif' }}>{marks[n % 12]}</span> : null}
                 {(n - baseNote) % 12 === 0 ? (
                   <span style={{ position: 'absolute', bottom: 6, width: '100%', textAlign: 'center', fontSize: 10, color: '#6e6e78', fontFamily: 'system-ui, sans-serif' }}>

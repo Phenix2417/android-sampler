@@ -137,6 +137,12 @@ export function GoKeyboard({ slot, baseNote, octaves = 2, style, scale, chord, c
     seq.forEach((k) => lit.set(shownKey(k, baseNote, octaves, rows), '#ff5c33')); // playback
     return lit.get(n) ?? base;
   };
+  // The closing C of a lower row is the same note as the first key of the row above:
+  // that copy lights dimmed, the one above at full colour.
+  const dupColor = (n: number, base: string) => {
+    const c = keyColor(n, base);
+    return c === base ? base : '#ffb199';
+  };
   if (arpEng.mode !== arp && !arp) arpEng.stop();
   arpEng.mode = (arp ?? 0) as ArpMode;
   arpEng.stepMs = arpStep ?? 125;
@@ -257,7 +263,7 @@ export function GoKeyboard({ slot, baseNote, octaves = 2, style, scale, chord, c
               {Array.from({ length: whiteCount }, (_, i) => {
                 const n = whiteNote(i) + off;
                 return (
-                  <View key={`w${i}`} style={[styles.white, { left: `${i * ww}%`, width: `${ww}%`, backgroundColor: keyColor(n, inScale(n, scale) ? '#e8e8ec' : '#8e8e96') }]}>
+                  <View key={`w${i}`} style={[styles.white, { left: `${i * ww}%`, width: `${ww}%`, backgroundColor: (fromTop > 0 && i === whiteCount - 1 ? dupColor : keyColor)(n, inScale(n, scale) ? '#e8e8ec' : '#8e8e96') }]}>
                     {marks?.[n % 12] ? <Text style={styles.mark}>{marks[n % 12]}</Text> : null}
                     {(n - baseNote) % 12 === 0 ? <Text style={styles.c}>C{Math.floor(n / 12) - 1}</Text> : null}
                   </View>

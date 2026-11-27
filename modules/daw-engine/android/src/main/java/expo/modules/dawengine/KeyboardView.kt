@@ -322,7 +322,10 @@ class KeyboardView(context: Context, appContext: AppContext) : ExpoView(context,
       val top = fromTop * (h + rowGap)
       for (i in 0 until whiteCount) {
         val note = whiteNote(i) + off
-        white.color = keyColor(note, if (inScale(note)) Color.rgb(232, 232, 236) else Color.rgb(142, 142, 150))
+        val base = if (inScale(note)) Color.rgb(232, 232, 236) else Color.rgb(142, 142, 150)
+        white.color = keyColor(note, base)
+        // The closing C of a lower row is the first key of the row above: that copy lights dimmed.
+        if (fromTop > 0 && i == whiteCount - 1 && white.color != base) white.color = Color.rgb(255, 177, 153)
         rect.set(i * ww + gap / 2, top, (i + 1) * ww - gap / 2, top + h)
         canvas.drawRoundRect(rect, r, r, white)
         if ((note - baseNote) % 12 == 0) canvas.drawText("C${note / 12 - 1}", i * ww + ww / 2, top + h - 8 * density, label)
