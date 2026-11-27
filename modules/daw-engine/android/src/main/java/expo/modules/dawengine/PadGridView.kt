@@ -115,7 +115,7 @@ class PadGridView(context: Context, appContext: AppContext) : ExpoView(context, 
       val mode = lightModes.getOrNull(pad) ?: 0
       val light = lightColors.getOrNull(pad).orEmpty().let { runCatching { Color.parseColor(it) }.getOrNull() }
       padPaint.color = when {
-        pressedCount[pad] > 0 || ExtNotes.isOn(slot, DawNative.PAD_BASE_NOTE + pad) -> light ?: Color.rgb(255, 92, 51)
+        pressedCount[pad] > 0 || ExtNotes.isLit(slot, DawNative.PAD_BASE_NOTE + pad) -> light ?: Color.rgb(255, 92, 51)
         mode == 3 && light != null -> light
         mode == 2 && light != null -> dim(light)
         mode == 1 -> colEmpty

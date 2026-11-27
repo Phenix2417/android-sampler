@@ -17,6 +17,7 @@ const queue: string[] = [];
 const pending = new Map<number, Pending>();
 let nextId = 1;
 
+let sounding: Record<number, number[]> = {};
 let transport: TransportState = { playing: false, recording: false, tick: 0 };
 let info: EngineInfo = {
   running: false, sampleRate: 0, framesPerBurst: 128, bufferSizeFrames: 0, api: 'Web Audio',
@@ -126,6 +127,10 @@ export const goBridge = {
     }
     if (msg.ev === 'transport') {
       transport = msg.d as TransportState;
+      return;
+    }
+    if (msg.ev === 'sounding') {
+      sounding = msg.d as Record<number, number[]>;
       return;
     }
     if (msg.ev === 'info') {
@@ -263,6 +268,7 @@ export const GoDaw: DawApi = {
   previewNote: (...a) => fire('previewNote', ...a),
   allNotesOff: () => fire('allNotesOff'),
 
+  soundingNotes: (slot) => sounding[slot] ?? [],
   play: () => fire('play'),
   stop: () => fire('stop'),
   setPosition: (tick) => fire('setPosition', tick),

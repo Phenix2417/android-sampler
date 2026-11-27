@@ -10,6 +10,9 @@ import { LIGHT_NEXT, LIGHT_OFF, padFill, padInk, padNoteName, parseBadge } from 
 import { FontAwesome5, MaterialCommunityIcons } from '@expo/vector-icons';
 import { inScale, keyNotes, PAD_BASE_NOTE, shownKey } from '../types';
 import { GoDaw } from './GoDaw';
+import { useSoundingNotes } from '../useExtNotes';
+
+const isPlaying = () => GoDaw.getTransport().playing;
 
 type Touch = { identifier: number | string; locationX: number; locationY: number };
 
@@ -30,6 +33,7 @@ const changed = (e: GestureResponderEvent) => (e.nativeEvent.changedTouches ?? [
 const ORDER = [12, 13, 14, 15, 8, 9, 10, 11, 4, 5, 6, 7, 0, 1, 2, 3];
 
 export function GoPadGrid({ slot, labels, selectedPad = -1, onPadDown, onPadUp, lightColors, lightModes, muted, badges, style }: PadGridProps) {
+  const seq = useSoundingNotes(slot, GoDaw.soundingNotes, isPlaying); // playback lights the pads
   const t = useLocalTouches();
   const fingers = useRef(new Map<string, number>());
   const [pressed, setPressed] = useState<number[]>(() => Array(16).fill(0));
@@ -79,9 +83,9 @@ export function GoPadGrid({ slot, labels, selectedPad = -1, onPadDown, onPadUp, 
           const mode = lightModes?.[pad] ?? 0;
           return (
             <View key={pad} style={styles.cell}>
-              <View style={[styles.pad, { backgroundColor: padFill(pressed[pad] > 0, label, lightColors?.[pad], mode) }, (pad === selectedPad || mode === LIGHT_NEXT) && styles.padSel]}>
+              <View style={[styles.pad, { backgroundColor: padFill(pressed[pad] > 0 || seq.includes(PAD_BASE_NOTE + pad), label, lightColors?.[pad], mode) }, (pad === selectedPad || mode === LIGHT_NEXT) && styles.padSel]}>
                 {/* Pad number, then the MIDI note it answers (controllers, keyboards). */}
-                <Text style={[styles.num, { color: padInk(padFill(pressed[pad] > 0, label, lightColors?.[pad], mode), 0.55) }, mode === LIGHT_OFF && { opacity: 0.35 }]}>{`A${String(pad + 1).padStart(2, '0')}  ${padNoteName(pad)}`}</Text>
+                <Text style={[styles.num, { color: padInk(padFill(pressed[pad] > 0 || seq.includes(PAD_BASE_NOTE + pad), label, lightColors?.[pad], mode), 0.55) }, mode === LIGHT_OFF && { opacity: 0.35 }]}>{`A${String(pad + 1).padStart(2, '0')}  ${padNoteName(pad)}`}</Text>
                 {mode === LIGHT_NEXT ? <Text style={styles.next}>NEXT</Text> : null}
                 {(() => {
                   const bd = label ? parseBadge(badges?.[pad]) : null;
@@ -93,7 +97,7 @@ export function GoPadGrid({ slot, labels, selectedPad = -1, onPadDown, onPadUp, 
                   ) : null;
                 })()}
                 {label ? (
-                  <Text style={[styles.label, { color: padInk(padFill(pressed[pad] > 0, label, lightColors?.[pad], mode)) }]} numberOfLines={1}>
+                  <Text style={[styles.label, { color: padInk(padFill(pressed[pad] > 0 || seq.includes(PAD_BASE_NOTE + pad), label, lightColors?.[pad], mode)) }]} numberOfLines={1}>
                     {label}
                   </Text>
                 ) : null}
@@ -124,11 +128,13 @@ export function GoKeyboard({ slot, baseNote, octaves = 2, style, scale, chord, c
   arpEng.onSound = setArpNote;
   // Key colours are fixed (white and black keys in both themes).
   // Notes past the keys shown (chords, the arpeggiator's octaves) light the same-name key in the top row.
+  const seq = useSoundingNotes(slot, GoDaw.soundingNotes, isPlaying);
   const keyColor = (n: number, base: string) => {
     const lit = new Map<number, string>();
     for (const k in held) if (held[k] > 0) lit.set(shownKey(+k, baseNote, octaves, rows), arp ? '#ffb199' : '#ff5c33');
     if (arpNote >= 0) lit.set(shownKey(arpNote, baseNote, octaves, rows), '#ff5c33');
     litFromProps?.forEach((k) => lit.set(shownKey(k, baseNote, octaves, rows), '#ff5c33'));
+    seq.forEach((k) => lit.set(shownKey(k, baseNote, octaves, rows), '#ff5c33')); // playback
     return lit.get(n) ?? base;
   };
   if (arpEng.mode !== arp && !arp) arpEng.stop();

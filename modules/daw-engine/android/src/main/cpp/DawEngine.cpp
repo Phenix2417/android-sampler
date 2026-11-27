@@ -499,6 +499,13 @@ std::vector<RecordedNote> DawEngine::takeRecordedNotes() {
 // Audio thread
 // =============================================================================================
 
+void DawEngine::sequencedNotes(int slot, uint64_t &lo, uint64_t &hi) const {
+    lo = hi = 0;
+    if (slot < 0 || slot >= kMaxTracks) return;
+    lo = seqLo_[slot].load(std::memory_order_relaxed);
+    hi = seqHi_[slot].load(std::memory_order_relaxed);
+}
+
 void DawEngine::releaseSequencedNotes(int slot) {
     if (!seqNotes_[slot].any()) return;
     if (Instrument *inst = inst_[slot]) {
@@ -797,6 +804,14 @@ void DawEngine::processChunk(float *out, int n) {
         }
     }
     activeVoices_.store(voices, std::memory_order_relaxed);
+    // The sequencer's sounding notes, for the pad and key lights (read by the UI thread).
+    {
+        static const std::bitset<128> low(~0ULL);
+        for (int s = 0; s < kMaxTracks; ++s) {
+            seqLo_[s].store((seqNotes_[s] & low).to_ullong(), std::memory_order_relaxed);
+            seqHi_[s].store((seqNotes_[s] >> 64).to_ullong(), std::memory_order_relaxed);
+        }
+    }
 
     // ---- metronome click ----
     for (int i = 0; i < n; ++i) {

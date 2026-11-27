@@ -126,6 +126,8 @@ public:
     void setPosition(double tick);
     void setMetronome(bool on);
     TransportState transport() const;
+    // Notes the sequencer holds on a slot now (bits 0-63 in lo, 64-127 in hi).
+    void sequencedNotes(int slot, uint64_t &lo, uint64_t &hi) const;
     // recordAudio: also capture the mic (needs RECORD_AUDIO already granted).
     // source: kSourceNone (MIDI only), kSourceMic, or kSourceExternal (phone audio fed through
     // writeCapture from Android's playback-capture AudioRecord).
@@ -248,6 +250,8 @@ private:
     std::atomic<double> tick_{0};
     std::atomic<double> recordStartTick_{0};
     std::atomic<int> activeVoices_{0};
+    std::atomic<uint64_t> seqLo_[kMaxTracks] = {};
+    std::atomic<uint64_t> seqHi_[kMaxTracks] = {};
 };
 
 }  // namespace daw

@@ -206,7 +206,7 @@ class KeyboardView(context: Context, appContext: AppContext) : ExpoView(context,
     if (arpSounding >= 0 && shownKey(arpSounding) == note) return Color.rgb(255, 92, 51)
     for (n in lit) if (shownKey(n) == note) return Color.rgb(255, 92, 51)
     for (n in 0..127) {
-      if (ExtNotes.isOn(slot, n) && shownKey(n) == note) return Color.rgb(255, 92, 51)  // a MIDI controller's key
+      if (ExtNotes.isLit(slot, n) && shownKey(n) == note) return Color.rgb(255, 92, 51)  // a MIDI controller's key, or playback
       if (held[n] > 0 && shownKey(n) == note) return if (arp != 0) Color.rgb(255, 177, 153) else Color.rgb(255, 92, 51)
     }
     return base

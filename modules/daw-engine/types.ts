@@ -91,6 +91,8 @@ export interface DawApi {
   /** noteOn with per-note pan (-1..1) and fine tune in cents. */
   previewNote(slot: number, pitch: number, velocity: number, pan: number, cents: number): void;
   allNotesOff(): void;
+  /** Notes the sequencer is playing on a slot right now (pads and keys light for them). */
+  soundingNotes?(slot: number): number[];
 
   // transport
   play(): void;

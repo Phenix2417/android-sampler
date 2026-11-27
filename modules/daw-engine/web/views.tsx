@@ -8,7 +8,9 @@ import type { KeyboardProps, PadGridProps } from '../types';
 import { Arp, type ArpMode } from '../arp';
 import { inScale, keyNotes, PAD_BASE_NOTE, shownKey } from '../types';
 import { Daw } from './WebDaw';
-import { useExtNotes } from '../useExtNotes';
+import { useExtNotes, useSoundingNotes } from '../useExtNotes';
+
+const isPlaying = () => Daw.getTransport().playing;
 import { keyboards } from '../extNotes';
 import { LIGHT_NEXT, LIGHT_OFF, padFill, padNoteName, parseBadge, padInk } from '../padLights';
 import { FontAwesome5, MaterialCommunityIcons } from '@expo/vector-icons';
@@ -18,7 +20,8 @@ const NUM_PADS = 16;
 const ORDER = [12, 13, 14, 15, 8, 9, 10, 11, 4, 5, 6, 7, 0, 1, 2, 3];
 
 export function PadGrid({ slot, labels, selectedPad = -1, onPadDown, onPadUp, lightColors, lightModes, muted, badges, style }: PadGridProps) {
-  const ext = useExtNotes(slot); // MIDI controllers light the pads they play
+  // MIDI controllers and playback light the pads they play.
+  const ext = [...useExtNotes(slot), ...useSoundingNotes(slot, Daw.soundingNotes, isPlaying)];
   const pointers = useRef(new Map<number, number>());
   const [pressed, setPressed] = useState<number[]>(() => Array(NUM_PADS).fill(0));
   const bump = (pad: number, d: number) =>
@@ -116,7 +119,8 @@ export function Keyboard({ slot, baseNote, octaves = 2, style, scale, chord, cho
   arpEng.onSound = setArpNote;
   // Key colours are fixed (white and black keys in both themes).
   // Notes past the keys shown (chords, the arpeggiator's octaves) light the same-name key in the top row.
-  const ext = useExtNotes(slot);
+  // Controller keys and the sequencer's notes light up too.
+  const ext = [...useExtNotes(slot), ...useSoundingNotes(slot, Daw.soundingNotes, isPlaying)];
   const keyColor = (n: number, base: string) => {
     const lit = new Map<number, string>();
     for (const k in held) if (held[k] > 0) lit.set(shownKey(+k, baseNote, octaves, rows), arp ? '#ffb199' : '#ff5c33');

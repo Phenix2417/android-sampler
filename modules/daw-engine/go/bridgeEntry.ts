@@ -48,4 +48,18 @@ setInterval(() => {
   }
 }, 33);
 setInterval(() => post({ ev: 'info', d: Daw.getInfo() }), 1000);
+// Sequenced notes sounding now, per slot (pad and key lights), when they change.
+let lastSounding = '';
+setInterval(() => {
+  const all: Record<number, number[]> = {};
+  for (let s = 0; s < 16; s++) {
+    const n = Daw.soundingNotes?.(s) ?? [];
+    if (n.length) all[s] = n;
+  }
+  const k = JSON.stringify(all);
+  if (k !== lastSounding) {
+    lastSounding = k;
+    post({ ev: 'sounding', d: all });
+  }
+}, 33);
 post({ ev: 'ready' });

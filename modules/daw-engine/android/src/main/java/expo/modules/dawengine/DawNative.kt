@@ -49,6 +49,9 @@ object DawNative {
   @JvmStatic external fun nativeStopRecording(): DoubleArray
   @JvmStatic external fun nativeTakeRecordedNotes(): DoubleArray
 
+  /** Notes the sequencer holds on a slot now: [bits 0-63, bits 64-127]. */
+  @JvmStatic external fun nativeGetSequencedNotes(slot: Int): LongArray
+
   /** SoundFont tracks: "bank\tprogram\tname" per preset, or a single "!error". */
   @JvmStatic external fun nativeLoadSoundFont(slot: Int, path: String): Array<String>
   @JvmStatic external fun nativeSetSoundFontPreset(slot: Int, index: Int)

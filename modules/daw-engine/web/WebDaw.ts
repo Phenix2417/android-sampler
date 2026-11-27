@@ -625,6 +625,7 @@ function schedule() {
           const offTick = wrap ? Math.min(n.end, sg.loopEnd) : n.end;
           const h = inst.noteOn(n.pitch, n.vel, at(n.tick), at(n.tick) + (offTick - n.tick) / rate, n.pan, n.cents, n.mod);
           if (h) scheduled.push(h);
+          sounding.push({ slot: tr.slot, pitch: n.pitch, t0: at(n.tick), t1: at(n.tick) + Math.max(0.06, (offTick - n.tick) / rate) });
         }
       }
       for (const clip of tr.clips) {
@@ -646,6 +647,17 @@ function schedule() {
   if (anchors.length > 8) anchors = anchors.slice(-8);
   const now = ctx.currentTime;
   scheduled = scheduled.filter((s) => s.endsAt > now);
+  sounding = sounding.filter((s) => s.t1 > now);
+}
+
+/** Sequenced notes with their start / end times, for the pad and key lights. */
+let sounding: { slot: number; pitch: number; t0: number; t1: number }[] = [];
+function soundingNotes(slot: number): number[] {
+  if (!playing || !ctx) return [];
+  const now = ctx.currentTime;
+  const out: number[] = [];
+  for (const s of sounding) if (s.slot === slot && s.t0 <= now && s.t1 > now && !out.includes(s.pitch)) out.push(s.pitch);
+  return out;
 }
 
 function startTransport() {
@@ -669,6 +681,7 @@ function stopTransport() {
   const now = audio().currentTime;
   scheduled.forEach((s) => s.stop(now));
   scheduled = [];
+  sounding = [];
   instruments.forEach((i) => i?.allNotesOff(now));
 }
 
@@ -840,6 +853,7 @@ export const Daw: DawApi = {
 
   play: startTransport,
   stop: stopTransport,
+  soundingNotes,
   setPosition(tick) {
     const t = Math.max(0, tick);
     if (playing) {

@@ -199,6 +199,17 @@ JNIEXPORT jobjectArray JNICALL JNI_FN(nativeLoadSoundFont)(JNIEnv *env, jclass, 
 
 JNIEXPORT void JNICALL JNI_FN(nativeSetSoundFontPreset)(JNIEnv *, jclass, jint slot, jint index) { E().sfSetPreset(slot, index); }
 
+// ---- playback lights ----
+
+JNIEXPORT jlongArray JNICALL JNI_FN(nativeGetSequencedNotes)(JNIEnv *env, jclass, jint slot) {
+    uint64_t lo, hi;
+    E().sequencedNotes(slot, lo, hi);
+    jlong v[2] = {jlong(lo), jlong(hi)};
+    jlongArray a = env->NewLongArray(2);
+    env->SetLongArrayRegion(a, 0, 2, v);
+    return a;
+}
+
 // ---- MIDI out ----
 
 JNIEXPORT jint JNICALL JNI_FN(nativeDrainMidi)(JNIEnv *env, jclass, jintArray out) {
