@@ -24,7 +24,7 @@ import java.util.concurrent.ConcurrentHashMap
  * target slot (the selected track), so they sound, and record, like the on-screen keys.
  */
 object MidiIn {
-  @Volatile var target = -1
+  @Volatile private var targetSlot = -1
 
   private class Opened(val device: MidiDevice, val ports: List<MidiOutputPort>, val kind: String)
 
@@ -111,8 +111,8 @@ object MidiIn {
   }
 
   fun setTarget(slot: Int) {
-    if (slot != target) releaseAll()
-    target = slot
+    if (slot != targetSlot) releaseAll()
+    targetSlot = slot
   }
 
   /** Bluetooth LE MIDI devices nearby (scans for a few seconds). Needs the Bluetooth permissions. */
@@ -182,7 +182,7 @@ object MidiIn {
     private fun handle(kind: Int, note: Int, value: Int) {
       when {
         kind == 0x90 && value > 0 -> {
-          val slot = target
+          val slot = targetSlot
           if (slot < 0 || off.contains(name)) return
           val prev = heldSlot[note]
           if (prev >= 0) DawNative.nativeNoteOff(prev, note)
