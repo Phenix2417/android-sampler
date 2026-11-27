@@ -102,7 +102,7 @@ export function HelpOverlay() {
     const hits = all.filter((t) => t.r && px >= t.r.x && px <= t.r.x + t.r.w && py >= t.r.y && py <= t.r.y + t.r.h) as { key: string; r: Rect }[];
     hits.sort((a, b) => a.r.w * a.r.h - b.r.w * b.r.h);
     const hit = hits[0];
-    if (hit?.key === 'Help') return setHelpMode(false); // the ? button: leave help mode
+    if (hit?.key === 'Help') return setHelpMode(false); // the settings button: leave help mode
     setShown(hit ?? null);
   };
 
@@ -127,7 +127,7 @@ export function HelpOverlay() {
         pointerEvents="none"
         style={[styles.banner, helpBtn ? { right: W - helpBtn.x + 8, top: helpBtn.y + helpBtn.h / 2 - 15 } : { right: 60, bottom: 80 }]}
       >
-        <Text style={styles.bannerText}>HELP · tap anything · ? to finish</Text>
+        <Text style={styles.bannerText}>HELP · tap anything · ⚙ to finish</Text>
       </View>
       {shown ? (
         <>

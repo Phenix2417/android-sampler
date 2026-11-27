@@ -406,6 +406,7 @@ export function Transport({ vertical = false }: { vertical?: boolean }) {
 
   const modeRef = useHelp("Pattern / Song");
   const [midiOpen, setMidiOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   // Lit while a controller is connected and on.
   const [midiOn, setMidiOn] = useState(false);
   useEffect(() => {
@@ -459,11 +460,30 @@ export function Transport({ vertical = false }: { vertical?: boolean }) {
       />
       <TButton label="↶" onPress={undo} disabled={!canUndo} help="Undo" />
       <TButton label="↷" onPress={redo} disabled={!canRedo} help="Redo" />
-      <TButton label="MIDI" icon="piano" onPress={() => setMidiOpen(true)} active={midiOn} help="MIDI controllers" accessibilityLabel="MIDI controllers" />
-      <TButton label="?" onPress={() => setHelpMode(!helpOn)} active={helpOn} help="Help" accessibilityLabel="Help" />
+      {/* Settings: help and MIDI controllers in one menu. Lit while help is on or a controller is on. */}
+      <TButton label="Settings" icon="cog" onPress={() => setMenuOpen(true)} active={helpOn || midiOn} help="Help" accessibilityLabel="Settings" />
     </>
   );
-  const sheet = <MidiInSheet open={midiOpen} onClose={() => setMidiOpen(false)} />;
+  const menuItem = (icon: React.ComponentProps<typeof MaterialCommunityIcons>["name"], label: string, on: boolean, onPress: () => void) => (
+    <Pressable key={label} onPress={() => { setMenuOpen(false); onPress(); }} accessibilityLabel={label} style={({ pressed }) => [styles.menuItem, pressed && { opacity: 0.6 }]}>
+      <MaterialCommunityIcons name={icon} size={20} color={on ? C.accent : C.text} />
+      <Text style={styles.menuText}>{label}</Text>
+      {on ? <Text style={styles.menuOn}>On</Text> : null}
+    </Pressable>
+  );
+  const sheet = (
+    <>
+      <MidiInSheet open={midiOpen} onClose={() => setMidiOpen(false)} />
+      <Modal visible={menuOpen} transparent animationType="fade" onRequestClose={() => setMenuOpen(false)}>
+        <Pressable style={styles.menuScrim} onPress={() => setMenuOpen(false)}>
+          <View style={[styles.menu, vertical ? { right: 64, bottom: 12 } : { right: 6, bottom: 60 }]}>
+            {menuItem("help-circle-outline", "Help", helpOn, () => setHelpMode(!helpOn))}
+            {menuItem("piano", "MIDI controllers", midiOn, () => setMidiOpen(true))}
+          </View>
+        </Pressable>
+      </Modal>
+    </>
+  );
   if (vertical) {
     // Landscape full screen: the whole bar runs down the right edge (scrolls if the screen is short).
     return (
@@ -516,6 +536,11 @@ const styles = themed(() => StyleSheet.create({
     justifyContent: "center",
     paddingHorizontal: 4,
   },
+  menuScrim: { flex: 1 },
+  menu: { position: "absolute", minWidth: 220, backgroundColor: C.panel, borderRadius: 12, padding: 6, gap: 2, borderWidth: 1, borderColor: C.line, shadowColor: "#000", shadowOpacity: 0.25, shadowRadius: 10, elevation: 8 },
+  menuItem: { flexDirection: "row", alignItems: "center", gap: 12, height: 46, paddingHorizontal: 12, borderRadius: 8 },
+  menuText: { flex: 1, color: C.text, fontSize: 15, fontWeight: "600" },
+  menuOn: { color: C.accent, fontSize: 12, fontWeight: "800" },
   tbtnText: { color: C.text, fontSize: 16, fontWeight: "700" },
   position: {
     color: C.text,
