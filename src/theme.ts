@@ -78,6 +78,8 @@ function palette(s: Scheme) {
 export const C = palette(scheme);
 
 export const isDark = () => scheme === 'dark';
+/** The playhead line and its handle: white on dark, black on light. */
+export const playheadColor = () => (isDark() ? '#ffffff' : '#000000');
 export const currentScheme = () => scheme;
 
 const sheets: { fn: () => unknown; cache: Partial<Record<Scheme, unknown>> }[] = [];

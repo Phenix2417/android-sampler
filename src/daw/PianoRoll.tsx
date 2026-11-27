@@ -1,4 +1,4 @@
-import { A, isDark, themed } from '../theme';
+import { A, isDark, playheadColor, themed } from '../theme';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { LayoutChangeEvent, PanResponder, StyleSheet, Text, View } from 'react-native';
@@ -603,6 +603,7 @@ function Editor({
   const gridHelp = useHelp('Note grid');
   const keysHelp = useHelp('Note rows');
   const sounding = useSoundingNotes(track.slot, Daw.soundingNotes, always);
+  const [tapped, setTapped] = useState<number | null>(null);
   return (
     <View style={styles.root}>
       {focus ? null : (
@@ -624,7 +625,7 @@ function Editor({
       <View style={styles.body}>
         <View ref={keysHelp as never} style={styles.keys}>
           {rows.slice(firstRow, lastRow + 1).map((pitch, k) => {
-            const on = sounding.includes(pitch); // lights like the keyboard: playback, keys, pads, controllers
+            const on = sounding.includes(pitch) || tapped === pitch; // lights like the keyboard: playback, keys, pads, controllers
             const i = firstRow + k;
             const black = !drum && [1, 3, 6, 8, 10].includes(pitch % 12);
             return (
@@ -634,7 +635,10 @@ function Editor({
                 onResponderGrant={() => {
                   setSelectedNote(null);
                   preview(pitch);
+                  setTapped(pitch); // lit while the finger is on it
                 }}
+                onResponderRelease={() => setTapped(null)}
+                onResponderTerminate={() => setTapped(null)}
                 style={[styles.key, { top: i * rowH - scroll.y, height: rowH }, black && styles.keyBlack, on && { backgroundColor: C.accent }, drum && track.pads[pitch - PAD_BASE_NOTE]?.color ? { borderLeftWidth: 5, borderLeftColor: track.pads[pitch - PAD_BASE_NOTE].color } : null]}
               >
                 <Text style={[styles.keyText, black && { color: '#aaa' }]} numberOfLines={1}>
@@ -998,7 +1002,7 @@ const styles = themed(() => StyleSheet.create({
   bubbleSub: { color: C.dim, fontSize: 11 },
   bubbleClose: { width: 28, height: 28, borderRadius: 14, backgroundColor: C.raised, alignItems: 'center', justifyContent: 'center' },
   playheadMirror: { opacity: 0.45 },
-  playhead: { position: 'absolute', top: 0, bottom: 0, width: 2, backgroundColor: A('#fff') },
+  playhead: { position: 'absolute', top: 0, bottom: 0, width: 2, backgroundColor: playheadColor() },
   hint: { color: C.dim, fontSize: 10, padding: 6, textAlign: 'center' },
 }));
 

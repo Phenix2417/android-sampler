@@ -1,4 +1,4 @@
-import { A, themed } from '../theme';
+import { A, playheadColor, themed } from '../theme';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import React, { useMemo, useState } from 'react';
 import { LayoutChangeEvent, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -169,7 +169,7 @@ const styles = themed(() => StyleSheet.create({
   strip: { height: 34, marginHorizontal: 8, marginTop: 8, borderRadius: 6, backgroundColor: A('#ffffff0a'), overflow: 'hidden' },
   block: { position: 'absolute', top: 0, bottom: 0, justifyContent: 'center', paddingLeft: 4 },
   blockText: { color: A('#000'), fontSize: 11, fontWeight: '800' },
-  head: { position: 'absolute', top: 0, bottom: 0, width: 2, backgroundColor: A('#fff') },
+  head: { position: 'absolute', top: 0, bottom: 0, width: 2, backgroundColor: playheadColor() },
   step: { flexDirection: 'row', alignItems: 'center', gap: 2, padding: 6, paddingLeft: 4, borderRadius: 10, backgroundColor: C.panel, borderWidth: 1, borderColor: C.line, borderLeftWidth: 4 },
   num: { width: 26, alignItems: 'center' },
   numText: { color: C.dim, fontSize: 13, fontWeight: '800' },

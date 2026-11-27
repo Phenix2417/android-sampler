@@ -1,4 +1,4 @@
-import { A, themed } from '../theme';
+import { A, playheadColor, themed } from '../theme';
 import React, { useMemo, useRef, useState } from 'react';
 import { LayoutChangeEvent, PanResponder, StyleSheet, Text, View } from 'react-native';
 
@@ -133,11 +133,11 @@ const styles = themed(() => StyleSheet.create({
 }));
 
 /**
- * Handle above the playhead: white, or red while recording.
+ * Handle above the playhead: white (black in the light theme), or red while recording.
  * Shows where the transport is inside this pattern (PAT mode, or a block of it in SONG mode).
  */
 function PlayheadHandle({ pattern, project, ppt, scrollPx }: { pattern: Pattern; project: Project; ppt: number; scrollPx: number }) {
-  const [st, setSt] = useState<{ x: number | null; color: string }>({ x: null, color: A('#fff') });
+  const [st, setSt] = useState<{ x: number | null; color: string }>({ x: null, color: playheadColor() });
   const layout = useMemo(() => songLayout(project), [project]);
   const live = useRef({ pattern, project, ppt, scrollPx, layout });
   live.current = { pattern, project, ppt, scrollPx, layout };
@@ -150,7 +150,7 @@ function PlayheadHandle({ pattern, project, ppt, scrollPx }: { pattern: Pattern;
       rel = c ? t.tick - c.start : null;
     }
     const x = rel === null ? null : rel * v.ppt - v.scrollPx;
-    const color = t.recording ? C.rec : A('#ffffff');
+    const color = t.recording ? C.rec : playheadColor();
     setSt((p) => (p.color === color && (p.x === x || (p.x !== null && x !== null && Math.abs(p.x - x) < 0.5)) ? p : { x, color }));
   });
   if (st.x === null) return null;

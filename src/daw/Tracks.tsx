@@ -1,6 +1,6 @@
 import { TrackIcon } from "./TrackIcon";
 import { TYPE_ICON } from "./trackIcons";
-import { A, themed } from '../theme';
+import { A, playheadColor, themed } from '../theme';
 import { BarErase, BarLength, BarPattern, BarSpacer, BottomBar } from "./BottomBar";
 import { HelpPressable, useHelp } from "./help";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
@@ -781,7 +781,7 @@ const styles = themed(() => StyleSheet.create({
     top: 0,
     bottom: 0,
     width: 2,
-    backgroundColor: "#fff",
+    backgroundColor: playheadColor(),
   },
   toolbar: {
     flexDirection: "row",
