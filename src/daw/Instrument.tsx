@@ -6,7 +6,7 @@ import React from 'react';
 import Svg, { Rect, Text as SvgText } from 'react-native-svg';
 import { Image, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
-import { Daw, IS_EXPO_GO, Keyboard, MidiDevice, PAD_BASE_NOTE, PadGrid, useEngineCacheVersion } from '../../modules/daw-engine';
+import { Daw, IS_EXPO_GO, Keyboard, keyNotes, MidiDevice, PAD_BASE_NOTE, PadGrid, useEngineCacheVersion } from '../../modules/daw-engine';
 import { detectTransients } from '../chop';
 import { Button, C, ICON_INLINE, ICON_SIZE, Knob, Slider, ui } from '../ui';
 import { useTouchZone } from './touchZones';
@@ -1324,7 +1324,6 @@ const SCALE_CHORDS: { name: string; steps: number }[] = [
   { name: '9th', steps: 5 },
 ];
 const NO_NOTES: number[] = [];
-const NO_MARKS: string[] = [];
 /** Arpeggiator patterns (index = the keyboard's arp mode, 0 = off) and rates (in beats). */
 const ARP_MODES = ['Off', 'Up', 'Down', 'Up-Dn', 'Random', 'Played', 'Custom'];
 /** Custom pattern: rows = which held note (1 = lowest), columns = steps. */
@@ -1384,8 +1383,12 @@ function customChord(notes: number[], keyRoot: number, steps: number[]) {
   const roman = type && MINORISH.has(type) ? num.toLowerCase() + (DIMISH.has(type) ? '°' : '') : num;
   const suffix = type === null ? '' : type === 'Maj' ? '' : type === 'Min' ? 'm' : type;
   const name = type === null ? notes.map((n) => ROOTS[n % 12]).join(' ') : ROOTS[root] + suffix;
-  return { notes, roman, name, root };
+  return { notes, roman, name, root, type };
 }
+
+/** Short chord symbols for the keys (C, Dm, B°, Cmaj7, Bø7…). */
+const SHORT: Record<string, string> = { Maj: '', Min: 'm', Dim: '°', Aug: '+', Maj7: 'maj7', mMaj7: 'mM7', m7b5: 'ø7', dim7: '°7', Maj9: 'maj9', Sus2: 'sus2', Sus4: 'sus4' };
+const shortChord = (c: { root: number; type: string | null; name: string }) => (c.type === null ? '' : ROOTS[c.root] + (SHORT[c.type] ?? c.type));
 
 /** General MIDI instrument families (program / 8), for the preset list's sections. */
 const GM_FAMILIES = ['Piano', 'Chromatic perc.', 'Organ', 'Guitar', 'Bass', 'Strings', 'Ensemble', 'Brass', 'Reed', 'Pipe', 'Synth lead', 'Synth pad', 'Synth FX', 'Ethnic', 'Percussive', 'Sound FX'];
@@ -1718,6 +1721,14 @@ function SynthPanel({ track }: { track: Track }) {
   const keyRoot = scaleSel.root;
   // The key and scale come from the Scale page (Major when it is off).
   const keySteps = scaleSel.scale >= 0 ? SCALES[scaleSel.scale].steps : MAJOR_STEPS;
+  // Chord mode on: each key shows the chord it plays (e.g. Cmaj, Dm), by pitch class.
+  const chordMarks = useMemo(() => {
+    if (!chordSteps && !chordIv.length) return undefined;
+    return Array.from({ length: 12 }, (_, pc) => {
+      const notes = keyNotes(60 + pc, mask, chordIv, chordSteps);
+      return notes && notes.length > 1 ? shortChord(customChord(notes, keyRoot, keySteps)) : '';
+    });
+  }, [chordIv, chordSteps, mask, keyRoot, keySteps]);
   // custom[i]: a chord played on the keyboard while holding pad i (replaces its scale chord).
   const [progSel, setProgSel] = useShared<{ prog: number; sevenths: boolean; degrees: number[]; custom: (number[] | null)[] }>(`${track.id}:prog`, { prog: 0, sevenths: false, degrees: [0, 4, 5, 3], custom: [] });
   const padChord = (i: number) => {
@@ -1729,16 +1740,6 @@ function SynthPanel({ track }: { track: Track }) {
   // The pad whose chord is being changed (long-press a pad), and the notes lit on the keyboard while a pad plays.
   const [editPad, setEditPad] = useShared<number | null>(`${track.id}:progEdit`, null);
   const [litKeys, setLitKeys] = useShared<number[]>(`${track.id}:lit`, NO_NOTES);
-  // While the Progression page is open: its chords' numerals (I, V, vi …) on their root keys.
-  const progMarks = useMemo(() => {
-    if (page !== 'prog') return NO_MARKS;
-    const m = Array<string>(12).fill('');
-    progSel.degrees.forEach((_, i) => {
-      const c = padChord(i);
-      m[c.root] = c.roman;
-    });
-    return m;
-  }, [page, progSel, keyRoot, keySteps]);
   // Arpeggiator: pattern, rate (synced to the tempo) and range.
   const [arpSel, setArpSel] = useShared(`${track.id}:arp`, { mode: 0, rate: 3, octaves: 1 });
   const arpStep = Math.round((60000 / Math.max(20, bpm)) * ARP_RATES[arpSel.rate].beats);
@@ -2022,7 +2023,7 @@ function SynthPanel({ track }: { track: Track }) {
         <HelpArea k="Keyboard" style={{ flex: 1, gap: 4 }}>
           {/* Portrait: two rows of one octave each (big keys), the higher octave on top; landscape: one row of two.
               One keyboard, so chords and the arpeggiator light notes in either row. */}
-          <Keyboard slot={track.slot} baseNote={(octave + 1) * 12} octaves={landscape ? 2 : 1} rows={landscape ? 1 : 2} scale={mask} chord={chordIv} chordSteps={chordSteps} strum={strum} arp={arpSel.mode} arpStep={arpStep} arpOctaves={arpSel.octaves} arpPattern={arpPattern} hold={litKeys} marks={progMarks}
+          <Keyboard slot={track.slot} baseNote={(octave + 1) * 12} octaves={landscape ? 2 : 1} rows={landscape ? 1 : 2} scale={mask} chord={chordIv} chordSteps={chordSteps} strum={strum} arp={arpSel.mode} arpStep={arpStep} arpOctaves={arpSel.octaves} arpPattern={arpPattern} hold={litKeys} marks={chordMarks}
             // The notes the fingers hold now; a progression pad pressed meanwhile takes them as its chord.
             onNotes={(e) => {
               heldNotes.set(track.id, e.nativeEvent.notes);
