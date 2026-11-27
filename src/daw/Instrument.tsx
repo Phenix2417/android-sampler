@@ -8,7 +8,7 @@ import { Image, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text,
 
 import { Daw, IS_EXPO_GO, Keyboard, MidiDevice, PAD_BASE_NOTE, PadGrid, useEngineCacheVersion } from '../../modules/daw-engine';
 import { detectTransients } from '../chop';
-import { Button, C, Knob, Slider, ui } from '../ui';
+import { Button, C, ICON_INLINE, ICON_SIZE, Knob, Slider, ui } from '../ui';
 import { useTouchZone } from './touchZones';
 import { sfLoaded } from './store';
 import { Waveform } from '../Waveform';
@@ -965,7 +965,7 @@ function ChopPanel({ track, landscape }: { track: Track; landscape: boolean }) {
             accessibilityLabel="Chop type"
             style={({ pressed }) => [styles.tool, styles.chopType, focus === 'threshold' && { borderColor: C.text }, pressed && { opacity: 0.6 }]}
           >
-            <MaterialCommunityIcons name={CHOP_TYPE_ICON[chop.type]} size={22} color={C.text} />
+            <MaterialCommunityIcons name={CHOP_TYPE_ICON[chop.type]} size={ICON_SIZE} color={C.text} />
             {chop.type.startsWith('r') ? <Text style={styles.chopTypeNum}>{chop.type.slice(1)}</Text> : null}
           </Pressable>
           <View style={styles.toolSep} />
@@ -1160,8 +1160,8 @@ function ToolButton({ icon, icon2, badge, pointer, label, onPress, active, color
         </View>
       ) : (
         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-          <MaterialCommunityIcons name={icon} size={20} color={c} />
-          {icon2 ? <MaterialCommunityIcons name={icon2} size={14} color={c} style={{ marginLeft: -2 }} /> : null}
+          <MaterialCommunityIcons name={icon} size={ICON_SIZE} color={c} />
+          {icon2 ? <MaterialCommunityIcons name={icon2} size={ICON_INLINE} color={c} style={{ marginLeft: -2 }} /> : null}
           {/* Small badge on the icon's lower-right corner (e.g. a lock on a clock). */}
           {badge ? (
             <View style={styles.badge}>
@@ -1217,7 +1217,7 @@ const MPC_ICON: Record<string, React.ComponentProps<typeof MaterialCommunityIcon
 /** The chord's icon: notes stacked like a chord in a piano roll, with uneven gaps (a third, then a smaller third). */
 function ChordIcon({ size, color }: { size: number; color: string }) {
   return (
-    <Svg width={size} height={size} viewBox="0 0 24 24">
+    <Svg width={size} height={size} viewBox="-2 -2 28 28">
       <Rect x={2.5} y={3} width={19} height={3.6} rx={1.1} fill={color} />
       <Rect x={2.5} y={9.2} width={19} height={3.6} rx={1.1} fill={color} />
       <Rect x={2.5} y={17.4} width={19} height={3.6} rx={1.1} fill={color} />
@@ -1228,7 +1228,7 @@ function ChordIcon({ size, color }: { size: number; color: string }) {
 /** The arpeggiator's icon: notes stepping up and down like its custom pattern (one note per step). */
 function ArpIcon({ size, color }: { size: number; color: string }) {
   return (
-    <Svg width={size} height={size} viewBox="0 0 24 24">
+    <Svg width={size} height={size} viewBox="-2 -2 28 28">
       {/* Like the custom pattern: notes stepping up 3 steps, then down 3 (one note per step). */}
       {[0, 1, 2, 3, 2, 1, 0].map((row, step) => (
         <Rect key={step} x={0.9 + step * 3.25} y={17.5 - row * 4.6} width={2.8} height={3.4} rx={0.8} fill={color} />
@@ -1240,7 +1240,7 @@ function ArpIcon({ size, color }: { size: number; color: string }) {
 /** The progression's icon: 4 solid tall pads side by side, like its chord pads. */
 function ProgIcon({ size, color }: { size: number; color: string }) {
   return (
-    <Svg width={size} height={size} viewBox="0 0 24 24">
+    <Svg width={size} height={size} viewBox="-2 -2 28 28">
       {[0, 1, 2, 3].map((i) => (
         <Rect key={i} x={1.6 + i * 5.6} y={3.5} width={4} height={17} rx={1.2} fill={color} />
       ))}
@@ -1264,7 +1264,7 @@ function MpcButton({ label, onPress, onLongPress, disabled, led, text }: { label
       // No pressed look: the control surface stays perfectly still (only the LED changes).
       style={[styles.mpcBtn, led && styles.mpcBtnOn, disabled && { opacity: 0.35 }]}
     >
-      {text ? null : label === 'CHORD' ? <ChordIcon size={24} color={led ? '#fff' : C.text} /> : label === 'ARP' ? <ArpIcon size={24} color={led ? '#fff' : C.text} /> : label === 'PROG' ? <ProgIcon size={24} color={led ? '#fff' : C.text} /> : <MaterialCommunityIcons name={MPC_ICON[label] ?? 'help'} size={22} color={led ? '#fff' : C.text} />}
+      {text ? null : label === 'CHORD' ? <ChordIcon size={ICON_SIZE} color={led ? '#fff' : C.text} /> : label === 'ARP' ? <ArpIcon size={ICON_SIZE} color={led ? '#fff' : C.text} /> : label === 'PROG' ? <ProgIcon size={ICON_SIZE} color={led ? '#fff' : C.text} /> : <MaterialCommunityIcons name={MPC_ICON[label] ?? 'help'} size={ICON_SIZE} color={led ? '#fff' : C.text} />}
       {text ? (
         <Text numberOfLines={1} style={[styles.mpcBtnLabel, led && { color: '#fff' }]}>
           {text}
@@ -1941,7 +1941,7 @@ function SynthPanel({ track }: { track: Track }) {
       /* Octave arrows beside the keyboard, so the keyboard gets all the height that is left. */
       <View style={styles.keysRow}>
         <HelpPressable help="Octave down" onPress={() => setOctave((o) => Math.max(0, o - 1))} style={({ pressed }) => [styles.octBtn, pressed && { opacity: 0.6 }]} accessibilityLabel="Octave down">
-          <Text style={styles.octArrow}>◀</Text>
+          <MaterialCommunityIcons name="menu-left" size={ICON_SIZE} color={C.text} />
           <Text style={styles.octText}>C{octave}</Text>
         </HelpPressable>
         <HelpArea k="Keyboard" style={{ flex: 1, gap: 4 }}>
@@ -1954,7 +1954,7 @@ function SynthPanel({ track }: { track: Track }) {
             }} style={{ flex: 1 }} />
         </HelpArea>
         <HelpPressable help="Octave up" onPress={() => setOctave((o) => Math.min(7, o + 1))} style={({ pressed }) => [styles.octBtn, pressed && { opacity: 0.6 }]} accessibilityLabel="Octave up">
-          <Text style={styles.octArrow}>▶</Text>
+          <MaterialCommunityIcons name="menu-right" size={ICON_SIZE} color={C.text} />
           <Text style={styles.octText}>C{octave + 2}</Text>
         </HelpPressable>
       </View>

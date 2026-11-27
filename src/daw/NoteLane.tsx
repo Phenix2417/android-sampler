@@ -301,7 +301,7 @@ export function NoteLane(props: {
       <Pressable ref={toggleHelp as never} style={styles.closed} onPress={() => setOpen(true)} accessibilityRole="button" accessibilityLabel="Open note lane">
         <View style={[styles.closedLeft, { width: props.keysWidth }]}>
           <View style={styles.arrowSmall}>
-            <MaterialCommunityIcons name="chevron-up" size={18} color={C.text} />
+            <MaterialCommunityIcons name="chevron-up" size={20} color={C.text} />
           </View>
         </View>
         <Text style={styles.closedText}>{readout ?? attr.name}</Text>
@@ -314,7 +314,7 @@ export function NoteLane(props: {
         <BarMenu label="Note property" value={attr.short} current={attr.name} options={NOTE_ATTRS.map((a) => a.name)} onPick={setAttrIdx} list />
         <View style={{ flex: 1 }} />
         <Pressable ref={toggleHelp as never} onPress={() => setOpen(false)} hitSlop={4} accessibilityRole="button" accessibilityLabel="Close note lane" style={({ pressed }) => [styles.arrow, pressed && { opacity: 0.6 }]}>
-          <MaterialCommunityIcons name="chevron-down" size={24} color={C.text} />
+          <MaterialCommunityIcons name="chevron-down" size={20} color={C.text} />
         </Pressable>
       </View>
       <View

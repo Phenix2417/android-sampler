@@ -504,7 +504,7 @@ function Header({
           ) : null}
           {/* The instrument: tap for the track menu (replace, rename, colour, duplicate, delete). */}
           <HelpPressable help="Track menu" onPress={onMenu} accessibilityLabel={`${track.name} menu`} style={[styles.hb, styles.hbInst]}>
-            <TrackIcon track={track} size={15} color={track.color} />
+            <TrackIcon track={track} size={16} color={track.color} />
           </HelpPressable>
         </View>
       </View>

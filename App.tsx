@@ -192,7 +192,7 @@ function SynthIcon({ size, color }: { size: number; color: string }) {
   const pads = [];
   for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) pads.push(<Rect key={`${r}${c}`} x={4 + c * 4.3} y={10 + r * 3.9} width={3.3} height={3} rx={0.6} fill={color} />);
   return (
-    <Svg width={size} height={size} viewBox="0 0 24 24">
+    <Svg width={size} height={size} viewBox="-2 -2 28 28">
       <Rect x={1.5} y={2} width={21} height={20.5} rx={2.5} stroke={color} strokeWidth={1.7} fill="none" />
       <Rect x={4} y={4.6} width={9.5} height={3.6} rx={0.6} fill={color} />
       <Circle cx={17.5} cy={6.4} r={1.9} stroke={color} strokeWidth={1.4} fill="none" />
@@ -212,7 +212,7 @@ function TabButton({ t, on, onPress }: { t: (typeof TABS)[number]; on: boolean; 
       accessibilityLabel={t.label}
       accessibilityState={{ selected: on }}
     >
-      {t.key === "pads" ? <SynthIcon size={26} color={on ? C.text : C.dim} /> : <MaterialCommunityIcons name={t.icon} size={24} color={on ? C.text : C.dim} />}
+      {t.key === "pads" ? <SynthIcon size={24} color={on ? C.text : C.dim} /> : <MaterialCommunityIcons name={t.icon} size={24} color={on ? C.text : C.dim} />}
     </Pressable>
   );
 }

@@ -137,11 +137,11 @@ export function PatternPicker({ style, small = false, short = false }: { style?:
                       accessibilityLabel={`Rename ${pat.name}`}
                       style={{ padding: 4 }}
                     >
-                      <MaterialCommunityIcons name={renaming === pat.id ? 'check' : 'pencil-outline'} size={18} color={C.text} />
+                      <MaterialCommunityIcons name={renaming === pat.id ? 'check' : 'pencil-outline'} size={20} color={C.text} />
                     </Pressable>
                     {project.patterns.length > 1 ? (
                       <Pressable onPress={() => remove(pat.id)} hitSlop={8} accessibilityLabel={`Delete ${pat.name}`} style={{ padding: 4 }}>
-                        <MaterialCommunityIcons name="trash-can-outline" size={18} color={A("#ff8a80")} />
+                        <MaterialCommunityIcons name="trash-can-outline" size={20} color={A("#ff8a80")} />
                       </Pressable>
                     ) : null}
                   </Pressable>
@@ -150,11 +150,11 @@ export function PatternPicker({ style, small = false, short = false }: { style?:
             </ScrollView>
             <View style={styles.sep} />
             <Pressable onPress={() => add(false)} style={({ pressed }) => [styles.row, pressed && { backgroundColor: A('#ffffff14') }]}>
-              <MaterialCommunityIcons name="plus" size={18} color={C.accent} />
+              <MaterialCommunityIcons name="plus" size={20} color={C.accent} />
               <Text style={styles.name}>New pattern</Text>
             </Pressable>
             <Pressable onPress={() => add(true)} style={({ pressed }) => [styles.row, pressed && { backgroundColor: A('#ffffff14') }]}>
-              <MaterialCommunityIcons name="content-duplicate" size={18} color={C.accent} />
+              <MaterialCommunityIcons name="content-duplicate" size={20} color={C.accent} />
               <Text style={styles.name}>Clone {cur?.name}</Text>
             </Pressable>
             <Text style={styles.foot}>Add patterns to the song on the Song tab.</Text>

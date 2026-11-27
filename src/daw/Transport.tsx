@@ -15,7 +15,7 @@ import {
 } from "react-native";
 
 import { Daw, PPQ } from "../../modules/daw-engine";
-import { C } from "../ui";
+import { C, ICON_SIZE } from "../ui";
 import { LCD_GLASS, LCD_INK, LcdNumber } from "./Lcd";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import {
@@ -154,7 +154,7 @@ function Tempo({ vertical }: { vertical?: boolean }) {
                 accessibilityLabel="Metronome"
                 style={({ pressed }) => [styles.metro, project.metronome && styles.metroOn, pressed && { opacity: 0.7 }]}
               >
-                <MaterialCommunityIcons name="metronome" size={20} color={project.metronome ? '#fff' : C.text} />
+                <MaterialCommunityIcons name="metronome" size={ICON_SIZE} color={project.metronome ? '#fff' : C.text} />
                 <Text style={[styles.metroText, project.metronome && { color: '#fff' }]}>Metronome {project.metronome ? 'on' : 'off'}</Text>
               </Pressable>
             </Pressable>
@@ -168,6 +168,7 @@ function Tempo({ vertical }: { vertical?: boolean }) {
 function TButton({
   label,
   icon,
+  iconColor,
   onPress,
   onLongPress,
   active,
@@ -178,6 +179,7 @@ function TButton({
 }: {
   label: string;
   icon?: React.ComponentProps<typeof MaterialCommunityIcons>["name"];
+  iconColor?: string;
   onPress: () => void;
   onLongPress?: () => void;
   active?: boolean;
@@ -203,7 +205,8 @@ function TButton({
       ]}
     >
       {icon ? (
-        <MaterialCommunityIcons name={icon} size={20} color={C.text} />
+        // One icon set and size for every button (MaterialCommunityIcons, ICON_SIZE).
+        <MaterialCommunityIcons name={icon} size={ICON_SIZE} color={active && color === C.rec ? "#fff" : iconColor ?? C.text} />
       ) : (
         <Text
           style={[
@@ -416,9 +419,10 @@ export function Transport({ vertical = false }: { vertical?: boolean }) {
   }, []);
   const items = (
     <>
-      <TButton label="■" onPress={stop} accessibilityLabel="Stop" />
+      <TButton label="■" icon="stop" onPress={stop} accessibilityLabel="Stop" />
       <TButton
         label="▶"
+        icon="play"
         onPress={playFromStart}
         onLongPress={continuePlay}
         active={t.playing && !t.recording}
@@ -426,6 +430,8 @@ export function Transport({ vertical = false }: { vertical?: boolean }) {
       />
       <TButton
         label="●"
+        icon="record"
+        iconColor={C.rec}
         onPress={() => (t.recording ? stopRecording() : startRecording())}
         active={t.recording}
         color={C.rec}
@@ -454,12 +460,13 @@ export function Transport({ vertical = false }: { vertical?: boolean }) {
       <Tempo vertical={vertical} />
       <TButton
         label="⟲"
+        icon="repeat"
         onPress={() => update((p) => ({ ...p, loopOn: !p.loopOn }))}
         active={project.loopOn}
         help="Loop"
       />
-      <TButton label="↶" onPress={undo} disabled={!canUndo} help="Undo" />
-      <TButton label="↷" onPress={redo} disabled={!canRedo} help="Redo" />
+      <TButton label="↶" icon="undo" onPress={undo} disabled={!canUndo} help="Undo" />
+      <TButton label="↷" icon="redo" onPress={redo} disabled={!canRedo} help="Redo" />
       {/* Settings: help and MIDI controllers in one menu. Lit while help is on or a controller is on. */}
       <TButton label="Settings" icon="cog" onPress={() => setMenuOpen(true)} active={helpOn || midiOn} help="Help" accessibilityLabel="Settings" />
     </>

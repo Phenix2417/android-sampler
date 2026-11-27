@@ -3,7 +3,7 @@ import { A, themed } from '../theme';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 
 import { Daw } from '../../modules/daw-engine';
-import { Button, C, Fader, Knob, Slider, ui } from '../ui';
+import { Button, C, Fader, ICON_INLINE, Knob, Slider, ui } from '../ui';
 import { defaultFx, Fx, Track } from './model';
 
 const D = defaultFx();
@@ -94,7 +94,7 @@ function Strip({ track, selected, onSelect, faderH }: { track: Track; selected: 
     <Pressable ref={stripHelp as never} onPress={onSelect} style={[styles.strip, selected && styles.stripSel]}>
       <View style={[styles.colorTop, { backgroundColor: track.color }]} />
       <View style={styles.nameRow}>
-        <TrackIcon track={track} size={13} color={track.color} />
+        <TrackIcon track={track} size={ICON_INLINE} color={track.color} />
         <Text style={[styles.name, { marginTop: 0, flexShrink: 1 }]} numberOfLines={1}>
           {track.name}
         </Text>

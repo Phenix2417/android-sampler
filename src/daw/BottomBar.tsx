@@ -5,7 +5,7 @@ import React, { useMemo, useRef, useState } from 'react';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Modal, PanResponder, Pressable, StyleSheet, Text, View, ScrollView, useWindowDimensions } from 'react-native';
 
-import { C } from '../ui';
+import { C, ICON_SIZE } from '../ui';
 import { PatternPicker } from './Patterns';
 import { useBottomInset, useFocusControl, useHasZoom, zoomRange } from './zoom';
 import { useHelp } from './help';
@@ -66,7 +66,7 @@ export function BarErase({ label, what, onConfirm, disabled }: { label: string; 
         }}
         style={({ pressed }) => [styles.erase, (pressed || disabled) && { opacity: 0.4 }]}
       >
-        <MaterialCommunityIcons name="eraser" size={20} color={A("#ff8a80")} />
+        <MaterialCommunityIcons name="eraser" size={ICON_SIZE} color={A("#ff8a80")} />
       </Pressable>
       <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
         <Pressable
@@ -143,7 +143,7 @@ export function BarPaste({ disabled, conflicts, onPaste }: { disabled?: boolean;
         }}
         style={({ pressed }) => [styles.erase, (pressed || disabled) && { opacity: 0.4 }]}
       >
-        <MaterialCommunityIcons name="content-paste" size={20} color={C.text} />
+        <MaterialCommunityIcons name="content-paste" size={ICON_SIZE} color={C.text} />
       </Pressable>
       <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
         <Pressable
@@ -370,7 +370,7 @@ function BarZoom({ noFullScreen }: { noFullScreen?: boolean }) {
         style={({ pressed }) => [styles.erase, (pressed || open) && { opacity: 0.6 }]}
       >
         {/* Shows the current zoom level (pages without zoom: the full screen icon). */}
-        {r ? <Text style={styles.toggleText}>{`${nearest}x`}</Text> : <MaterialCommunityIcons name={focus.on ? 'fullscreen-exit' : 'fullscreen'} size={20} color={C.text} />}
+        {r ? <Text style={styles.toggleText}>{`${nearest}x`}</Text> : <MaterialCommunityIcons name={focus.on ? 'fullscreen-exit' : 'fullscreen'} size={ICON_SIZE} color={C.text} />}
         <MenuArrow />
       </Pressable>
       <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
@@ -390,7 +390,7 @@ function BarZoom({ noFullScreen }: { noFullScreen?: boolean }) {
                 style={({ pressed }) => [styles.zoomFull, pressed && { opacity: 0.6 }]}
               >
                 {/* See-through: just the icon, no colour. */}
-                <MaterialCommunityIcons name={focus.on ? 'fullscreen-exit' : 'fullscreen'} size={22} color={C.text} />
+                <MaterialCommunityIcons name={focus.on ? 'fullscreen-exit' : 'fullscreen'} size={ICON_SIZE} color={C.text} />
               </Pressable>}
             </View>
           ) : null}

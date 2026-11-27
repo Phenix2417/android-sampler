@@ -8,6 +8,10 @@ import type { ComponentProps } from 'react';
 export { C } from './theme';
 import { A, C, themed } from './theme';
 
+/** Every button icon: one size (MaterialCommunityIcons). Inline icons next to text: ICON_INLINE. */
+export const ICON_SIZE = 22;
+export const ICON_INLINE = 16;
+
 export function Button({
   label,
   onPress,
@@ -84,7 +88,7 @@ export function IconButton({
       pressRetentionOffset={{ top: 24, bottom: 24, left: 24, right: 24 }}
       style={({ pressed }) => [ui.iconBtn, active && ui.active, (pressed || disabled) && ui.pressed]}
     >
-      <MaterialCommunityIcons name={icon} size={22} color={color ?? C.text} />
+      <MaterialCommunityIcons name={icon} size={ICON_SIZE} color={color ?? C.text} />
     </Pressable>
   );
 }
