@@ -475,9 +475,15 @@ function Header({
     >
       <View style={[styles.colorBar, { backgroundColor: track.color }]} />
       <View style={{ flex: 1, gap: 4 }}>
-        <Text style={styles.trackName} numberOfLines={1}>
-          {track.name}
-        </Text>
+        <View style={styles.nameRow}>
+          <Text style={[styles.trackName, { flex: 1 }]} numberOfLines={1}>
+            {track.name}
+          </Text>
+          {/* The instrument, top right: tap for the track menu (replace, rename, colour, duplicate, delete). */}
+          <HelpPressable help="Track menu" onPress={onMenu} accessibilityLabel={`${track.name} menu`} style={[styles.hb, styles.hbInst]}>
+            <TrackIcon track={track} size={16} color={track.color} />
+          </HelpPressable>
+        </View>
         <View style={styles.btns}>
           <HelpPressable
             help="Mute"
@@ -502,10 +508,6 @@ function Header({
               <Text style={styles.hbText}>R</Text>
             </HelpPressable>
           ) : null}
-          {/* The instrument: tap for the track menu (replace, rename, colour, duplicate, delete). */}
-          <HelpPressable help="Track menu" onPress={onMenu} accessibilityLabel={`${track.name} menu`} style={[styles.hb, styles.hbInst]}>
-            <TrackIcon track={track} size={16} color={track.color} />
-          </HelpPressable>
         </View>
       </View>
     </Pressable>
@@ -822,7 +824,8 @@ const styles = themed(() => StyleSheet.create({
     borderRadius: 10,
   },
   menuName: { color: C.text, fontSize: 15, fontWeight: "700" },
-  hbInst: { marginLeft: "auto", minWidth: 30 },
+  hbInst: { minWidth: 22, width: 22 },
+  nameRow: { flexDirection: "row", alignItems: "center", gap: 2 },
   menuHead: { flexDirection: "row", alignItems: "center", gap: 10, padding: 10 },
   menuHeadName: { flex: 1, color: C.text, fontSize: 17, fontWeight: "800" },
   renameInput: { flex: 1, color: C.text, fontSize: 16, fontWeight: "700", backgroundColor: C.raised, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 6 },
