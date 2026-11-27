@@ -121,7 +121,9 @@ class PadGridView(context: Context, appContext: AppContext) : ExpoView(context, 
       textPaint.alpha = 220
       numberPaint.color = ink
       numberPaint.alpha = if (mode == 1) 50 else 140
-      canvas.drawText("A%02d".format(pad + 1), r.left + 8 * density, r.top + 16 * density, numberPaint)
+      // Pad number, then the MIDI note it answers (chromatic from 36; 60 = C4, as the piano roll).
+      val note = DawNative.PAD_BASE_NOTE + pad
+      canvas.drawText("A%02d  %s%d".format(pad + 1, NOTE_NAMES[note % 12], note / 12 - 1), r.left + 8 * density, r.top + 16 * density, numberPaint)
       val badge = if (label.isNotEmpty()) badges.getOrNull(pad).orEmpty() else ""
       if (badge.isNotEmpty()) {
         // Symbol: ✂ + number for a slice, ∿ for a whole sample, a drum for a kit sound.
@@ -159,6 +161,8 @@ class PadGridView(context: Context, appContext: AppContext) : ExpoView(context, 
     fun mix(v: Int, base: Int) = (base + (v - base) * 0.35f).toInt()
     return Color.rgb(mix(Color.red(c), Color.red(colDimBase)), mix(Color.green(c), Color.green(colDimBase)), mix(Color.blue(c), Color.blue(colDimBase)))
   }
+
+  private val NOTE_NAMES = arrayOf("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
 
   private fun isLight(c: Int) = (0.299 * Color.red(c) + 0.587 * Color.green(c) + 0.114 * Color.blue(c)) / 255 > 0.62
 

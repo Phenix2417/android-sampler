@@ -8,7 +8,7 @@ import type { KeyboardProps, PadGridProps } from '../types';
 import { Arp, type ArpMode } from '../arp';
 import { inScale, keyNotes, PAD_BASE_NOTE, shownKey } from '../types';
 import { Daw } from './WebDaw';
-import { LIGHT_NEXT, LIGHT_OFF, padFill, parseBadge, padInk } from '../padLights';
+import { LIGHT_NEXT, LIGHT_OFF, padFill, padNoteName, parseBadge, padInk } from '../padLights';
 import { FontAwesome5, MaterialCommunityIcons } from '@expo/vector-icons';
 
 const NUM_PADS = 16;
@@ -68,7 +68,8 @@ export function PadGrid({ slot, labels, selectedPad = -1, onPadDown, onPadUp, li
                 color: padInk(padFill(pressed[pad] > 0, label, lightColors?.[pad], mode)),
               }}
             >
-              <span style={{ position: 'absolute', top: 6, left: 8, fontSize: 10, opacity: mode === LIGHT_OFF ? 0.2 : 0.55 }}>A{String(pad + 1).padStart(2, '0')}</span>
+              {/* Pad number, then the MIDI note it answers (controllers, keyboards). */}
+              <span style={{ position: 'absolute', top: 6, left: 8, fontSize: 10, opacity: mode === LIGHT_OFF ? 0.2 : 0.55, whiteSpace: 'pre' }}>{`A${String(pad + 1).padStart(2, '0')}  ${padNoteName(pad)}`}</span>
               {(() => {
                 const bd = label ? parseBadge(badges?.[pad]) : null;
                 return bd ? (

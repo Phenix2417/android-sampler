@@ -6,7 +6,7 @@ import { GestureResponderEvent, LayoutChangeEvent, StyleSheet, Text, View } from
 
 import type { KeyboardProps, PadGridProps } from '../types';
 import { Arp, type ArpMode } from '../arp';
-import { LIGHT_NEXT, LIGHT_OFF, padFill, padInk, parseBadge } from '../padLights';
+import { LIGHT_NEXT, LIGHT_OFF, padFill, padInk, padNoteName, parseBadge } from '../padLights';
 import { FontAwesome5, MaterialCommunityIcons } from '@expo/vector-icons';
 import { inScale, keyNotes, PAD_BASE_NOTE, shownKey } from '../types';
 import { GoDaw } from './GoDaw';
@@ -80,7 +80,8 @@ export function GoPadGrid({ slot, labels, selectedPad = -1, onPadDown, onPadUp, 
           return (
             <View key={pad} style={styles.cell}>
               <View style={[styles.pad, { backgroundColor: padFill(pressed[pad] > 0, label, lightColors?.[pad], mode) }, (pad === selectedPad || mode === LIGHT_NEXT) && styles.padSel]}>
-                <Text style={[styles.num, { color: padInk(padFill(pressed[pad] > 0, label, lightColors?.[pad], mode), 0.55) }, mode === LIGHT_OFF && { opacity: 0.35 }]}>A{String(pad + 1).padStart(2, '0')}</Text>
+                {/* Pad number, then the MIDI note it answers (controllers, keyboards). */}
+                <Text style={[styles.num, { color: padInk(padFill(pressed[pad] > 0, label, lightColors?.[pad], mode), 0.55) }, mode === LIGHT_OFF && { opacity: 0.35 }]}>{`A${String(pad + 1).padStart(2, '0')}  ${padNoteName(pad)}`}</Text>
                 {mode === LIGHT_NEXT ? <Text style={styles.next}>NEXT</Text> : null}
                 {(() => {
                   const bd = label ? parseBadge(badges?.[pad]) : null;

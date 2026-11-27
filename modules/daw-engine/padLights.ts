@@ -30,6 +30,13 @@ export function padPalette(): string[] {
   return [padFill(false, '', undefined, LIGHT_NORMAL), padFill(false, 'x', undefined, LIGHT_NORMAL), padFill(false, '', undefined, LIGHT_NEXT), isDark() ? '#202024' : '#e4e4e8', isDark() ? '#ffffff' : '#141418'];
 }
 
+const NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+/** The MIDI note a pad answers (pads are chromatic from note 36), named as in the piano roll (60 = C4). */
+export const padNoteName = (pad: number) => {
+  const n = 36 + pad;
+  return `${NAMES[n % 12]}${Math.floor(n / 12) - 1}`;
+};
+
 /** Text colour on a pad fill: white on colours and dark greys, near-black on light greys. */
 export function padInk(fill: string, alpha = 0.86) {
   let r = 0, g = 0, b = 0;
