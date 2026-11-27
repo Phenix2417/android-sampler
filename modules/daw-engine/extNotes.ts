@@ -29,3 +29,7 @@ export const subscribeExtNotes = (f: () => void) => {
 };
 export const extNotesVersion = () => version;
 export const extNotesOf = (slot: number) => [...(held.get(slot)?.keys() ?? [])];
+
+/** The keyboard on screen for each slot: controllers play through it (Scale, Chord, Arp). */
+export type KeyTarget = { down: (note: number, vel: number) => void; up: (note: number) => void };
+export const keyboards = new Map<number, KeyTarget>();

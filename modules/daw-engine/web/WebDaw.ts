@@ -9,7 +9,7 @@ import { buildKit } from './kit';
 const redraw = () => setTimeout(() => (globalThis as { __dawBump?: () => void }).__dawBump?.(), 0);
 import { stretchWsola } from './stretch';
 import { parseSf2, SfData, SfZone, zonesFor } from './sf2';
-import { extNoteOff, extNoteOn } from '../extNotes';
+import { extNoteOff, extNoteOn, keyboards } from '../extNotes';
 
 const NUM_PADS = 16;
 const LOOKAHEAD_S = 0.12;
@@ -970,14 +970,22 @@ if (nav && typeof nav.requestMIDIAccess === 'function') {
         if (kind === 0x90 && d2 > 0) {
           if (target < 0) return;
           held.set(d1, target);
-          Daw.noteOn(target, d1, d2 / 127);
-          extNoteOn(target, d1);
+          const kb = keyboards.get(target);
+          if (kb) kb.down(d1, d2 / 127); // through the keyboard: Scale, Chord, Arp
+          else {
+            Daw.noteOn(target, d1, d2 / 127);
+            extNoteOn(target, d1);
+          }
         } else if (kind === 0x80 || (kind === 0x90 && d2 === 0)) {
           const slot = held.get(d1);
           held.delete(d1);
           if (slot !== undefined) {
-            Daw.noteOff(slot, d1);
-            extNoteOff(slot, d1);
+            const kb = keyboards.get(slot);
+            if (kb) kb.up(d1);
+            else {
+              Daw.noteOff(slot, d1);
+              extNoteOff(slot, d1);
+            }
           }
         }
       };

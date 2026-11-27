@@ -32,6 +32,7 @@ object MidiIn {
   private val openingIds = ConcurrentHashMap.newKeySet<Int>()
   private val off = ConcurrentHashMap.newKeySet<String>()
   private val heldSlot = IntArray(128) { -1 }  // note -> slot it started on (so note-offs follow it)
+  private val heldKeys = arrayOfNulls<KeyboardView>(128)  // note -> the keyboard it went through
   private val main = Handler(Looper.getMainLooper())
   @Volatile private var started = false
   private val midiServiceUuid = ParcelUuid.fromString("03B80E5A-EDE8-4B33-A751-6CE34EC4C700")
@@ -93,12 +94,20 @@ object MidiIn {
     releaseAll()
   }
 
-  private fun releaseAll() {
-    for (n in 0 until 128) {
-      val s = heldSlot[n]
-      if (s >= 0) DawNative.nativeNoteOff(s, n)
-      heldSlot[n] = -1
+  private fun noteOff(note: Int) {
+    val slot = heldSlot[note]
+    heldSlot[note] = -1
+    val kb = heldKeys[note]
+    heldKeys[note] = null
+    if (kb != null) main.post { kb.midiUp(note) }
+    else if (slot >= 0) {
+      DawNative.nativeNoteOff(slot, note)
+      ExtNotes.off(slot, note)
     }
+  }
+
+  private fun releaseAll() {
+    for (n in 0 until 128) noteOff(n)
     ExtNotes.clear()
   }
 
@@ -190,22 +199,21 @@ object MidiIn {
         kind == 0x90 && value > 0 -> {
           val slot = targetSlot
           if (slot < 0 || off.contains(name)) return
-          val prev = heldSlot[note]
-          if (prev >= 0) {
-            DawNative.nativeNoteOff(prev, note)
-            ExtNotes.off(prev, note)
-          }
+          noteOff(note)
           heldSlot[note] = slot
-          DawNative.nativeNoteOn(slot, note, value / 127f)
-          ExtNotes.on(slot, note)
+          // A keyboard on screen for the track: through it, so Scale, Chord and Arp apply
+          // (as on MPC hardware); otherwise (pads) straight to the engine.
+          val kb = KeyboardView.forSlot(slot)
+          if (kb != null) {
+            heldKeys[note] = kb
+            main.post { kb.midiDown(note, value / 127f) }
+          } else {
+            DawNative.nativeNoteOn(slot, note, value / 127f)
+            ExtNotes.on(slot, note)
+          }
         }
         kind == 0x80 || kind == 0x90 -> {
-          val slot = heldSlot[note]
-          heldSlot[note] = -1
-          if (slot >= 0) {
-            DawNative.nativeNoteOff(slot, note)
-            ExtNotes.off(slot, note)
-          }
+          noteOff(note)
         }
         kind == 0xB0 && (note == 120 || note == 123) -> releaseAll()  // all sound / notes off
       }

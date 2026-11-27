@@ -9,6 +9,7 @@ import { Arp, type ArpMode } from '../arp';
 import { inScale, keyNotes, PAD_BASE_NOTE, shownKey } from '../types';
 import { Daw } from './WebDaw';
 import { useExtNotes } from '../useExtNotes';
+import { keyboards } from '../extNotes';
 import { LIGHT_NEXT, LIGHT_OFF, padFill, padNoteName, parseBadge, padInk } from '../padLights';
 import { FontAwesome5, MaterialCommunityIcons } from '@expo/vector-icons';
 
@@ -200,6 +201,16 @@ export function Keyboard({ slot, baseNote, octaves = 2, style, scale, chord, cho
     const notes = [...new Set([...pointers.current.entries()].filter(([id]) => ((id) => id !== -1)(id)).flatMap(([, f]) => f.notes))].sort((a, b) => a - b);
     onNotes({ nativeEvent: { notes } });
   };
+  // MIDI controllers play through this keyboard (id 100000 + note), so Scale, Chord and Arp apply.
+  const live = useRef({ press, release });
+  live.current = { press, release };
+  useEffect(() => {
+    const t = { down: (n: number, v: number) => (live.current.release(100000 + n), live.current.press(100000 + n, n, v)), up: (n: number) => live.current.release(100000 + n) };
+    keyboards.set(slot, t);
+    return () => {
+      if (keyboards.get(slot) === t) keyboards.delete(slot);
+    };
+  }, [slot]);
   // A progression pad held: its notes play like a key (strum, arpeggiator) and light.
   const holdKey = (hold ?? []).join(',');
   useEffect(() => {

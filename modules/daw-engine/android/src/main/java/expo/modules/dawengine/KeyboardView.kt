@@ -20,7 +20,32 @@ import expo.modules.kotlin.viewevent.EventDispatcher
  */
 @SuppressLint("ViewConstructor")
 class KeyboardView(context: Context, appContext: AppContext) : ExpoView(context, appContext) {
+  companion object {
+    /** The keyboard on screen for each slot: MIDI controllers play through it (Scale, Chord, Arp). */
+    private val bySlot = java.util.concurrent.ConcurrentHashMap<Int, KeyboardView>()
+    fun forSlot(slot: Int): KeyboardView? = bySlot[slot]
+    private const val MIDI_POINTER = 100000
+  }
+
   var slot: Int = 0
+    set(value) {
+      if (field == value) return
+      if (isAttachedToWindow) bySlot.remove(field, this)
+      releaseAll()
+      field = value
+      if (isAttachedToWindow) bySlot[value] = this
+    }
+
+  /** A controller's key: played like a finger on this key (main thread). */
+  fun midiDown(note: Int, velocity: Float) {
+    release(MIDI_POINTER + note)
+    press(MIDI_POINTER + note, note, velocity)
+    invalidate()
+  }
+  fun midiUp(note: Int) {
+    release(MIDI_POINTER + note)
+    invalidate()
+  }
   var baseNote: Int = 48  // lowest C shown
     set(value) {
       if (field != value) {
@@ -281,6 +306,7 @@ class KeyboardView(context: Context, appContext: AppContext) : ExpoView(context,
   private val extListener: () -> Unit = { invalidate() }
   override fun onAttachedToWindow() {
     super.onAttachedToWindow()
+    bySlot[slot] = this
     ExtNotes.listen(extListener)
   }
 
@@ -458,6 +484,7 @@ class KeyboardView(context: Context, appContext: AppContext) : ExpoView(context,
   }
 
   override fun onDetachedFromWindow() {
+    bySlot.remove(slot, this)
     ExtNotes.unlisten(extListener)
     releaseAll()
     arpStop()
