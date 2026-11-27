@@ -652,10 +652,12 @@ function schedule() {
 
 /** Sequenced notes with their start / end times, for the pad and key lights. */
 let sounding: { slot: number; pitch: number; t0: number; t1: number }[] = [];
+/** Notes played now from the screen / controllers, per slot. */
+const liveHeld = new Map<number, Set<number>>();
 function soundingNotes(slot: number): number[] {
-  if (!playing || !ctx) return [];
+  const out: number[] = [...(liveHeld.get(slot) ?? [])];
+  if (!playing || !ctx) return out;
   const now = ctx.currentTime;
-  const out: number[] = [];
   for (const s of sounding) if (s.slot === slot && s.t0 <= now && s.t1 > now && !out.includes(s.pitch)) out.push(s.pitch);
   return out;
 }
@@ -838,6 +840,8 @@ export const Daw: DawApi = {
   noteOn(slot, pitch, velocity) {
     instruments[slot]?.noteOn(pitch, velocity, audio().currentTime);
     live(slot, pitch, velocity, true);
+    if (!liveHeld.has(slot)) liveHeld.set(slot, new Set());
+    liveHeld.get(slot)!.add(pitch);
   },
   previewNote(slot, pitch, velocity, pan, cents) {
     instruments[slot]?.noteOn(pitch, velocity, audio().currentTime, undefined, pan, cents);
@@ -845,10 +849,12 @@ export const Daw: DawApi = {
   noteOff(slot, pitch) {
     instruments[slot]?.noteOff(pitch, audio().currentTime);
     live(slot, pitch, 0, false);
+    liveHeld.get(slot)?.delete(pitch);
   },
   allNotesOff() {
     const now = audio().currentTime;
     instruments.forEach((i) => i?.allNotesOff(now));
+    liveHeld.clear();
   },
 
   play: startTransport,

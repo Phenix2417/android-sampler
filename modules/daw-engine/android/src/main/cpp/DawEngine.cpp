@@ -559,6 +559,7 @@ void DawEngine::handle(const Command &c) {
                 if (on) inst->noteOn(c.a, c.f[0], c.f[1], c.f[2]);
                 else inst->noteOff(c.a);
             }
+            if (c.a >= 0 && c.a < 128) liveNotes_[c.slot].set(c.a, on);
             if (recording_.load(std::memory_order_relaxed)) {
                 recordedNotes_.push(RecordedNote{c.slot, c.a, on ? c.f[0] : 0.0f, tick_.load(std::memory_order_relaxed), on});
             }
@@ -567,6 +568,7 @@ void DawEngine::handle(const Command &c) {
         case Cmd::AllNotesOff:
             for (int s = 0; s < kMaxTracks; ++s) {
                 seqNotes_[s].reset();
+                liveNotes_[s].reset();
                 if (inst_[s]) inst_[s]->allNotesOff();
             }
             break;
@@ -808,8 +810,9 @@ void DawEngine::processChunk(float *out, int n) {
     {
         static const std::bitset<128> low(~0ULL);
         for (int s = 0; s < kMaxTracks; ++s) {
-            seqLo_[s].store((seqNotes_[s] & low).to_ullong(), std::memory_order_relaxed);
-            seqHi_[s].store((seqNotes_[s] >> 64).to_ullong(), std::memory_order_relaxed);
+            const std::bitset<128> all = seqNotes_[s] | liveNotes_[s];  // playback + played now
+            seqLo_[s].store((all & low).to_ullong(), std::memory_order_relaxed);
+            seqHi_[s].store((all >> 64).to_ullong(), std::memory_order_relaxed);
         }
     }
 

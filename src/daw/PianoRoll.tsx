@@ -4,6 +4,9 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { LayoutChangeEvent, PanResponder, StyleSheet, Text, View } from 'react-native';
 
 import { Daw, PAD_BASE_NOTE, PPQ, useEngineCacheVersion } from '../../modules/daw-engine';
+import { useSoundingNotes } from '../../modules/daw-engine/useExtNotes';
+
+const always = () => true;
 import Svg, { Path } from 'react-native-svg';
 import { C } from '../ui';
 import { activePattern, hasPads, partLength, Pattern, setPartLength, trimPart, SYNTH_NOTE_COLOR, BAR, padColor, isInstrument, MidiClip, Note, noteName, Project, Track, uid } from './model';
@@ -599,6 +602,7 @@ function Editor({
 
   const gridHelp = useHelp('Note grid');
   const keysHelp = useHelp('Note rows');
+  const sounding = useSoundingNotes(track.slot, Daw.soundingNotes, always);
   return (
     <View style={styles.root}>
       {focus ? null : (
@@ -620,6 +624,7 @@ function Editor({
       <View style={styles.body}>
         <View ref={keysHelp as never} style={styles.keys}>
           {rows.slice(firstRow, lastRow + 1).map((pitch, k) => {
+            const on = sounding.includes(pitch); // lights like the keyboard: playback, keys, pads, controllers
             const i = firstRow + k;
             const black = !drum && [1, 3, 6, 8, 10].includes(pitch % 12);
             return (
@@ -630,7 +635,7 @@ function Editor({
                   setSelectedNote(null);
                   preview(pitch);
                 }}
-                style={[styles.key, { top: i * rowH - scroll.y, height: rowH }, black && styles.keyBlack, drum && track.pads[pitch - PAD_BASE_NOTE]?.color ? { borderLeftWidth: 5, borderLeftColor: track.pads[pitch - PAD_BASE_NOTE].color } : null]}
+                style={[styles.key, { top: i * rowH - scroll.y, height: rowH }, black && styles.keyBlack, on && { backgroundColor: C.accent }, drum && track.pads[pitch - PAD_BASE_NOTE]?.color ? { borderLeftWidth: 5, borderLeftColor: track.pads[pitch - PAD_BASE_NOTE].color } : null]}
               >
                 <Text style={[styles.keyText, black && { color: '#aaa' }]} numberOfLines={1}>
                   {drum || pitch % 12 === 0 ? label(pitch) : ''}

@@ -230,6 +230,7 @@ private:
     Delay delays_[kMaxTracks];
     Reverb reverbs_[kMaxTracks];
     std::bitset<128> seqNotes_[kMaxTracks];
+    std::bitset<128> liveNotes_[kMaxTracks];  // held from the screen / controllers (lights)
     float trackL_[kMaxBlock], trackR_[kMaxBlock], mixL_[kMaxBlock], mixR_[kMaxBlock];
     struct Ev { int offset; int pitch; float vel; int kind; float pan; float cents; NoteMod mod; };  // kind 0 off, 1 on, 2 all-off
     static constexpr int kMaxEv = 512;

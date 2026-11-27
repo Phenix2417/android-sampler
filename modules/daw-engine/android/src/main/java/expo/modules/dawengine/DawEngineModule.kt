@@ -70,6 +70,11 @@ class DawEngineModule : Module() {
     }
     // MIDI out tracks: the devices / apps that take MIDI in, and where a track's notes go.
     Function("midiDevices") { MidiOut.list(context) }
+    // Notes sounding on a slot now (playback + played), for the piano roll's keys.
+    Function("soundingNotes") { slot: Int ->
+      val v = DawNative.nativeGetSequencedNotes(slot)
+      (0 until 128).filter { n -> (v[n / 64] ushr (n % 64)) and 1L == 1L }
+    }
 
     // MIDI controllers in (USB: automatic; Bluetooth LE: search + connect).
     Function("midiInputs") { MidiIn.list(context) }
