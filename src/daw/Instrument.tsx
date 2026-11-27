@@ -12,7 +12,7 @@ import { Button, C, ICON_INLINE, ICON_SIZE, Knob, Slider, ui } from '../ui';
 import { useTouchZone } from './touchZones';
 import { sfLoaded } from './store';
 import { Waveform } from '../Waveform';
-import { addAudioClip, hasPads, AudioClip, ChopState, ChopType, emptyPad, framesToTicks, PadState, RAINBOW, Track, uid } from './model';
+import { addAudioClip, noteName, hasPads, AudioClip, ChopState, ChopType, emptyPad, framesToTicks, PadState, RAINBOW, Track, uid } from './model';
 import { LIGHT_BRIGHT, LIGHT_DIM, LIGHT_NEXT, LIGHT_OFF } from '../../modules/daw-engine/padLights';
 import { getTransportNow, KIT_NAMES, useStore } from './store';
 import { SYNTH_DEFAULT, SYNTH_PARAMS, SYNTH_PRESETS, WAVE_NAMES } from './synth';
@@ -1525,7 +1525,7 @@ export function MidiOutPage({ track, bare }: { track: Track; bare?: boolean }) {
 const heldNotes = new Map<string, number[]>();
 
 /** A big chord pad: plays while held (its keys light on the keyboard); long-press to change its chord. */
-function ChordPad({ notes: _notes, roman, name, editing, modified, onDown, onUp }: { slot: number; notes: number[]; roman: string; name: string; color: string; editing: boolean; modified?: boolean; onDown: () => void; onUp: () => void; onEdit: () => void }) {
+function ChordPad({ notes, roman, name, editing, modified, onDown, onUp }: { slot: number; notes: number[]; roman: string; name: string; color: string; editing: boolean; modified?: boolean; onDown: () => void; onUp: () => void; onEdit: () => void }) {
   const [down, setDown] = useState(false);
   const start = () => {
     setDown(true);
@@ -1564,6 +1564,8 @@ function ChordPad({ notes: _notes, roman, name, editing, modified, onDown, onUp 
         {modified ? <Text style={{ color: down ? '#fff' : C.accent }}>*</Text> : null}
       </Text>
       <Text style={[styles.progName, down && { color: '#fff' }]}>{name}</Text>
+      {/* The keys it plays, with their octave (60 = C4). */}
+      <Text style={[styles.progNotes, down && { color: '#fff' }]}>{notes.map(noteName).join(' ')}</Text>
     </View>
   );
 }
@@ -2100,6 +2102,7 @@ const styles = themed(() => StyleSheet.create({
   progPads: { flex: 1, flexDirection: 'row', gap: 6, minHeight: 0 },
   progPad: { flex: 1, borderRadius: 10, backgroundColor: C.raised, alignItems: 'center', justifyContent: 'center', gap: 4, borderWidth: 2, borderColor: 'transparent' },
   progPadEdit: { borderColor: C.accent },
+  progNotes: { color: C.dim, fontSize: 11, fontWeight: '600', textAlign: 'center', paddingHorizontal: 4 },
   progRoman: { color: C.text, fontSize: 22, fontWeight: '800' },
   progName: { color: C.dim, fontSize: 13, fontWeight: '700' },
   arpRow: { flex: 1, flexDirection: 'row', gap: 3, alignItems: 'stretch' },
