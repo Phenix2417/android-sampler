@@ -7,6 +7,20 @@
 #include <map>
 #include <optional>
 
+// Ogg Vorbis decoder for SF3 samples (public domain / MIT, github.com/nothings/stb).
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wall"
+#pragma GCC diagnostic ignored "-Wextra"
+#pragma GCC diagnostic ignored "-Wunused-parameter"
+#pragma GCC diagnostic ignored "-Wunused-value"
+#pragma GCC diagnostic ignored "-Wsign-compare"
+#pragma GCC diagnostic ignored "-Wmissing-field-initializers"
+#pragma clang diagnostic ignored "-Weverything"
+#define STB_VORBIS_NO_PUSHDATA_API
+#define STB_VORBIS_NO_STDIO
+#include "stb_vorbis.c"
+#pragma GCC diagnostic pop
+
 namespace daw {
 
 namespace {
@@ -110,12 +124,10 @@ SfBank *loadSf2(const char *path, std::string &error) {
     if (smpl.o + smpl.n > got) { error = "SoundFont file is cut short"; return nullptr; }
 
     auto *bank = new SfBank();
-    bank->pcm.resize(smpl.n / 2);
-    std::memcpy(bank->pcm.data(), data.data() + smpl.o, bank->pcm.size() * 2);  // little-endian, as Android
 
     struct Phdr { std::string name; int program, bank, bag; };
     struct Inst { int bag; };
-    struct Shdr { int64_t start, end, loopStart, loopEnd; int rate, root, correction; };
+    struct Shdr { int64_t start, end, loopStart, loopEnd; int rate, root, correction, type; };
     auto recs = [&](const char *id, size_t size, auto read) {
         using T = decltype(read(size_t(0)));
         std::vector<T> out;
@@ -130,8 +142,46 @@ SfBank *loadSf2(const char *path, std::string &error) {
     auto ibag = recs("ibag", 4, [&](size_t o) { return int(rd.u16(o)); });
     auto igen = recs("igen", 4, [&](size_t o) { return GenRec{rd.u16(o), rd.i16(o + 2), rd.b[o + 2], rd.b[o + 3]}; });
     auto shdr = recs("shdr", 46, [&](size_t o) {
-        return Shdr{rd.u32(o + 20), rd.u32(o + 24), rd.u32(o + 28), rd.u32(o + 32), int(rd.u32(o + 36)), rd.b[o + 40], int(int8_t(rd.b[o + 41]))};
+        return Shdr{rd.u32(o + 20), rd.u32(o + 24), rd.u32(o + 28), rd.u32(o + 32), int(rd.u32(o + 36)), rd.b[o + 40], int(int8_t(rd.b[o + 41])), rd.u16(o + 44)};
     });
+
+    // One sample buffer: SF2 samples copied, SF3 (Ogg Vorbis, type bit 0x10) samples decoded;
+    // headers rewritten to point into it (SF3 loop points are relative to the sample).
+    const int16_t *raw = reinterpret_cast<const int16_t *>(data.data() + smpl.o);  // little-endian, as Android
+    const int64_t rawLen = int64_t(smpl.n / 2);
+    std::vector<int16_t> &pcm = bank->pcm;
+    for (size_t i = 0; i + 1 < shdr.size(); ++i) {
+        Shdr &s = shdr[i];
+        int64_t ls = s.loopStart - s.start, le = s.loopEnd - s.start;
+        const size_t base = pcm.size();
+        if (s.type & 0x8000) { s.start = s.end = 0; continue; }  // ROM sample
+        if (s.type & 0x10) {
+            if (s.end <= s.start || smpl.o + size_t(s.end) > got) { s.start = s.end = 0; continue; }
+            int ch = 0, rate = 0;
+            short *out = nullptr;
+            const int frames = stb_vorbis_decode_memory(data.data() + smpl.o + s.start, int(s.end - s.start), &ch, &rate, &out);
+            if (frames <= 0 || !out || ch < 1) { std::free(out); s.start = s.end = 0; continue; }
+            pcm.reserve(base + size_t(frames) + 46);
+            for (int f2 = 0; f2 < frames; ++f2) pcm.push_back(out[size_t(f2) * size_t(ch)]);
+            std::free(out);
+            ls = s.loopStart;
+            le = s.loopEnd;
+            if (rate > 0 && s.rate > 0 && rate != s.rate) {
+                ls = ls * rate / s.rate;
+                le = le * rate / s.rate;
+            }
+            if (rate > 0) s.rate = rate;
+        } else {
+            if (s.end <= s.start || s.end > rawLen) { s.start = s.end = 0; continue; }
+            pcm.insert(pcm.end(), raw + s.start, raw + s.end);
+        }
+        const int64_t len = int64_t(pcm.size() - base);
+        s.start = int64_t(base);
+        s.end = int64_t(base) + len;
+        s.loopStart = int64_t(base) + ls;
+        s.loopEnd = int64_t(base) + le;
+        pcm.insert(pcm.end(), 46, 0);  // the spec's silence after each sample
+    }
 
     for (size_t p = 0; p + 1 < phdr.size(); ++p) {
         const Phdr &h = phdr[p];

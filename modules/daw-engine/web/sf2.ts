@@ -1,7 +1,9 @@
-// SoundFont 2 (.sf2) reader: presets → playable zones (key / velocity range, sample, tuning,
+// SoundFont 2 (.sf2) and SF3 (.sf3: the same, with Ogg Vorbis samples) reader: presets → playable zones (key / velocity range, sample, tuning,
 // loop, volume envelope). Same rules as the C++ reader (android/src/main/cpp/SoundFont.cpp).
 
-export type SfSampleHdr = { start: number; end: number; loopStart: number; loopEnd: number; rate: number; root: number; correction: number };
+export type SfSampleHdr = { start: number; end: number; loopStart: number; loopEnd: number; rate: number; root: number; correction: number; type: number };
+/** Decodes one Ogg Vorbis sample (SF3): mono samples and their rate. */
+export type OggDecoder = (ogg: Uint8Array) => Promise<{ data: Float32Array; rate: number }>;
 export type SfZone = {
   keyLo: number;
   keyHi: number;
@@ -54,8 +56,8 @@ const DEFAULTS: Record<number, number> = {
 type Gens = Map<number, number>;
 type Ranged = { gens: Gens; keyLo: number; keyHi: number; velLo: number; velHi: number };
 
-/** Parses an .sf2 file. Throws on anything that isn't a SoundFont 2. */
-export function parseSf2(buf: ArrayBuffer): SfData {
+/** Parses an .sf2 / .sf3 file (SF3 needs decodeOgg). Throws on anything that isn't a SoundFont. */
+export async function parseSf2(buf: ArrayBuffer, decodeOgg?: OggDecoder): Promise<SfData> {
   const b = new Uint8Array(buf);
   const dv = new DataView(buf);
   if (str(b, 0, 4) !== 'RIFF' || str(b, 8, 4) !== 'sfbk') throw new Error('Not a SoundFont 2 file');
@@ -77,7 +79,6 @@ export function parseSf2(buf: ArrayBuffer): SfData {
   };
   const smpl = need('smpl');
   if (b.length < smpl.o + smpl.n) throw new Error('SoundFont file is cut short');
-  const pcm = new Int16Array(buf.slice(smpl.o, smpl.o + (smpl.n & ~1)));
 
   const recs = <T,>(id: string, size: number, read: (o: number) => T): T[] => {
     const c = need(id);
@@ -93,8 +94,59 @@ export function parseSf2(buf: ArrayBuffer): SfData {
   const igen = recs('igen', 4, (o) => ({ op: dv.getUint16(o, true), v: dv.getInt16(o + 2, true), lo: b[o + 2], hi: b[o + 3] }));
   const shdr = recs('shdr', 46, (o): SfSampleHdr => ({
     start: dv.getUint32(o + 20, true), end: dv.getUint32(o + 24, true), loopStart: dv.getUint32(o + 28, true), loopEnd: dv.getUint32(o + 32, true),
-    rate: dv.getUint32(o + 36, true), root: b[o + 40], correction: dv.getInt8(o + 41),
+    rate: dv.getUint32(o + 36, true), root: b[o + 40], correction: dv.getInt8(o + 41), type: dv.getUint16(o + 44, true),
   }));
+
+  // One sample data buffer: SF2 samples copied as they are; SF3 (Ogg Vorbis) samples decoded.
+  // Their headers are rewritten to point into it (loop points of SF3 samples are relative).
+  const raw = new Int16Array(buf.slice(smpl.o, smpl.o + (smpl.n & ~1)));
+  const parts: Int16Array[] = [];
+  let total = 0;
+  const skip = (s: SfSampleHdr) => {
+    s.start = s.end = 0; // unusable: zones using it are dropped
+  };
+  for (let i = 0; i < shdr.length - 1; i++) {
+    const s = shdr[i];
+    if (s.type & 0x8000) {
+      skip(s); // ROM sample
+      continue;
+    }
+    let data: Int16Array;
+    let ls = s.loopStart - s.start;
+    let le = s.loopEnd - s.start;
+    if (s.type & 0x10) {
+      if (!decodeOgg) throw new Error('SF3 SoundFonts are not supported here');
+      if (s.end <= s.start || smpl.o + s.end > b.length) {
+        skip(s);
+        continue;
+      }
+      const d = await decodeOgg(b.slice(smpl.o + s.start, smpl.o + s.end));
+      const k = s.rate ? d.rate / s.rate : 1;
+      ls = Math.round(s.loopStart * k); // relative in SF3
+      le = Math.round(s.loopEnd * k);
+      s.rate = d.rate;
+      data = new Int16Array(d.data.length);
+      for (let j = 0; j < data.length; j++) data[j] = Math.max(-32768, Math.min(32767, Math.round(d.data[j] * 32767)));
+    } else {
+      if (s.end <= s.start || s.end > raw.length) {
+        skip(s);
+        continue;
+      }
+      data = raw.subarray(s.start, s.end);
+    }
+    s.start = total;
+    s.end = total + data.length;
+    s.loopStart = total + ls;
+    s.loopEnd = total + le;
+    parts.push(data);
+    total += data.length + 46; // the spec's silence after each sample
+  }
+  const pcm = new Int16Array(total);
+  let at = 0;
+  for (const p of parts) {
+    pcm.set(p, at);
+    at += p.length + 46;
+  }
 
   // Zones of a list (preset or instrument): the first zone without its terminal generator is global.
   const zonesOf = (bagFrom: number, bagTo: number, bags: number[], gens: { op: number; v: number; lo: number; hi: number }[], terminal: number) => {
@@ -137,7 +189,7 @@ export function parseSf2(buf: ArrayBuffer): SfData {
         const pg = (op: number) => pr.gens.get(op) ?? pz.global?.gens.get(op) ?? 0;
         const gen = (op: number) => ig(op) + pg(op);
         const s = shdr[ir.gens.get(G.sampleID)!];
-        if (!s || s.end <= s.start) continue;
+        if (!s || s.end <= s.start || s.type & 0x8000) continue;
         const tc = (op: number) => Math.pow(2, Math.max(-12000, Math.min(8000, gen(op))) / 1200);
         const rootGen = ig(G.rootKey);
         zones.push({

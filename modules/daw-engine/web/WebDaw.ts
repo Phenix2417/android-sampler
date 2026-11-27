@@ -764,7 +764,11 @@ export const Daw: DawApi = {
   async loadSoundFont(slot, uri) {
     const i = instruments[slot];
     if (!(i instanceof WebSoundFont)) throw new Error('Not a SoundFont track');
-    const sf = parseSf2(await (await fetch(uri)).arrayBuffer());
+    // SF3 samples are Ogg Vorbis: decoded by the browser (at the context's rate).
+    const sf = await parseSf2(await (await fetch(uri)).arrayBuffer(), async (ogg) => {
+      const ab = await audio().decodeAudioData(ogg.buffer.slice(ogg.byteOffset, ogg.byteOffset + ogg.byteLength) as ArrayBuffer);
+      return { data: ab.getChannelData(0), rate: ab.sampleRate };
+    });
     if (uri.endsWith('#upload')) URL.revokeObjectURL(uri.slice(0, -7)); // Expo Go chunked upload
     i.setFont(sf);
     i.preset = 0;

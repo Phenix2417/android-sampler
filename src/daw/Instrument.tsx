@@ -1403,9 +1403,9 @@ function SoundFontPage({ track }: { track: Track }) {
     setStatus(`Loading ${a.name}…`);
     try {
       const info = await Daw.loadSoundFont(track.slot, a.uri);
-      if (!info.presets.length) return setStatus(`${a.name} has no instruments (only .sf2 files work).`);
+      if (!info.presets.length) return setStatus(`${a.name} has no instruments.`);
       sfLoaded.set(track.slot, info.uri);
-      updateTrack(track.id, (t) => ({ ...t, sf: { name: a.name.replace(/\.sf2$/i, ''), uri: info.uri, presets: info.presets, preset: 0 } }));
+      updateTrack(track.id, (t) => ({ ...t, sf: { name: a.name.replace(/\.sf[23]$/i, ''), uri: info.uri, presets: info.presets, preset: 0 } }));
       setStatus(null);
     } catch (e) {
       setStatus(`Could not load ${a.name}: ${String((e as Error)?.message ?? e)}`);
@@ -1443,7 +1443,7 @@ function SoundFontPage({ track }: { track: Track }) {
           </ScrollView>
         </>
       ) : (
-        <Text style={styles.midiNote}>Load a SoundFont (.sf2) from your phone: a General MIDI set (e.g. GeneralUser GS) gives 128 instruments plus drum kits; single-instrument SoundFonts (pianos, strings…) work too. It plays through this mixer with its effects and is recorded like the Synth.</Text>
+        <Text style={styles.midiNote}>Load a SoundFont (.sf2 or .sf3) from your phone: a General MIDI set (e.g. GeneralUser GS) gives 128 instruments plus drum kits; single-instrument SoundFonts (pianos, strings…) work too. It plays through this mixer with its effects and is recorded like the Synth.</Text>
       )}
     </View>
   );
