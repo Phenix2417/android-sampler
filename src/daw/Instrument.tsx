@@ -1577,21 +1577,19 @@ function MiniKeys({ notes, on }: { notes: number[]; on: boolean }) {
         );
     }
   }
-  // The octave number (60 = C4) under the chord's first key in each octave.
-  const keyX = (n: number) => (IS_BLACK[n % 12] ? (wi(n - 1) - first + 1) * ww : (wi(n) - first) * ww + ww / 2);
-  const firsts = new Map<number, number>();
-  [...notes].sort((x, y) => x - y).forEach((n) => {
-    const o = Math.floor(n / 12) - 1;
-    if (!firsts.has(o)) firsts.set(o, n);
-  });
-  const octave = [...firsts].map(([o, n]) => (
-    <SvgText key={`o${o}`} x={keyX(n)} y={h + 10} fontSize={9} fontWeight="800" textAnchor="middle" fill={on ? '#ffffff' : C.dim}>
-      {String(o)}
-    </SvgText>
-  ));
+  // One octave number (60 = C4), under a C key: the second C if two are shown.
+  const cs: number[] = [];
+  for (let w = first; w <= last; w++) if (((w % 7) + 7) % 7 === 0) cs.push(w);
+  const cw = cs.length ? cs[Math.min(1, cs.length - 1)] : null;
+  const octave =
+    cw === null ? null : (
+      <SvgText key="oct" x={(cw - first) * ww + ww / 2} y={h + 10} fontSize={9} fontWeight="800" textAnchor="middle" fill={on ? '#ffffff' : C.dim}>
+        {String(Math.floor(noteOfWhite(cw) / 12) - 1)}
+      </SvgText>
+    );
   const H = h + 12;
   return (
-    // Letters on the chord's keys, as on chord charts; octave numbers under each octave's first one.
+    // Letters on the chord's keys, as on chord charts; the octave under a C.
     <Svg width="88%" viewBox={`0 0 ${whites * ww} ${H}`} style={{ marginTop: 8, aspectRatio: (whites * ww) / H }} accessibilityLabel={`Keys ${notes.map(noteName).join(' ')}`}>
       {whiteKeys}
       {blackKeys}
