@@ -410,7 +410,7 @@ export function Transport({ vertical = false }: { vertical?: boolean }) {
   const [midiOn, setMidiOn] = useState(false);
   useEffect(() => {
     if (!Daw.midiInputs) return;
-    const t = setInterval(() => setMidiOn((Daw.midiInputs?.() ?? []).some((d) => d.enabled)), 2000);
+    const t = setInterval(() => setMidiOn((Daw.midiInputs?.() ?? []).some((d) => d.enabled && d.kind !== 'virtual')), 2000);
     return () => clearInterval(t);
   }, []);
   const items = (

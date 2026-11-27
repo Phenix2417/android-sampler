@@ -30,7 +30,8 @@ object MidiOut {
   private val opening = ConcurrentHashMap.newKeySet<String>()
   @Volatile private var thread: Thread? = null
 
-  private fun manager(ctx: Context): MidiManager? =
+  private fun manager(ctx: Context): MidiManager? = manager0(ctx.also { ownPackage = it.packageName })
+  private fun manager0(ctx: Context): MidiManager? =
     if (ctx.packageManager.hasSystemFeature(PackageManager.FEATURE_MIDI)) ctx.getSystemService(Context.MIDI_SERVICE) as? MidiManager else null
 
   private fun nameOf(info: MidiDeviceInfo): String {
@@ -66,7 +67,12 @@ object MidiOut {
   @Suppress("DEPRECATION")
   private fun all(m: MidiManager): List<MidiDeviceInfo> =
     if (android.os.Build.VERSION.SDK_INT >= 33) m.getDevicesForTransport(MidiManager.TRANSPORT_MIDI_BYTE_STREAM).toList() else m.devices.toList()
-  private fun infos(m: MidiManager): List<MidiDeviceInfo> = all(m).filter { it.inputPortCount > 0 }
+  private var ownPackage: String? = null
+  /** Devices that take MIDI in, except the DAW's own input. */
+  @Suppress("DEPRECATION")
+  private fun infos(m: MidiManager): List<MidiDeviceInfo> = all(m).filter {
+    it.inputPortCount > 0 && it.properties.getParcelable<ServiceInfo>("service_info")?.packageName.let { p -> p == null || p != ownPackage }
+  }
 
   /** For the MIDI page when the list is empty: is MIDI supported, and what Android sees at all. */
   fun status(ctx: Context): Map<String, Any> {

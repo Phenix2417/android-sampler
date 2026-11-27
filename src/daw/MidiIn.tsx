@@ -46,6 +46,21 @@ export function MidiInSheet({ open, onClose }: { open: boolean; onClose: () => v
     } else setNote('Could not connect. Make sure it is on and not connected to another phone.');
   };
   const supported = !!Daw.midiInputs;
+  const row = (d: MidiInput) => (
+    <View key={d.name} style={styles.row}>
+      <MaterialCommunityIcons name={KIND_ICON[d.kind] ?? 'midi-port'} size={20} color={d.enabled ? C.accent : C.dim} />
+      <Text style={styles.name} numberOfLines={1}>{d.kind === 'virtual' ? `${d.name} (on-screen keyboards…)` : d.name}</Text>
+      <Switch
+        value={d.enabled}
+        onValueChange={(on) => {
+          Daw.setMidiInputEnabled?.(d.name, on);
+          refresh();
+        }}
+        trackColor={{ true: C.accent, false: C.raised }}
+        accessibilityLabel={`Use ${d.name}`}
+      />
+    </View>
+  );
   return (
     <Modal visible={open} transparent animationType="fade" onRequestClose={onClose}>
       <Pressable style={styles.scrim} onPress={onClose}>
@@ -60,24 +75,13 @@ export function MidiInSheet({ open, onClose }: { open: boolean; onClose: () => v
           <ScrollView style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 6 }}>
             {!supported ? (
               <Text style={styles.note}>MIDI controllers work in the installed app (APK) and in Chrome / Edge on a computer, not in Expo Go.</Text>
-            ) : inputs.length === 0 ? (
+            ) : !inputs.some((d) => d.kind !== 'virtual') ? (
+              <>
               <Text style={styles.note}>{Daw.scanBluetoothMidi ? 'No controller connected. Plug in a USB MIDI keyboard (with an OTG adapter if needed), or search for a Bluetooth one below.' : 'No controller connected. Plug in a USB MIDI keyboard; the browser may ask to allow MIDI.'}</Text>
+              {inputs.map(row)}
+              </>
             ) : (
-              inputs.map((d) => (
-                <View key={d.name} style={styles.row}>
-                  <MaterialCommunityIcons name={KIND_ICON[d.kind] ?? 'midi-port'} size={20} color={d.enabled ? C.accent : C.dim} />
-                  <Text style={styles.name} numberOfLines={1}>{d.name}</Text>
-                  <Switch
-                    value={d.enabled}
-                    onValueChange={(on) => {
-                      Daw.setMidiInputEnabled?.(d.name, on);
-                      refresh();
-                    }}
-                    trackColor={{ true: C.accent, false: C.raised }}
-                    accessibilityLabel={`Use ${d.name}`}
-                  />
-                </View>
-              ))
+              inputs.map(row)
             )}
             {Daw.scanBluetoothMidi ? (
               <>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The DAW as a MIDI device other apps can send notes to (e.g. on-screen keyboard apps). -->
+<devices>
+  <device manufacturer="Mobile DAW" product="Mobile DAW">
+    <input-port name="Notes in" />
+  </device>
+</devices>

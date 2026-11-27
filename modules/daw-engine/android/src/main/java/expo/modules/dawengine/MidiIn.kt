@@ -101,9 +101,14 @@ object MidiIn {
     }
   }
 
+  /** Other apps sending to the DAW's own MIDI input (DawMidiService). */
+  const val APPS = "Other apps"
+  val appReceiver: MidiReceiver = Parser(APPS)
+
   fun list(ctx: Context): List<Map<String, Any>> {
     start(ctx)
-    return opened.entries.sortedBy { it.key }.map { (name, o) -> mapOf("name" to name, "kind" to o.kind, "enabled" to !off.contains(name)) }
+    return opened.entries.sortedBy { it.key }.map { (name, o) -> mapOf("name" to name, "kind" to o.kind, "enabled" to !off.contains(name)) } +
+      mapOf("name" to APPS, "kind" to "virtual", "enabled" to !off.contains(APPS))
   }
 
   fun setEnabled(name: String, on: Boolean) {

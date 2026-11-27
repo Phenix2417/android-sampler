@@ -23,6 +23,16 @@
   </queries>
 
   <application>
+    <!-- The DAW as a MIDI input other apps can send notes to -->
+    <service
+      android:name="expo.modules.dawengine.DawMidiService"
+      android:permission="android.permission.BIND_MIDI_DEVICE_SERVICE"
+      android:exported="true">
+      <intent-filter>
+        <action android:name="android.media.midi.MidiDeviceService" />
+      </intent-filter>
+      <meta-data android:name="android.media.midi.MidiDeviceService" android:resource="@xml/daw_midi_device" />
+    </service>
     <service
       android:name="expo.modules.dawengine.CaptureService"
       android:exported="false"
