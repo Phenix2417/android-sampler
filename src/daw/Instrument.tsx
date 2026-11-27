@@ -3,7 +3,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import React from 'react';
-import Svg, { Rect } from 'react-native-svg';
+import Svg, { Rect, Text as SvgText } from 'react-native-svg';
 import { Image, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { Daw, IS_EXPO_GO, Keyboard, MidiDevice, PAD_BASE_NOTE, PadGrid, useEngineCacheVersion } from '../../modules/daw-engine';
@@ -1525,6 +1525,63 @@ export function MidiOutPage({ track, bare }: { track: Track; bare?: boolean }) {
 const heldNotes = new Map<string, number[]>();
 
 /** A big chord pad: plays while held (its keys light on the keyboard); long-press to change its chord. */
+const WHITE_OF = [0, 0, 1, 1, 2, 3, 3, 4, 4, 5, 5, 6]; // pitch class -> white key index
+const IS_BLACK = [false, true, false, true, false, false, true, false, true, false, true, false];
+/** A small keyboard around the chord: its keys highlighted and lettered. */
+function MiniKeys({ notes, on }: { notes: number[]; on: boolean }) {
+  if (!notes.length) return null;
+  // White-key index of a note (C-1 = 0); the keyboard spans the chord with one key spare each side,
+  // at least 7 white keys, so the keys stay big enough for their letters on a phone.
+  const wi = (n: number) => Math.floor(n / 12) * 7 + WHITE_OF[n % 12];
+  let first = wi(Math.min(...notes)) - 1;
+  let last = wi(Math.max(...notes)) + 1;
+  while (last - first + 1 < 7) {
+    first--;
+    if (last - first + 1 < 7) last++;
+  }
+  const whites = last - first + 1;
+  const ww = 10; // drawing units; scaled to the pad's width
+  const h = 40;
+  const hit = new Set(notes);
+  const lit = on ? '#ffffff' : C.accent;
+  const ink = on ? C.accent : '#ffffff';
+  const noteOfWhite = (w: number) => Math.floor(w / 7) * 12 + [0, 2, 4, 5, 7, 9, 11][((w % 7) + 7) % 7];
+  const letter = (n: number) => noteName(n).replace(/-?\d+$/, '');
+  const whiteKeys: React.ReactNode[] = [];
+  const blackKeys: React.ReactNode[] = [];
+  for (let w = first; w <= last; w++) {
+    const n = noteOfWhite(w);
+    const x = (w - first) * ww;
+    whiteKeys.push(<Rect key={`w${n}`} x={x + 0.5} y={0.5} width={ww - 1} height={h - 1} rx={2} fill={hit.has(n) ? lit : '#f4f4f6'} stroke={on ? '#ffffff88' : '#00000040'} strokeWidth={0.8} />);
+    if (hit.has(n))
+      whiteKeys.push(
+        <SvgText key={`l${n}`} x={x + ww / 2} y={h - 5} fontSize={8} fontWeight="800" textAnchor="middle" fill={ink}>
+          {letter(n)}
+        </SvgText>,
+      );
+    // The black key after this white one (not after E or B, and not past the last key).
+    const pc = n % 12;
+    if (w < last && pc !== 4 && pc !== 11) {
+      const bn = n + 1;
+      const bx = (w - first + 1) * ww - ww * 0.32;
+      blackKeys.push(<Rect key={`b${bn}`} x={bx} y={0} width={ww * 0.64} height={h * 0.6} rx={1.5} fill={hit.has(bn) ? lit : '#2a2a30'} stroke={hit.has(bn) ? '#2a2a30' : 'none'} strokeWidth={0.8} />);
+      if (hit.has(bn))
+        blackKeys.push(
+          <SvgText key={`l${bn}`} x={bx + ww * 0.32} y={h * 0.6 - 3} fontSize={5.5} fontWeight="800" textAnchor="middle" fill={ink}>
+            {letter(bn)}
+          </SvgText>,
+        );
+    }
+  }
+  return (
+    // Letters on the chord's keys, as on chord charts.
+    <Svg width="88%" viewBox={`0 0 ${whites * ww} ${h}`} style={{ marginTop: 8, aspectRatio: (whites * ww) / h }} accessibilityLabel={`Keys ${notes.map(noteName).join(' ')}`}>
+      {whiteKeys}
+      {blackKeys}
+    </Svg>
+  );
+}
+
 function ChordPad({ notes, roman, name, editing, modified, onDown, onUp }: { slot: number; notes: number[]; roman: string; name: string; color: string; editing: boolean; modified?: boolean; onDown: () => void; onUp: () => void; onEdit: () => void }) {
   const [down, setDown] = useState(false);
   const start = () => {
@@ -1564,8 +1621,8 @@ function ChordPad({ notes, roman, name, editing, modified, onDown, onUp }: { slo
         {modified ? <Text style={{ color: down ? '#fff' : C.accent }}>*</Text> : null}
       </Text>
       <Text style={[styles.progName, down && { color: '#fff' }]}>{name}</Text>
-      {/* The keys it plays, with their octave (60 = C4). */}
-      <Text style={[styles.progNotes, down && { color: '#fff' }]}>{notes.map(noteName).join(' ')}</Text>
+      {/* The keys it plays, on a small keyboard. */}
+      <MiniKeys notes={notes} on={down} />
     </View>
   );
 }
