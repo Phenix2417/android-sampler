@@ -510,12 +510,12 @@ export function Transport({ vertical = false }: { vertical?: boolean }) {
 
 const styles = themed(() => StyleSheet.create({
   // No gap: the buttons spread evenly across the bar.
+  // Same spacing as the tool bar above (gap 4, padding 6): the buttons grow to fill the row.
   bar: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
-    gap: 2,
-    paddingHorizontal: 4,
+    gap: 4,
+    paddingHorizontal: 6,
     paddingVertical: 6,
     backgroundColor: C.panel,
     borderTopWidth: 1,
@@ -535,6 +535,7 @@ const styles = themed(() => StyleSheet.create({
     paddingVertical: 6,
   },
   tbtn: {
+    flexGrow: 1,
     minWidth: 30,
     height: 36,
     borderRadius: 8,
