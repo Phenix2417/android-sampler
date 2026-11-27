@@ -22,6 +22,14 @@ export function padFill(pressed: boolean, label: string, color: string | undefin
   return label ? A('#3a3a40') : A('#202024');
 }
 
+/**
+ * The native pad grid's colours for the current theme: empty pad, loaded pad, NEXT pad,
+ * dim-light base, outline.
+ */
+export function padPalette(): string[] {
+  return [padFill(false, '', undefined, LIGHT_NORMAL), padFill(false, 'x', undefined, LIGHT_NORMAL), padFill(false, '', undefined, LIGHT_NEXT), isDark() ? '#202024' : '#e4e4e8', isDark() ? '#ffffff' : '#141418'];
+}
+
 /** Text colour on a pad fill: white on colours and dark greys, near-black on light greys. */
 export function padInk(fill: string, alpha = 0.86) {
   let r = 0, g = 0, b = 0;

@@ -107,14 +107,20 @@ class PadGridView(context: Context, appContext: AppContext) : ExpoView(context, 
         pressedCount[pad] > 0 -> light ?: Color.rgb(255, 92, 51)
         mode == 3 && light != null -> light
         mode == 2 && light != null -> dim(light)
-        mode == 1 -> Color.rgb(32, 32, 36)
-        mode == 4 -> Color.rgb(43, 43, 49)
-        label.isNotEmpty() -> Color.rgb(58, 58, 64)
-        else -> Color.rgb(32, 32, 36)
+        mode == 1 -> colEmpty
+        mode == 4 -> colNext
+        label.isNotEmpty() -> colLoaded
+        else -> colEmpty
       }
       canvas.drawRoundRect(r, radius, radius, padPaint)
+      outlinePaint.color = colOutline
       if (pad == selectedPad || mode == 4) canvas.drawRoundRect(r, radius, radius, outlinePaint)
-      numberPaint.alpha = if (mode == 1) 50 else 120
+      // Text: white on colours and dark greys, near-black on light greys (as the web pads).
+      val ink = if (isLight(padPaint.color)) Color.rgb(20, 20, 24) else Color.WHITE
+      textPaint.color = ink
+      textPaint.alpha = 220
+      numberPaint.color = ink
+      numberPaint.alpha = if (mode == 1) 50 else 140
       canvas.drawText("A%02d".format(pad + 1), r.left + 8 * density, r.top + 16 * density, numberPaint)
       val badge = if (label.isNotEmpty()) badges.getOrNull(pad).orEmpty() else ""
       if (badge.isNotEmpty()) {
@@ -148,11 +154,32 @@ class PadGridView(context: Context, appContext: AppContext) : ExpoView(context, 
     return -1
   }
 
-  /** A pad light at low brightness (its color mixed ~35% over the dark pad). */
+  /** A pad light at low brightness (its color mixed ~35% over the theme's pad base). */
   private fun dim(c: Int): Int {
     fun mix(v: Int, base: Int) = (base + (v - base) * 0.35f).toInt()
-    return Color.rgb(mix(Color.red(c), 32), mix(Color.green(c), 32), mix(Color.blue(c), 36))
+    return Color.rgb(mix(Color.red(c), Color.red(colDimBase)), mix(Color.green(c), Color.green(colDimBase)), mix(Color.blue(c), Color.blue(colDimBase)))
   }
+
+  private fun isLight(c: Int) = (0.299 * Color.red(c) + 0.587 * Color.green(c) + 0.114 * Color.blue(c)) / 255 > 0.62
+
+  // Theme colours (from JS: empty, loaded, NEXT, dim base, outline); dark by default.
+  private var colEmpty = Color.rgb(32, 32, 36)
+  private var colLoaded = Color.rgb(58, 58, 64)
+  private var colNext = Color.rgb(43, 43, 49)
+  private var colDimBase = Color.rgb(32, 32, 36)
+  private var colOutline = Color.WHITE
+  var palette: List<String> = emptyList()
+    set(value) {
+      if (value == field) return
+      field = value
+      fun c(i: Int, d: Int) = value.getOrNull(i)?.let { runCatching { Color.parseColor(it) }.getOrNull() } ?: d
+      colEmpty = c(0, Color.rgb(32, 32, 36))
+      colLoaded = c(1, Color.rgb(58, 58, 64))
+      colNext = c(2, Color.rgb(43, 43, 49))
+      colDimBase = c(3, Color.rgb(32, 32, 36))
+      colOutline = c(4, Color.WHITE)
+      invalidate()
+    }
 
   @SuppressLint("ClickableViewAccessibility")
   override fun onTouchEvent(event: MotionEvent): Boolean {
