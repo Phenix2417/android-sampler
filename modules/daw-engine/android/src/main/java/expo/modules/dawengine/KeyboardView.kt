@@ -181,6 +181,7 @@ class KeyboardView(context: Context, appContext: AppContext) : ExpoView(context,
     if (arpSounding >= 0 && shownKey(arpSounding) == note) return Color.rgb(255, 92, 51)
     for (n in lit) if (shownKey(n) == note) return Color.rgb(255, 92, 51)
     for (n in 0..127) {
+      if (ExtNotes.isOn(slot, n) && shownKey(n) == note) return Color.rgb(255, 92, 51)  // a MIDI controller's key
       if (held[n] > 0 && shownKey(n) == note) return if (arp != 0) Color.rgb(255, 177, 153) else Color.rgb(255, 92, 51)
     }
     return base
@@ -275,6 +276,13 @@ class KeyboardView(context: Context, appContext: AppContext) : ExpoView(context,
 
   private val rowGap get() = 4f * density
   private fun rowHeight() = (height - rowGap * (rows - 1)) / rows
+
+  // MIDI controllers light the keys they play.
+  private val extListener: () -> Unit = { invalidate() }
+  override fun onAttachedToWindow() {
+    super.onAttachedToWindow()
+    ExtNotes.listen(extListener)
+  }
 
   override fun onDraw(canvas: Canvas) {
     super.onDraw(canvas)
@@ -450,6 +458,7 @@ class KeyboardView(context: Context, appContext: AppContext) : ExpoView(context,
   }
 
   override fun onDetachedFromWindow() {
+    ExtNotes.unlisten(extListener)
     releaseAll()
     arpStop()
     super.onDetachedFromWindow()

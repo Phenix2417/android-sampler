@@ -99,6 +99,7 @@ object MidiIn {
       if (s >= 0) DawNative.nativeNoteOff(s, n)
       heldSlot[n] = -1
     }
+    ExtNotes.clear()
   }
 
   /** Other apps sending to the DAW's own MIDI input (DawMidiService). */
@@ -190,14 +191,21 @@ object MidiIn {
           val slot = targetSlot
           if (slot < 0 || off.contains(name)) return
           val prev = heldSlot[note]
-          if (prev >= 0) DawNative.nativeNoteOff(prev, note)
+          if (prev >= 0) {
+            DawNative.nativeNoteOff(prev, note)
+            ExtNotes.off(prev, note)
+          }
           heldSlot[note] = slot
           DawNative.nativeNoteOn(slot, note, value / 127f)
+          ExtNotes.on(slot, note)
         }
         kind == 0x80 || kind == 0x90 -> {
           val slot = heldSlot[note]
           heldSlot[note] = -1
-          if (slot >= 0) DawNative.nativeNoteOff(slot, note)
+          if (slot >= 0) {
+            DawNative.nativeNoteOff(slot, note)
+            ExtNotes.off(slot, note)
+          }
         }
         kind == 0xB0 && (note == 120 || note == 123) -> releaseAll()  // all sound / notes off
       }
