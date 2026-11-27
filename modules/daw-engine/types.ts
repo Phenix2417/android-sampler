@@ -202,7 +202,7 @@ export const inScale = (note: number, scale?: number[]) => !scale || scale.lengt
  */
 export function shownKey(n: number, baseNote: number, octaves: number, rows: number) {
   const max = baseNote + rows * octaves * 12;
-  if (n >= baseNote && n <= max) return n;
+  if (n >= baseNote && n < max) return n;
   const topBase = baseNote + (rows - 1) * octaves * 12;
   return topBase + ((((n - topBase) % 12) + 12) % 12);
 }

@@ -196,7 +196,7 @@ class KeyboardView(context: Context, appContext: AppContext) : ExpoView(context,
   /** The key that lights for a note: itself if shown, else the same-name key in the top row. */
   private fun shownKey(n: Int): Int {
     val max = baseNote + rows * octaves * 12
-    if (n in baseNote..max) return n
+    if (n in baseNote until max) return n
     val topBase = baseNote + (rows - 1) * octaves * 12
     return topBase + (((n - topBase) % 12) + 12) % 12
   }
@@ -256,7 +256,7 @@ class KeyboardView(context: Context, appContext: AppContext) : ExpoView(context,
     isClickable = true
   }
 
-  private val whiteCount get() = octaves * 7 + 1
+  private val whiteCount get() = octaves * 7  // C to B (no closing C)
   private fun whiteWidth() = width.toFloat() / whiteCount
 
   private fun whiteNote(i: Int) = baseNote + (i / 7) * 12 + whiteSteps[i % 7]
