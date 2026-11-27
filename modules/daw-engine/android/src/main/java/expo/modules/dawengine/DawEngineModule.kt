@@ -35,6 +35,8 @@ class DawEngineModule : Module() {
       val rate = am.getProperty(AudioManager.PROPERTY_OUTPUT_SAMPLE_RATE)?.toIntOrNull() ?: 48000
       val burst = am.getProperty(AudioManager.PROPERTY_OUTPUT_FRAMES_PER_BUFFER)?.toIntOrNull() ?: 192
       DawNative.nativeSetDefaultStreamValues(rate, burst)
+      // USB MIDI keyboards plugged in now or later play the selected track.
+      runCatching { MidiIn.start(context) }
     }
 
     OnActivityEntersBackground {
@@ -68,6 +70,29 @@ class DawEngineModule : Module() {
     }
     // MIDI out tracks: the devices / apps that take MIDI in, and where a track's notes go.
     Function("midiDevices") { MidiOut.list(context) }
+
+    // MIDI controllers in (USB: automatic; Bluetooth LE: search + connect).
+    Function("midiInputs") { MidiIn.list(context) }
+    Function("setMidiInputEnabled") { name: String, on: Boolean -> MidiIn.setEnabled(name, on) }
+    Function("setMidiInputTarget") { slot: Int -> MidiIn.setTarget(slot) }
+    AsyncFunction("scanBluetoothMidi") { promise: Promise ->
+      val needed = if (Build.VERSION.SDK_INT >= 31) arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
+        else arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
+      val run = {
+        MidiIn.scan(context, 5) { list, error ->
+          if (list == null) promise.reject("ERR_BLUETOOTH", error ?: "Could not search", null) else promise.resolve(list)
+        }
+      }
+      val perms = appContext.permissions
+      if (perms == null || perms.hasGrantedPermissions(*needed)) run()
+      else perms.askForPermissions({ result ->
+        if (needed.all { result[it]?.status == PermissionsStatus.GRANTED }) run()
+        else promise.reject("ERR_PERMISSION", "Bluetooth permission is needed to find MIDI devices", null)
+      }, *needed)
+    }
+    AsyncFunction("connectBluetoothMidi") { address: String, promise: Promise ->
+      MidiIn.connect(context, address) { ok -> promise.resolve(ok) }
+    }
     Function("midiStatus") { MidiOut.status(context) }
     Function("setMidiOut") { slot: Int, device: String?, port: Int, channel: Int -> MidiOut.setTarget(context, slot, device, port, channel) }
 

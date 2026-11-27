@@ -1,5 +1,6 @@
 import { themed } from '../theme';
-import { useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { MidiInSheet } from "./MidiIn";
 import { setHelpMode, useHelp, useHelpMode } from "./help";
 import {
   Alert,
@@ -166,6 +167,7 @@ function Tempo({ vertical }: { vertical?: boolean }) {
 
 function TButton({
   label,
+  icon,
   onPress,
   onLongPress,
   active,
@@ -175,6 +177,7 @@ function TButton({
   help,
 }: {
   label: string;
+  icon?: React.ComponentProps<typeof MaterialCommunityIcons>["name"];
   onPress: () => void;
   onLongPress?: () => void;
   active?: boolean;
@@ -199,14 +202,18 @@ function TButton({
         (pressed || disabled) && { opacity: 0.4 },
       ]}
     >
-      <Text
-        style={[
-          styles.tbtnText,
-          active && color === C.rec && { color: "#fff" },
-        ]}
-      >
-        {label}
-      </Text>
+      {icon ? (
+        <MaterialCommunityIcons name={icon} size={20} color={C.text} />
+      ) : (
+        <Text
+          style={[
+            styles.tbtnText,
+            active && color === C.rec && { color: "#fff" },
+          ]}
+        >
+          {label}
+        </Text>
+      )}
     </Pressable>
   );
 }
@@ -398,6 +405,14 @@ export function Transport({ vertical = false }: { vertical?: boolean }) {
   };
 
   const modeRef = useHelp("Pattern / Song");
+  const [midiOpen, setMidiOpen] = useState(false);
+  // Lit while a controller is connected and on.
+  const [midiOn, setMidiOn] = useState(false);
+  useEffect(() => {
+    if (!Daw.midiInputs) return;
+    const t = setInterval(() => setMidiOn((Daw.midiInputs?.() ?? []).some((d) => d.enabled)), 2000);
+    return () => clearInterval(t);
+  }, []);
   const items = (
     <>
       <TButton label="■" onPress={stop} accessibilityLabel="Stop" />
@@ -444,9 +459,11 @@ export function Transport({ vertical = false }: { vertical?: boolean }) {
       />
       <TButton label="↶" onPress={undo} disabled={!canUndo} help="Undo" />
       <TButton label="↷" onPress={redo} disabled={!canRedo} help="Redo" />
+      <TButton label="MIDI" icon="piano" onPress={() => setMidiOpen(true)} active={midiOn} help="MIDI controllers" accessibilityLabel="MIDI controllers" />
       <TButton label="?" onPress={() => setHelpMode(!helpOn)} active={helpOn} help="Help" accessibilityLabel="Help" />
     </>
   );
+  const sheet = <MidiInSheet open={midiOpen} onClose={() => setMidiOpen(false)} />;
   if (vertical) {
     // Landscape full screen: the whole bar runs down the right edge (scrolls if the screen is short).
     return (
@@ -457,10 +474,11 @@ export function Transport({ vertical = false }: { vertical?: boolean }) {
         >
           {items}
         </ScrollView>
+        {sheet}
       </View>
     );
   }
-  return <View style={styles.bar}>{items}</View>;
+  return <View style={styles.bar}>{items}{sheet}</View>;
 }
 
 const styles = themed(() => StyleSheet.create({
@@ -469,8 +487,8 @@ const styles = themed(() => StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    gap: 3,
-    paddingHorizontal: 5,
+    gap: 2,
+    paddingHorizontal: 4,
     paddingVertical: 6,
     backgroundColor: C.panel,
     borderTopWidth: 1,
@@ -490,13 +508,13 @@ const styles = themed(() => StyleSheet.create({
     paddingVertical: 6,
   },
   tbtn: {
-    minWidth: 33,
+    minWidth: 30,
     height: 36,
     borderRadius: 8,
     backgroundColor: C.raised,
     alignItems: "center",
     justifyContent: "center",
-    paddingHorizontal: 6,
+    paddingHorizontal: 4,
   },
   tbtnText: { color: C.text, fontSize: 16, fontWeight: "700" },
   position: {

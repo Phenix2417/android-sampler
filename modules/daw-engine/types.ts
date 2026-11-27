@@ -36,6 +36,9 @@ export type MidiDevice = { name: string; ports: string[]; kind: 'virtual' | 'usb
 /** A loaded SoundFont: its presets, and where the file now lives (kept by the app, so it loads again next time). */
 export type SoundFontInfo = { presets: { bank: number; program: number; name: string }[]; uri: string };
 
+/** A MIDI controller the app can play from. */
+export type MidiInput = { name: string; kind: 'usb' | 'bluetooth' | 'virtual' | 'other'; enabled: boolean };
+
 export type RecordSource = 'none' | 'mic' | 'phone';
 
 export type AssetInfo = { assetId: number; frames: number; sampleRate: number };
@@ -59,6 +62,13 @@ export interface DawApi {
   midiDevices?(): MidiDevice[];
   /** Diagnostics: MIDI supported, and every device Android sees (with its port counts). */
   midiStatus?(): { supported: boolean; all: string[] };
+  // MIDI controllers (keyboards, pads) in: their notes play the target slot (the selected track).
+  midiInputs?(): MidiInput[];
+  setMidiInputEnabled?(name: string, on: boolean): void;
+  setMidiInputTarget?(slot: number): void;
+  /** Bluetooth LE MIDI: looks for nearby devices for a few seconds (asks for the Bluetooth permission). */
+  scanBluetoothMidi?(): Promise<{ address: string; name: string }[]>;
+  connectBluetoothMidi?(address: string): Promise<boolean>;
   /** device null = nowhere; channel 0-15. */
   setMidiOut?(slot: number, device: string | null, port: number, channel: number): void;
 

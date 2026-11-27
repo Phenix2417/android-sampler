@@ -172,6 +172,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   );
 
   useEngineSync(project);
+  // MIDI controllers play the selected track (an audio track: nothing).
+  const midiSlot = project.tracks.find((t) => t.id === selectedTrackId && t.type !== 'audio')?.slot ?? -1;
+  useEffect(() => {
+    Daw.setMidiInputTarget?.(midiSlot);
+  }, [midiSlot]);
 
   const value = useMemo<Store>(
     () => ({

@@ -949,3 +949,61 @@ export const Daw: DawApi = {
     return peaksOf(assets.get(id), start, end, buckets);
   },
 };
+
+// ---- MIDI controllers (Web MIDI: Chrome / Edge on a computer) ----
+
+const nav = typeof navigator !== 'undefined' ? navigator : undefined;
+if (nav && typeof nav.requestMIDIAccess === 'function') {
+  let access: MIDIAccess | null = null;
+  let asked = false;
+  let target = -1;
+  const off = new Set<string>();
+  const held = new Map<number, number>(); // note -> slot it started on
+  const listen = () => {
+    access?.inputs.forEach((inp) => {
+      inp.onmidimessage = (e) => {
+        if (off.has(inp.name ?? inp.id)) return;
+        if (!e.data) return;
+        const [st, d1, d2] = e.data;
+        const kind = st & 0xf0;
+        if (kind === 0x90 && d2 > 0) {
+          if (target < 0) return;
+          held.set(d1, target);
+          Daw.noteOn(target, d1, d2 / 127);
+        } else if (kind === 0x80 || (kind === 0x90 && d2 === 0)) {
+          const slot = held.get(d1);
+          held.delete(d1);
+          if (slot !== undefined) Daw.noteOff(slot, d1);
+        }
+      };
+    });
+  };
+  const ensure = () => {
+    if (asked) return;
+    asked = true;
+    nav.requestMIDIAccess()
+      .then((a) => {
+        access = a;
+        a.onstatechange = listen;
+        listen();
+      })
+      .catch(() => {});
+  };
+  Object.assign(Daw, {
+    midiInputs() {
+      ensure();
+      const out: { name: string; kind: 'usb'; enabled: boolean }[] = [];
+      access?.inputs.forEach((i) => {
+        if (i.state === 'connected') out.push({ name: i.name ?? i.id, kind: 'usb', enabled: !off.has(i.name ?? i.id) });
+      });
+      return out;
+    },
+    setMidiInputEnabled(name: string, on: boolean) {
+      if (on) off.delete(name);
+      else off.add(name);
+    },
+    setMidiInputTarget(slot: number) {
+      target = slot;
+    },
+  } satisfies Partial<DawApi>);
+}
