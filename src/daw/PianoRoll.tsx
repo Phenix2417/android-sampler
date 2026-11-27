@@ -845,14 +845,22 @@ function MiniMap(props: {
   onJump: (tick: number, y: number) => void;
 }) {
   const W = 72; // 3/4 of the old 96
-  const H = Math.min(90, Math.max(36, props.rows.length * 3));
+  // Only the rows that hold notes (one row of margin each side); all rows when there are none.
+  const idx = props.notes.map((n) => props.rows.indexOf(n.pitch)).filter((r) => r >= 0);
+  const r0 = idx.length ? Math.max(0, Math.min(...idx) - 1) : 0;
+  const r1 = idx.length ? Math.min(props.rows.length - 1, Math.max(...idx) + 1) : props.rows.length - 1;
+  const span = Math.max(1, r1 - r0 + 1);
+  const H = Math.min(90, Math.max(36, span * 3));
+  const area = useRef({ r0, span, H });
+  area.current = { r0, span, H };
   const help = useHelp('Mini map');
   const live = useRef(props);
   live.current = props;
   const start = useRef({ x: 0, y: 0 });
   const jump = (lx: number, ly: number) => {
     const p = live.current;
-    p.onJump((Math.max(0, Math.min(W, lx)) / W) * p.length, (Math.max(0, Math.min(H, ly)) / H) * p.rows.length * p.rowH);
+    const a = area.current;
+    p.onJump((Math.max(0, Math.min(W, lx)) / W) * p.length, (a.r0 + (Math.max(0, Math.min(a.H, ly)) / a.H) * a.span) * p.rowH);
   };
   const responder = useMemo(
     () =>
@@ -871,9 +879,11 @@ function MiniMap(props: {
   );
   const { length, rows, rowH, ppt, scroll, view } = props;
   if (!length || !rows.length || !view.w) return null;
-  const totalH = rows.length * rowH;
   const fx = W / length;
-  const fy = H / rows.length;
+  const fy = H / span;
+  // The visible area, in map rows (clipped to the map).
+  const vTop = (scroll.y / rowH - r0) * fy;
+  const vBot = vTop + (view.h / rowH) * fy;
   return (
     <View ref={help as never} accessibilityLabel="Mini map" style={[styles.mini, { width: W, height: H }]} {...responder.panHandlers}>
       <View pointerEvents="none" style={StyleSheet.absoluteFill}>
@@ -883,7 +893,7 @@ function MiniMap(props: {
           return (
             <View
               key={n.id}
-              style={{ position: 'absolute', left: n.tick * fx, top: r * fy, width: Math.max(2, Math.min(n.length, length - n.tick) * fx), height: Math.max(2, fy), backgroundColor: props.colorOf(n.pitch) }}
+              style={{ position: 'absolute', left: n.tick * fx, top: (r - r0) * fy, width: Math.max(2, Math.min(n.length, length - n.tick) * fx), height: Math.max(2, fy), backgroundColor: props.colorOf(n.pitch) }}
             />
           );
         })}
@@ -892,9 +902,9 @@ function MiniMap(props: {
             styles.miniView,
             {
               left: Math.max(0, scroll.x * fx),
-              top: Math.max(0, (scroll.y / totalH) * H),
+              top: Math.max(0, Math.min(H - 4, vTop)),
               width: Math.min(W, (view.w / ppt) * fx),
-              height: Math.min(H, (view.h / totalH) * H),
+              height: Math.max(4, Math.min(H, vBot) - Math.max(0, Math.min(H - 4, vTop))),
             },
           ]}
         />
