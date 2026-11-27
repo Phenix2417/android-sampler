@@ -968,12 +968,14 @@ const styles = themed(() => StyleSheet.create({
   value: { color: C.text, fontSize: 12, minWidth: 44, textAlign: 'center', fontVariant: ['tabular-nums'] },
   body: { flex: 1, flexDirection: 'row' },
   keys: { width: KEYS_W, overflow: 'hidden', borderRightWidth: 1, borderRightColor: C.line },
-  key: { position: 'absolute', left: 0, right: 0, backgroundColor: '#d8d8de', borderBottomWidth: 1, borderBottomColor: '#999', justifyContent: 'center', paddingLeft: 4 },
+  // Piano keys at the left edge: white keys are white in both themes.
+  key: { position: 'absolute', left: 0, right: 0, backgroundColor: '#ffffff', borderBottomWidth: 1, borderBottomColor: '#c4c4cc', justifyContent: 'center', paddingLeft: 4 },
   keyBlack: { backgroundColor: '#222226', right: 18 },
   keyText: { fontSize: 10, color: '#333', fontWeight: '700' },
   grid: { flex: 1, overflow: 'hidden' },
   row: { position: 'absolute', left: 0, right: 0, borderBottomWidth: 1, borderBottomColor: A('#ffffff0a') },
-  rowBlack: { backgroundColor: A('#00000033') },
+  // Black-key rows: a light shade (lighter in the light theme).
+  rowBlack: { backgroundColor: isDark() ? '#00000033' : '#0000000d' },
   vline: { position: 'absolute', top: 0, bottom: 0, width: 1, backgroundColor: A('#ffffff0a') },
   vbeat: { backgroundColor: A('#ffffff1a') },
   vbar: { backgroundColor: A('#ffffff40') },
