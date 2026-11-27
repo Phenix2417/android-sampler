@@ -1563,12 +1563,16 @@ function MiniKeys({ notes, on }: { notes: number[]; on: boolean }) {
     const pc = n % 12;
     if (w < last && pc !== 4 && pc !== 11) {
       const bn = n + 1;
-      const bx = (w - first + 1) * ww - ww * 0.32;
-      blackKeys.push(<Rect key={`b${bn}`} x={bx} y={0} width={ww * 0.64} height={h * 0.6} rx={1.5} fill={hit.has(bn) ? lit : '#2a2a30'} stroke={hit.has(bn) ? '#2a2a30' : 'none'} strokeWidth={0.8} />);
+      const bx = (w - first + 1) * ww - ww * 0.35;
+      blackKeys.push(<Rect key={`b${bn}`} x={bx} y={0} width={ww * 0.7} height={h * 0.6} rx={1.5} fill={hit.has(bn) ? lit : '#2a2a30'} stroke={hit.has(bn) ? '#2a2a30' : 'none'} strokeWidth={0.8} />);
       if (hit.has(bn))
+        // Letter, with the sharp under it (the key is too narrow for "C#").
         blackKeys.push(
-          <SvgText key={`l${bn}`} x={bx + ww * 0.32} y={h * 0.6 - 3} fontSize={5.5} fontWeight="800" textAnchor="middle" fill={ink}>
-            {letter(bn)}
+          <SvgText key={`l${bn}`} x={bx + ww * 0.35} y={h * 0.6 - 9} fontSize={6.5} fontWeight="800" textAnchor="middle" fill={ink}>
+            {letter(bn).replace('#', '')}
+          </SvgText>,
+          <SvgText key={`s${bn}`} x={bx + ww * 0.35} y={h * 0.6 - 2.5} fontSize={6.5} fontWeight="800" textAnchor="middle" fill={ink}>
+            #
           </SvgText>,
         );
     }
