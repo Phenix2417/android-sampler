@@ -331,8 +331,11 @@ class KeyboardView(context: Context, appContext: AppContext) : ExpoView(context,
         if ((note - baseNote) % 12 == 0) canvas.drawText("C${note / 12 - 1}", i * ww + ww / 2, top + h - 8 * density, label)
         val m = mark(note)
         if (m.isNotEmpty()) {
-          markPaint.textSize = 13f * density
-          markPaint.color = Color.rgb(255, 92, 51)
+          // Chord names: one line (shrunk to fit the key), same height on every key, grey.
+          markPaint.textSize = 12f * density
+          val tw = markPaint.measureText(m)
+          if (tw > ww - 4 * density) markPaint.textSize *= (ww - 4 * density) / tw
+          markPaint.color = Color.rgb(107, 107, 115)
           canvas.drawText(m, i * ww + ww / 2, top + h * 0.78f, markPaint)
         }
       }
@@ -348,7 +351,7 @@ class KeyboardView(context: Context, appContext: AppContext) : ExpoView(context,
         val m = mark(note)
         if (m.isNotEmpty()) {
           markPaint.textSize = 11f * density
-          markPaint.color = Color.rgb(255, 138, 102)
+          markPaint.color = Color.rgb(200, 200, 208)
           canvas.drawText(m, cx, top + bh - 8 * density, markPaint)
         }
       }

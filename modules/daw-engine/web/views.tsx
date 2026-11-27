@@ -266,7 +266,7 @@ export function Keyboard({ slot, baseNote, octaves = 2, style, scale, chord, cho
             const n = whiteNote(i) + off;
             return (
               <div key={`w${i}`} style={{ position: 'absolute', left: `${i * ww}%`, width: `calc(${ww}% - 2px)`, top: 0, bottom: 0, marginLeft: 1, borderRadius: 4, background: (fromTop > 0 && i === whiteCount - 1 ? dupColor : keyColor)(n, inScale(n, scale) ? '#e8e8ec' : '#8e8e96') }}>
-                {marks?.[n % 12] ? <span style={{ position: 'absolute', bottom: '22%', width: '100%', textAlign: 'center', fontSize: 13, fontWeight: 800, color: '#ff5c33', fontFamily: 'system-ui, sans-serif' }}>{marks[n % 12]}</span> : null}
+                {marks?.[n % 12] ? <span style={{ position: 'absolute', bottom: '22%', width: '100%', textAlign: 'center', fontSize: 12, fontWeight: 700, color: '#6b6b73', whiteSpace: 'nowrap', overflow: 'hidden', letterSpacing: -0.3, fontFamily: 'system-ui, sans-serif' }}>{marks[n % 12]}</span> : null}
                 {(n - baseNote) % 12 === 0 ? (
                   <span style={{ position: 'absolute', bottom: 6, width: '100%', textAlign: 'center', fontSize: 10, color: '#6e6e78', fontFamily: 'system-ui, sans-serif' }}>
                     C{Math.floor(n / 12) - 1}
@@ -280,7 +280,7 @@ export function Keyboard({ slot, baseNote, octaves = 2, style, scale, chord, cho
             const n = whiteNote(i) + 1 + off;
             return (
               <div key={`b${i}`} style={{ position: 'absolute', left: `${(i + 1) * ww - ww * 0.31}%`, width: `${ww * 0.62}%`, top: 0, height: '60%', borderRadius: 4, background: keyColor(n, inScale(n, scale) ? '#1e1e22' : '#55555c'), pointerEvents: 'none' }}>
-                {marks?.[n % 12] ? <span style={{ position: 'absolute', bottom: 6, width: '100%', textAlign: 'center', fontSize: 11, fontWeight: 800, color: '#ff8a66', fontFamily: 'system-ui, sans-serif' }}>{marks[n % 12]}</span> : null}
+                {marks?.[n % 12] ? <span style={{ position: 'absolute', bottom: 6, width: '100%', textAlign: 'center', fontSize: 11, fontWeight: 700, color: '#c8c8d0', whiteSpace: 'nowrap', fontFamily: 'system-ui, sans-serif' }}>{marks[n % 12]}</span> : null}
               </div>
             );
           })}

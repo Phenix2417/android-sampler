@@ -264,7 +264,7 @@ export function GoKeyboard({ slot, baseNote, octaves = 2, style, scale, chord, c
                 const n = whiteNote(i) + off;
                 return (
                   <View key={`w${i}`} style={[styles.white, { left: `${i * ww}%`, width: `${ww}%`, backgroundColor: (fromTop > 0 && i === whiteCount - 1 ? dupColor : keyColor)(n, inScale(n, scale) ? '#e8e8ec' : '#8e8e96') }]}>
-                    {marks?.[n % 12] ? <Text style={styles.mark}>{marks[n % 12]}</Text> : null}
+                    {marks?.[n % 12] ? <Text style={styles.mark} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5}>{marks[n % 12]}</Text> : null}
                     {(n - baseNote) % 12 === 0 ? <Text style={styles.c}>C{Math.floor(n / 12) - 1}</Text> : null}
                   </View>
                 );
@@ -297,6 +297,7 @@ const styles = themed(() => StyleSheet.create({
   white: { position: 'absolute', top: 0, bottom: 0, borderRadius: 4, borderWidth: 1, borderColor: '#121214', alignItems: 'center', justifyContent: 'flex-end', paddingBottom: 6 },
   black: { position: 'absolute', top: 0, height: '60%', borderRadius: 4 },
   c: { color: '#6e6e78', fontSize: 10 },
-  mark: { color: '#ff5c33', fontSize: 13, fontWeight: '800', marginBottom: 14 },
-  markB: { position: 'absolute', bottom: 6, left: 0, right: 0, textAlign: 'center', color: '#ff8a66', fontSize: 11, fontWeight: '800' },
+  // Chord names: one line, the same height on every key, grey as the progression pads' names.
+  mark: { position: 'absolute', bottom: '22%', left: 1, right: 1, textAlign: 'center', color: '#6b6b73', fontSize: 12, fontWeight: '700' },
+  markB: { position: 'absolute', bottom: 6, left: 0, right: 0, textAlign: 'center', color: '#c8c8d0', fontSize: 11, fontWeight: '700' },
 }));
