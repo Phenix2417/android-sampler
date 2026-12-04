@@ -79,7 +79,11 @@ function App() {
   const [editing, setEditing] = useState<InstrumentPage | null>(null);
   const { width, height } = useWindowDimensions();
   const landscape = width > height;
-  const sideBar = focus && landscape;
+  // Handheld game consoles (Retroid, AYN Odin, Anbernic...) and phones on their side: a short,
+  // wide screen. Every row of height counts: the tabs become a rail down the left edge and the
+  // transport a rail down the right, so the views get the full height.
+  const handheld = landscape && height < 520;
+  const sideBar = (focus && landscape) || handheld;
   const { selectTrack, project, selectedTrackId } = useStore();
 
   useEffect(() => {
@@ -123,11 +127,12 @@ function App() {
   // (top half), the last two the control surface (bottom half).
   const mainShown = !editing && control !== "mixer";
   const allTabs = (
-    <View style={styles.tabs}>
+    <View style={handheld ? styles.rail : styles.tabs}>
       {TABS.filter((t) => MAIN.includes(t.key)).map((t) => (
         <TabButton
           key={t.key}
           t={t}
+          rail={handheld}
           on={mainShown && main === t.key}
           onPress={() => {
             setMain(t.key);
@@ -136,9 +141,9 @@ function App() {
           }}
         />
       ))}
-      <View style={styles.tabSep} />
+      <View style={handheld ? styles.railSep : styles.tabSep} />
       {TABS.filter((t) => CONTROL.includes(t.key)).map((t) => (
-        <TabButton key={t.key} t={t} on={control === t.key} onPress={() => setControl(t.key)} />
+        <TabButton key={t.key} t={t} rail={handheld} on={control === t.key} onPress={() => setControl(t.key)} />
       ))}
     </View>
   );
@@ -155,6 +160,7 @@ function App() {
       <View style={{ flex: 1, flexDirection: sideBar ? "row-reverse" : "column" }} {...rootTouch}>
         {sideBar ? <Transport vertical /> : null}
         <View style={[styles.split, landscape && styles.splitRow]}>
+          {handheld && !focus ? allTabs : null}
           {/* ---- main view: tracks, piano roll, song ---- */}
           {/* Edit (scissors / knobs): the top half shows the sound's screen; the pads stay below. */}
           {/* Mixer: the top half shows the selected track's controls (name, effects); the rack below. */}
@@ -167,7 +173,7 @@ function App() {
               </View>
             </View>
           ) : (
-          <View style={styles.half}>
+          <View style={[styles.half, handheld && width >= 640 && styles.mainWide]}>
             <View style={styles.content}>
               {main === "song" ? <FitPatternRuler /> : null}
               {/* Help mode: a tap on no particular control explains the page. */}
@@ -193,7 +199,7 @@ function App() {
           {/* ---- control surface: instrument (pads, knobs), mixer ---- */}
           {focus ? null : (
             <View style={[styles.half, styles.controlHalf, landscape && styles.controlHalfRow]}>
-              {allTabs}
+              {handheld ? null : allTabs}
               <View style={styles.content}>
                 <HelpArea k={`Page ${label(control)}`} style={{ flex: 1 }}>
                   {control === "mixer" ? <Mixer part="rack" /> : <InstrumentPanel split page={editing} onToggleEdit={(p = 'sound') => setEditing((e) => (e === p ? null : p))} />}
@@ -236,13 +242,13 @@ function SynthIcon({ size, color }: { size: number; color: string }) {
   );
 }
 
-function TabButton({ t, on, onPress }: { t: (typeof TABS)[number]; on: boolean; onPress: () => void }) {
+function TabButton({ t, on, rail, onPress }: { t: (typeof TABS)[number]; on: boolean; rail?: boolean; onPress: () => void }) {
   const ref = useHelp(`Tab ${t.label}`);
   return (
     <Pressable
       ref={ref as never}
       onPress={onPress}
-      style={[styles.tab, on && styles.tabOn]}
+      style={rail ? [styles.railTab, on && styles.railTabOn] : [styles.tab, on && styles.tabOn]}
       accessibilityRole="tab"
       accessibilityLabel={t.label}
       accessibilityState={{ selected: on }}
@@ -296,6 +302,13 @@ const styles = themed(() => StyleSheet.create({
     borderBottomColor: C.line,
   },
   tab: { flex: 1, paddingVertical: 7, alignItems: "center" },
+  // Handheld: the tabs down the left edge.
+  rail: { width: 52, backgroundColor: C.panel, borderRightWidth: 1, borderRightColor: C.line, paddingVertical: 4 },
+  railTab: { flex: 1, maxHeight: 64, alignItems: "center", justifyContent: "center", borderLeftWidth: 3, borderLeftColor: "transparent" },
+  railTabOn: { borderLeftColor: C.accent, backgroundColor: C.raised },
+  railSep: { height: 1, marginHorizontal: 10, marginVertical: 4, backgroundColor: C.line },
+  // Handheld: the main view a little wider than the pads.
+  mainWide: { flex: 1.2 },
   tabSep: { width: 1, marginVertical: 8, backgroundColor: C.line },
   tabOn: {
     borderBottomWidth: 2,
