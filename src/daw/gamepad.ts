@@ -21,11 +21,13 @@ export const GAMEPAD_ACTIONS: { id: string; label: string; icon: Icon }[] = [
   { id: 'nextTrack', label: 'Next track', icon: 'arrow-down-bold-box-outline' },
   { id: 'octDown', label: 'Keyboard octave down', icon: 'chevron-double-left' },
   { id: 'octUp', label: 'Keyboard octave up', icon: 'chevron-double-right' },
+  { id: 'focus', label: 'Switch panel (view / pads)', icon: 'select-compare' },
+  { id: 'playPad', label: 'Play selected pad', icon: 'gesture-tap' },
   // Held: the right stick switches tabs (left / right: top views, up / down: pads / mixer).
   { id: 'tabs', label: 'Switch tabs (hold)', icon: 'tab' },
 ];
 export const DEFAULT_MAP: Record<string, string> = {
-  playStop: 'A', stop: 'B', record: 'X', loop: 'Y', undo: 'L1', redo: 'R1', mode: 'Select', tabs: 'L2',
+  playStop: 'A', stop: 'B', record: 'X', loop: 'Y', undo: 'L1', redo: 'R1', mode: 'Select', tabs: 'L2', focus: 'R2', playPad: 'R3',
   prevTrack: 'Up', nextTrack: 'Down', octDown: 'Left', octUp: 'Right',
 };
 
@@ -89,11 +91,21 @@ function stickRepeat(button: string, down: boolean) {
   fire(380);
 }
 let flash: ReturnType<typeof setTimeout> | undefined;
+// A controller has been used: show which panel it acts on.
+let used = false;
+export const gamepadUsed = () => used;
 onGamepad((button, down) => {
   if (down) held.add(button);
   else held.delete(button);
-  if (button.startsWith('LS ') && !open) return stickRepeat(button, down);
-  if (!down) return;
+  if (button.startsWith('LS ') && !open) {
+    if (down && !used) { used = true; changed(); }
+    return stickRepeat(button, down);
+  }
+  if (!down) {
+    if (!open && !learning && map.playPad === button) actionSubs.forEach((f) => f('playPad:up'));
+    return;
+  }
+  if (!used) { used = true; changed(); }
   lastPress = button;
   clearTimeout(flash);
   flash = setTimeout(() => { lastPress = null; changed(); }, 700);

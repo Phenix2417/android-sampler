@@ -108,10 +108,10 @@ export function GamepadSheet() {
               </Pressable>
             );
           })}
-          <Text style={styles.section}>Left stick (Tracks page)</Text>
+          <Text style={styles.section}>Left stick (in the highlighted panel)</Text>
           <View style={styles.fixed}>
             <MaterialCommunityIcons name="format-list-bulleted" size={20} color={C.dim} />
-            <Text style={styles.name}>Select track</Text>
+            <Text style={styles.name}>View: track · Pads: pad · Mixer: track</Text>
             <View style={[styles.pill, styles.dpad]}>
               <Text style={styles.btnText}>LS</Text>
               <MaterialCommunityIcons name="arrow-up-down-bold" size={15} color={C.text} />
@@ -119,7 +119,7 @@ export function GamepadSheet() {
           </View>
           <View style={styles.fixed}>
             <MaterialCommunityIcons name="ray-vertex" size={20} color={C.dim} />
-            <Text style={styles.name}>Move playhead (a beat)</Text>
+            <Text style={styles.name}>View: playhead · Pads: pad · Mixer: volume</Text>
             <View style={[styles.pill, styles.dpad]}>
               <Text style={styles.btnText}>LS</Text>
               <MaterialCommunityIcons name="arrow-left-right-bold" size={15} color={C.text} />

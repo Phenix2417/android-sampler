@@ -1,6 +1,6 @@
 import { rootTouch } from "./src/daw/touchZones";
 import { GamepadSheet } from "./src/daw/GamepadSheet";
-import { onGamepadAction } from "./src/daw/gamepad";
+import { gamepadUsed, onGamepadAction, useGamepadState } from "./src/daw/gamepad";
 import { A, isDark, themed, useScheme } from './src/theme';
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import Svg, { Circle, Rect } from "react-native-svg";
@@ -10,8 +10,8 @@ import { ComponentProps, useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 
-import { Daw, EngineHost, PPQ } from "./modules/daw-engine";
-import { InstrumentPanel, type InstrumentPage } from "./src/daw/Instrument";
+import { Daw, EngineHost, PAD_BASE_NOTE, PPQ } from "./modules/daw-engine";
+import { getShared, InstrumentPanel, setShared, type InstrumentPage } from "./src/daw/Instrument";
 import { Mixer } from "./src/daw/Mixer";
 import { PianoRoll } from "./src/daw/PianoRoll";
 import { Song } from "./src/daw/Song";
@@ -84,7 +84,12 @@ function App() {
   // transport a rail down the right, so the views get the full height.
   const handheld = landscape && height < 520;
   const sideBar = (focus && landscape) || handheld;
-  const { selectTrack, project, selectedTrackId } = useStore();
+  const { selectTrack, project, selectedTrackId, updateTrack } = useStore();
+  // Game controller: the panel the left stick acts on (the view, or the pads / mixer), outlined
+  // once a controller has been used.
+  const [padFocus, setPadFocus] = useState<"main" | "control">("main");
+  useGamepadState();
+  const showFocus = gamepadUsed() && !focus;
 
   useEffect(() => {
     Daw.start().catch((e) => notify("Audio engine", String(e)));
@@ -93,17 +98,47 @@ function App() {
   // between the pads and the mixer.
   const tabNav = useRef<(a: string) => void>(() => {});
   tabNav.current = (a) => {
-    // Left stick on the Tracks page: up / down picks the track, left / right moves the playhead a beat.
+    const tr = project.tracks;
+    const cur = tr.find((x) => x.id === selectedTrackId);
+    const stepTrack = (d: string) => {
+      if (!tr.length) return;
+      const i = tr.findIndex((x) => x.id === selectedTrackId);
+      const n = i < 0 ? 0 : d === "Up" ? Math.max(0, i - 1) : Math.min(tr.length - 1, i + 1);
+      selectTrack(tr[n].id);
+    };
+    if (a === "focus") return setPadFocus((f) => (f === "main" ? "control" : "main"));
+    if (a === "playPad" || a === "playPad:up") {
+      if (!cur) return;
+      const pad = getShared<number>(`${cur.id}:pad`) ?? 0;
+      if (a === "playPad") Daw.previewNote(cur.slot, PAD_BASE_NOTE + pad, 0.9, 0, 0);
+      else Daw.noteOff(cur.slot, PAD_BASE_NOTE + pad);
+      return;
+    }
+    // Left stick, in the outlined panel. View: up / down picks the track, left / right moves the
+    // playhead a beat. Pads: moves the selected pad. Mixer: up / down picks the track, left / right
+    // sets its volume.
     if (a.startsWith("ls:")) {
-      if (main !== "tracks" || editing || control === "mixer") return;
       const d = a.slice(3);
-      if (d === "Up" || d === "Down") {
-        const tr = project.tracks;
-        if (!tr.length) return;
-        const i = tr.findIndex((x) => x.id === selectedTrackId);
-        const n = i < 0 ? 0 : d === "Up" ? Math.max(0, i - 1) : Math.min(tr.length - 1, i + 1);
-        selectTrack(tr[n].id);
-      } else {
+      if (padFocus === "control") {
+        if (!cur) return;
+        if (control === "mixer") {
+          if (d === "Up" || d === "Down") stepTrack(d);
+          else updateTrack(cur.id, (t) => ({ ...t, volume: Math.max(0, Math.min(1, Math.round((t.volume + (d === "Right" ? 0.05 : -0.05)) * 100) / 100)) }), false);
+          return;
+        }
+        // Pads A01 (bottom left) to A16 (top right), 4 by 4.
+        setShared<number>(`${cur.id}:pad`, (p = 0) => {
+          const r = Math.floor(p / 4), c = p % 4;
+          if (d === "Up") return Math.min(3, r + 1) * 4 + c;
+          if (d === "Down") return Math.max(0, r - 1) * 4 + c;
+          if (d === "Left") return r * 4 + Math.max(0, c - 1);
+          return r * 4 + Math.min(3, c + 1);
+        });
+        return;
+      }
+      if (editing || control === "mixer") return;
+      if (d === "Up" || d === "Down") stepTrack(d);
+      else {
         const t = getTransportNow().tick;
         Daw.setPosition(d === "Right" ? (Math.floor(t / PPQ) + 1) * PPQ : Math.max(0, (Math.ceil(t / PPQ) - 1) * PPQ));
       }
@@ -192,6 +227,7 @@ function App() {
                   <PianoRoll focus={focus} />
                 )}
               </HelpArea>
+              {showFocus && padFocus === "main" ? <View pointerEvents="none" style={styles.padFocus} /> : null}
               {mainOpening ? <View style={styles.touchGuard} onStartShouldSetResponder={() => true} onResponderTerminationRequest={() => false} /> : null}
             </View>
           </View>
@@ -204,6 +240,7 @@ function App() {
                 <HelpArea k={`Page ${label(control)}`} style={{ flex: 1 }}>
                   {control === "mixer" ? <Mixer part="rack" /> : <InstrumentPanel split page={editing} onToggleEdit={(p = 'sound') => setEditing((e) => (e === p ? null : p))} />}
                 </HelpArea>
+                {showFocus && padFocus === "control" ? <View pointerEvents="none" style={styles.padFocus} /> : null}
                 {controlOpening ? <View style={styles.touchGuard} onStartShouldSetResponder={() => true} onResponderTerminationRequest={() => false} /> : null}
               </View>
             </View>
@@ -262,6 +299,8 @@ function TabButton({ t, on, rail, onPress }: { t: (typeof TABS)[number]; on: boo
 const styles = themed(() => StyleSheet.create({
   touchGuard: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 50, elevation: 50 },
   root: { flex: 1, backgroundColor: C.bg },
+  // The panel the game controller's left stick acts on.
+  padFocus: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, borderWidth: 3, borderColor: C.accent, borderRadius: 6, zIndex: 40, elevation: 40 },
   content: { flex: 1 },
   split: { flex: 1, flexDirection: "column" },
   splitRow: { flexDirection: "row" },

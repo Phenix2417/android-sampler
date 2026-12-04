@@ -36,6 +36,13 @@ const sharedSubs = new Map<string, Set<() => void>>();
  * State shared by every panel showing the same track (the sample screen on top and the pads
  * below), and kept when a panel closes: selected pad, slice, playhead, …
  */
+/** Sets a shared value from outside a panel (the game controller moves the selected pad). */
+export function setShared<T>(key: string, fn: (prev: T | undefined) => T) {
+  const next = fn(remembered.get(key) as T | undefined);
+  remembered.set(key, next);
+  sharedSubs.get(key)?.forEach((f) => f());
+}
+export const getShared = <T,>(key: string) => remembered.get(key) as T | undefined;
 function useShared<T>(key: string, init: T): [T, (v: T | ((prev: T) => T)) => void] {
   const [, force] = useReducer((x: number) => x + 1, 0);
   useEffect(() => {
