@@ -90,7 +90,14 @@ object GamepadIn {
     return true
   }
 
-  fun list(): List<String> = InputDevice.getDeviceIds().mapNotNull { InputDevice.getDevice(it) }.filter { isPad(it) }.map { it.name }.distinct()
+  fun list(): List<String> {
+    val out = ArrayList<String>()
+    for (id in InputDevice.getDeviceIds()) {
+      val d: InputDevice? = InputDevice.getDevice(id)
+      if (d != null && isPad(d) && !out.contains(d.name)) out.add(d.name)
+    }
+    return out
+  }
 
   /** Wraps the activity's window callback once. */
   fun hook(activity: Activity?) {
