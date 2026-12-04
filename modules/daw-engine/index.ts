@@ -36,3 +36,15 @@ export const EngineHost: ComponentType = native ? () => null : GoEngineHost;
 
 /** Changes when asynchronously-fetched engine data (waveform peaks) arrives — Expo Go only. */
 export const useEngineCacheVersion: () => number = native ? () => 0 : useGoCacheVersion;
+
+/** Game controller buttons (installed app only): name (A, B, X, Y, L1, R1, L2, R2, Select, Start, Up ...) and down/up. */
+export function onGamepad(fn: (button: string, down: boolean) => void): () => void {
+  if (!native) return () => {};
+  const sub = (native as unknown as { addListener(e: string, f: (x: { button: string; down: boolean }) => void): { remove(): void } }).addListener(
+    'onGamepad',
+    (x) => fn(x.button, x.down),
+  );
+  return () => sub.remove();
+}
+/** Names of the game controllers connected now. */
+export const gamepads = (): string[] => (native as unknown as { gamepads?: () => string[] })?.gamepads?.() ?? [];

@@ -1,14 +1,16 @@
 import { rootTouch } from "./src/daw/touchZones";
+import { GamepadSheet } from "./src/daw/GamepadSheet";
+import { onGamepadAction } from "./src/daw/gamepad";
 import { A, isDark, themed, useScheme } from './src/theme';
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import Svg, { Circle, Rect } from "react-native-svg";
 import { StatusBar } from "expo-status-bar";
 import { NavigationBar } from "expo-navigation-bar";
-import { ComponentProps, useEffect, useState } from "react";
+import { ComponentProps, useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 
-import { Daw, EngineHost } from "./modules/daw-engine";
+import { Daw, EngineHost, PPQ } from "./modules/daw-engine";
 import { InstrumentPanel, type InstrumentPage } from "./src/daw/Instrument";
 import { Mixer } from "./src/daw/Mixer";
 import { PianoRoll } from "./src/daw/PianoRoll";
@@ -16,7 +18,7 @@ import { Song } from "./src/daw/Song";
 import { Tracks } from "./src/daw/Tracks";
 import { FitPatternRuler } from "./src/daw/PatternRuler";
 import { setFocusControl } from "./src/daw/zoom";
-import { StoreProvider, useStore } from "./src/daw/store";
+import { getTransportNow, StoreProvider, useStore } from "./src/daw/store";
 import { WebRecorderHost } from "./src/daw/WebRecorder";
 import { notify, Transport } from "./src/daw/Transport";
 import { C } from "./src/ui";
@@ -78,11 +80,43 @@ function App() {
   const { width, height } = useWindowDimensions();
   const landscape = width > height;
   const sideBar = focus && landscape;
-  const { selectTrack } = useStore();
+  const { selectTrack, project, selectedTrackId } = useStore();
 
   useEffect(() => {
     Daw.start().catch((e) => notify("Audio engine", String(e)));
   }, []);
+  // Game controller (tabs button + right stick): left / right through the top views, up / down
+  // between the pads and the mixer.
+  const tabNav = useRef<(a: string) => void>(() => {});
+  tabNav.current = (a) => {
+    // Left stick on the Tracks page: up / down picks the track, left / right moves the playhead a beat.
+    if (a.startsWith("ls:")) {
+      if (main !== "tracks" || editing || control === "mixer") return;
+      const d = a.slice(3);
+      if (d === "Up" || d === "Down") {
+        const tr = project.tracks;
+        if (!tr.length) return;
+        const i = tr.findIndex((x) => x.id === selectedTrackId);
+        const n = i < 0 ? 0 : d === "Up" ? Math.max(0, i - 1) : Math.min(tr.length - 1, i + 1);
+        selectTrack(tr[n].id);
+      } else {
+        const t = getTransportNow().tick;
+        Daw.setPosition(d === "Right" ? (Math.floor(t / PPQ) + 1) * PPQ : Math.max(0, (Math.ceil(t / PPQ) - 1) * PPQ));
+      }
+      return;
+    }
+    if (a === "tabLeft" || a === "tabRight") {
+      const i = MAIN.indexOf(main);
+      const n = MAIN[(i + (a === "tabRight" ? 1 : MAIN.length - 1)) % MAIN.length];
+      setEditing(null);
+      if (control === "mixer") setControl("pads");
+      setMain(n);
+    } else if (a === "tabUp" || a === "tabDown") {
+      setEditing(null);
+      setControl(control === "mixer" ? "pads" : "mixer");
+    }
+  };
+  useEffect(() => onGamepadAction((a) => tabNav.current(a)), []);
 
   const label = (t: Tab) => TABS.find((x) => x.key === t)!.label;
   // One bar for every page, on top of the control surface: the first three pick the main view
@@ -172,6 +206,7 @@ function App() {
         {sideBar ? null : <Transport />}
       </View>
       <HelpOverlay />
+      <GamepadSheet />
     </SafeAreaView>
   );
 }

@@ -1,6 +1,7 @@
 import { themed } from '../theme';
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { MidiInSheet } from "./MidiIn";
+import { onGamepadAction, setGamepadSheet } from "./gamepad";
 import { setHelpMode, useHelp, useHelpMode } from "./help";
 import {
   Alert,
@@ -232,6 +233,7 @@ export function Transport({ vertical = false }: { vertical?: boolean }) {
     canUndo,
     canRedo,
     selectedTrackId,
+    selectTrack,
     beginGesture,
     endGesture,
   } = useStore();
@@ -407,6 +409,48 @@ export function Transport({ vertical = false }: { vertical?: boolean }) {
     }
   };
 
+  // Game controller buttons (Settings → Game controller). The latest handlers, read at press time.
+  const pad = useRef<(a: string) => void>(() => {});
+  pad.current = (a) => {
+    const tracks = project.tracks;
+    const i = tracks.findIndex((x) => x.id === selectedTrackId);
+    switch (a) {
+      case "playStop":
+        if (t.recording) void stopRecording();
+        else if (t.playing) Daw.stop();
+        else Daw.play();
+        break;
+      case "stop":
+        stop();
+        Daw.setPosition(0);
+        break;
+      case "record":
+        void (t.recording ? stopRecording() : startRecording());
+        break;
+      case "loop":
+        update((p) => ({ ...p, loopOn: !p.loopOn }));
+        break;
+      case "undo":
+        if (canUndo) undo();
+        break;
+      case "redo":
+        if (canRedo) redo();
+        break;
+      case "mode":
+        Daw.setPosition(0);
+        update((p) => ({ ...p, songMode: !p.songMode }));
+        break;
+      case "prevTrack":
+      case "nextTrack": {
+        if (!tracks.length) break;
+        const n = a === "prevTrack" ? Math.max(0, i - 1) : Math.min(tracks.length - 1, i + 1);
+        selectTrack(tracks[i < 0 ? 0 : n].id);
+        break;
+      }
+    }
+  };
+  useEffect(() => onGamepadAction((a) => pad.current(a)), []);
+
   const modeRef = useHelp("Pattern / Song");
   const [midiOpen, setMidiOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -486,6 +530,7 @@ export function Transport({ vertical = false }: { vertical?: boolean }) {
           <View style={[styles.menu, vertical ? { right: 64, bottom: 12 } : { right: 6, bottom: 60 }]}>
             {menuItem("help-circle-outline", "Help", helpOn, () => setHelpMode(!helpOn))}
             {menuItem("piano", "MIDI controllers", midiOn, () => setMidiOpen(true))}
+            {menuItem("gamepad-variant", "Game controller", false, () => setGamepadSheet(true))}
           </View>
         </Pressable>
       </Modal>

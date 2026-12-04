@@ -28,3 +28,4 @@ export function useEngineCacheVersion(): number {
   }, []);
   return v;
 }
+export { onGamepad, gamepads } from './web/gamepad';

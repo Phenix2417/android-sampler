@@ -5,6 +5,7 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import React from 'react';
 import Svg, { Rect, Text as SvgText } from 'react-native-svg';
 import { Image, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { onGamepadAction } from './gamepad';
 
 import { Daw, IS_EXPO_GO, Keyboard, keyNotes, MidiDevice, PAD_BASE_NOTE, PadGrid, useEngineCacheVersion } from '../../modules/daw-engine';
 import { detectTransients } from '../chop';
@@ -1707,6 +1708,15 @@ function SynthPanel({ track }: { track: Track }) {
   const { updateTrack, beginGesture, endGesture, project } = useStore();
   const bpm = project.bpm;
   const [octave, setOctave] = useState(3); // lowest C shown = C3 (MIDI 48)
+  // Game controller: octave buttons.
+  useEffect(
+    () =>
+      onGamepadAction((a) => {
+        if (a === 'octDown') setOctave((o) => Math.max(0, o - 1));
+        else if (a === 'octUp') setOctave((o) => Math.min(7, o + 1));
+      }),
+    [],
+  );
   // Keyboard helpers (per track, kept while the app runs): scale (root + type, -1 = off) and chord.
   const [scaleSel, setScaleSel] = useShared(`${track.id}:scale`, { root: 0, scale: -1 });
   const [chordSel, setChordSel] = useShared(`${track.id}:chord`, 'Off');

@@ -30,6 +30,8 @@ class DawEngineModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("DawEngine")
 
+    Events("onGamepad")
+
     OnCreate {
       val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
       val rate = am.getProperty(AudioManager.PROPERTY_OUTPUT_SAMPLE_RATE)?.toIntOrNull() ?: 48000
@@ -37,6 +39,9 @@ class DawEngineModule : Module() {
       DawNative.nativeSetDefaultStreamValues(rate, burst)
       // USB MIDI keyboards plugged in now or later play the selected track.
       runCatching { MidiIn.start(context) }
+      // Game controllers: button presses go to JS (the controller mapping in Settings).
+      GamepadIn.emit = { b, down -> runCatching { sendEvent("onGamepad", mapOf("button" to b, "down" to down)) } }
+      appContext.currentActivity?.let { a -> a.runOnUiThread { GamepadIn.hook(a) } }
     }
 
     OnActivityEntersBackground {
@@ -47,8 +52,12 @@ class DawEngineModule : Module() {
         DawNative.nativeShutdown()
       }
     }
-    OnActivityEntersForeground { if (userStarted) DawNative.nativeStart() }
+    OnActivityEntersForeground {
+      if (userStarted) DawNative.nativeStart()
+      appContext.currentActivity?.let { a -> a.runOnUiThread { GamepadIn.hook(a) } }
+    }
     OnDestroy {
+      GamepadIn.emit = null
       DawNative.nativeShutdown()
       DawNative.nativeCollectGarbage()
     }
@@ -78,6 +87,7 @@ class DawEngineModule : Module() {
 
     // MIDI controllers in (USB: automatic; Bluetooth LE: search + connect).
     Function("midiInputs") { MidiIn.list(context) }
+    Function("gamepads") { GamepadIn.list() }
     Function("setMidiInputEnabled") { name: String, on: Boolean -> MidiIn.setEnabled(name, on) }
     Function("setMidiInputTarget") { slot: Int -> MidiIn.setTarget(slot) }
     AsyncFunction("scanBluetoothMidi") { promise: Promise ->
