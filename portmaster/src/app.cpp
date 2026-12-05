@@ -360,12 +360,27 @@ void drawButton(Btn b, int cx, int cy, int s, Color c) {
       gfx::text(cx, cy + 1, letters[b - A], s * 3 / 5, hex("#ffffff"), TCenter, true);
       return;
     }
-    case SUp: case SDown: case SLeft: case SRight: {
-      static const char *arrows[] = {"LS ↕", "LS ↕", "LS ↔", "LS ↔"};
-      const std::string n = arrows[b - SUp];
-      const int tw = gfx::textWidth(n, s / 2, true) + 12;
-      gfx::round(cx - tw / 2, cy - s / 3, tw, s * 2 / 3, s / 3, alpha(c, 60));
-      gfx::text(cx, cy, n, s / 2, c, TCenter, true);
+    case SUp: case SDown: case SLeft: case SRight: case L3: case R3: {
+      // Analog stick: a dark round cap with L or R. Moving it: white triangles on the two sides
+      // it moves to (↕ or ↔). Clicking it in (L3 / R3): a white ring around the cap.
+      const bool press = b == L3 || b == R3;
+      const int r = s / 2;
+      gfx::round(cx - r, cy - r, r * 2, r * 2, r, hex("#202024"));
+      gfx::roundFrame(cx - r, cy - r, r * 2, r * 2, r, press ? hex("#ffffff") : alpha(c, 110), press ? 2 : 1);
+      if (press) gfx::roundFrame(cx - r + 4, cy - r + 4, r * 2 - 8, r * 2 - 8, r - 4, alpha(c, 90), 1);
+      gfx::text(cx, cy + 1, b == R3 ? "R" : "L", s * 9 / 20, hex("#ffffff"), TCenter, true);
+      if (!press) {
+        const bool vert = b == SUp || b == SDown;
+        const float t = s * 0.16f, at = r - 2.0f;
+        for (int k : {-1, 1}) {
+          const float ex = vert ? 0 : k, ey = vert ? k : 0;
+          auto pt = [&](float along, float side) { return SDL_FPoint{cx + ex * along - ey * side, cy + ey * along + ex * side}; };
+          SDL_Vertex v[3];
+          v[0].position = pt(at, 0), v[1].position = pt(at - t * 1.1f, t), v[2].position = pt(at - t * 1.1f, -t);
+          for (auto &p : v) p.color = {255, 255, 255, 255}, p.tex_coord = {0, 0};
+          SDL_RenderGeometry(gfx::renderer(), nullptr, v, 3, nullptr, 0);
+        }
+      }
       return;
     }
     default: {
