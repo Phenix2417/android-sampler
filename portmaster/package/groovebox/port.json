@@ -1,0 +1,21 @@
+{
+  "version": 3,
+  "name": "groovebox.zip",
+  "items": ["Groovebox.sh", "groovebox"],
+  "items_opt": [],
+  "attr": {
+    "title": "Groovebox",
+    "porter": ["Phenix2417"],
+    "desc": "Make beats on your handheld: drum pads, synths, samples, SoundFonts, a step sequencer, piano roll, song mode and mixer.",
+    "desc_md": null,
+    "inst": "Ready to run. Put your own samples (WAV, MP3, FLAC, OGG) in ports/groovebox/samples and SoundFonts (SF2, SF3) in ports/groovebox/soundfonts.",
+    "inst_md": null,
+    "genres": ["other"],
+    "image": {},
+    "rtr": true,
+    "exp": false,
+    "runtime": null,
+    "reqs": [],
+    "arch": ["aarch64"]
+  }
+}

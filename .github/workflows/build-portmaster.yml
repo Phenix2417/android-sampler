@@ -1,0 +1,47 @@
+name: Build PortMaster port
+
+# Cross-compiles the handheld (Linux aarch64) version and publishes groovebox.zip as a release.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    container: ubuntu:22.04
+    steps:
+      - name: Tools
+        run: |
+          export DEBIAN_FRONTEND=noninteractive
+          dpkg --add-architecture arm64
+          sed -i 's/^deb http/deb [arch=amd64] http/' /etc/apt/sources.list
+          cat > /etc/apt/sources.list.d/arm64.list <<'LIST'
+          deb [arch=arm64] http://ports.ubuntu.com/ubuntu-ports jammy main restricted universe multiverse
+          deb [arch=arm64] http://ports.ubuntu.com/ubuntu-ports jammy-updates main restricted universe multiverse
+          LIST
+          apt-get update
+          apt-get install -y --no-install-recommends git ca-certificates cmake make pkg-config zip g++-aarch64-linux-gnu libsdl2-dev:arm64 curl
+          curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg -o /usr/share/keyrings/githubcli-archive-keyring.gpg
+          echo "deb [arch=amd64 signed-by=/usr/share/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" > /etc/apt/sources.list.d/github-cli.list
+          apt-get update && apt-get install -y gh
+
+      - uses: actions/checkout@v4
+
+      - name: Build
+        run: |
+          cmake -S portmaster -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE=$PWD/portmaster/cross-aarch64.cmake -DSTATIC_CXX=ON
+          cmake --build build -j4
+          aarch64-linux-gnu-strip build/groovebox
+          file build/groovebox || true
+          portmaster/build_package.sh build/groovebox $PWD/out
+
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config --global --add safe.directory "$PWD"
+          tag="portmaster-${{ github.run_number }}"
+          gh release create "$tag" out/groovebox.zip --repo "${{ github.repository }}" --title "Groovebox for PortMaster (build ${{ github.run_number }})" --notes "Unzip into your ports folder (Knulli: /userdata/roms/ports), or put the zip in PortMaster/autoinstall." --prerelease

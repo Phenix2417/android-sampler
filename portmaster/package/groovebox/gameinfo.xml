@@ -1,0 +1,11 @@
+<?xml version="1.0"?>
+<gameList>
+  <game>
+    <path>./Groovebox.sh</path>
+    <name>Groovebox</name>
+    <desc>Make beats on your handheld: drum pads, synths, samples, SoundFonts, a step sequencer, piano roll, song mode and mixer.</desc>
+    <developer>Phenix2417</developer>
+    <genre>Music</genre>
+    <image>./groovebox/screenshot.png</image>
+  </game>
+</gameList>

@@ -1,0 +1,357 @@
+#include "app.h"
+
+#include <dirent.h>
+#include <sys/stat.h>
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <fstream>
+#include <sstream>
+
+const double GRIDS[5] = {PPQ, PPQ / 2.0, PPQ / 4.0, PPQ / 8.0, PPQ / 3.0};
+const char *GRID_NAMES[5] = {"1/4", "1/8", "1/16", "1/32", "1/8 T"};
+
+Track *App::cur() {
+  if (p.tracks.empty()) return nullptr;
+  track = std::clamp(track, 0, (int)p.tracks.size() - 1);
+  return &p.tracks[track];
+}
+Pattern *App::pat() { return activePattern(p); }
+int &App::pad() {
+  static int none = 0;
+  Track *t = cur();
+  return t ? padSel[t->id] : none;
+}
+
+void App::edit(const std::function<void(Project &)> &fn, const std::string &key) {
+  const unsigned now = SDL_GetTicks();
+  const bool merge = !key.empty() && key == lastKey && now - lastEditMs < 1500;
+  if (!merge) {
+    undo.push_back(p);
+    if (undo.size() > 100) undo.erase(undo.begin());
+    redo.clear();
+  }
+  lastKey = key;
+  lastEditMs = now;
+  fn(p);
+  audio.sync(p);
+  if (!dirty) dirtySince = now;
+  dirty = true;
+}
+
+void App::doUndo() {
+  if (undo.empty()) return say("Nothing to undo");
+  redo.push_back(p);
+  p = undo.back();
+  undo.pop_back();
+  lastKey.clear();
+  audio.sync(p);
+  dirty = true;
+  say("Undo");
+}
+void App::doRedo() {
+  if (redo.empty()) return say("Nothing to redo");
+  undo.push_back(p);
+  p = redo.back();
+  redo.pop_back();
+  lastKey.clear();
+  audio.sync(p);
+  dirty = true;
+  say("Redo");
+}
+
+void App::say(const std::string &s) {
+  toast = s;
+  toastUntil = SDL_GetTicks() + 1600;
+}
+
+void App::openMenu(const std::string &title, std::vector<MenuItem> items) {
+  menuTitle = title;
+  menu = std::move(items);
+  menuSel = 0;
+}
+
+void App::openBrowser(const std::string &title, const std::string &dir, std::vector<std::string> ext, std::function<void(const std::string &)> pick) {
+  browsing = true;
+  browseTitle = title;
+  browseDir = dir;
+  browseExt = std::move(ext);
+  browsePick = std::move(pick);
+  browseSel = 0;
+  mkdir(dir.c_str(), 0755);
+  scanBrowser();
+}
+
+static std::string lowerExt(const std::string &n) {
+  auto d = n.find_last_of('.');
+  std::string e = d == std::string::npos ? "" : n.substr(d + 1);
+  for (auto &c : e) c = (char)std::tolower((unsigned char)c);
+  return e;
+}
+
+void App::scanBrowser() {
+  browseItems.clear();
+  if (browseDir != "/" ) browseItems.push_back({"..", true});
+  DIR *d = opendir(browseDir.c_str());
+  std::vector<std::pair<std::string, bool>> dirs, files;
+  if (d) {
+    while (dirent *e = readdir(d)) {
+      std::string n = e->d_name;
+      if (n == "." || n == ".." || n[0] == '.') continue;
+      struct stat st;
+      if (stat((browseDir + "/" + n).c_str(), &st) != 0) continue;
+      if (S_ISDIR(st.st_mode)) dirs.push_back({n, true});
+      else if (std::count(browseExt.begin(), browseExt.end(), lowerExt(n))) files.push_back({n, false});
+    }
+    closedir(d);
+  }
+  std::sort(dirs.begin(), dirs.end());
+  std::sort(files.begin(), files.end());
+  browseItems.insert(browseItems.end(), dirs.begin(), dirs.end());
+  browseItems.insert(browseItems.end(), files.begin(), files.end());
+  browseSel = std::clamp(browseSel, 0, std::max(0, (int)browseItems.size() - 1));
+}
+
+static std::string safeName(const std::string &n) {
+  std::string s;
+  for (char c : n) s += (std::isalnum((unsigned char)c) || c == ' ' || c == '-' || c == '_') ? c : '_';
+  return s.empty() ? "Untitled" : s;
+}
+
+void App::save() {
+  mkdir((root + "/projects").c_str(), 0755);
+  if (projectFile.empty()) projectFile = root + "/projects/" + safeName(p.name) + ".json";
+  std::ofstream f(projectFile + ".tmp");
+  f << toJson(p);
+  f.close();
+  std::rename((projectFile + ".tmp").c_str(), projectFile.c_str());
+  std::ofstream last(root + "/conf/last.txt");
+  last << projectFile;
+  dirty = false;
+}
+
+bool App::load(const std::string &file) {
+  std::ifstream f(file);
+  if (!f) return false;
+  std::stringstream ss;
+  ss << f.rdbuf();
+  Project np;
+  if (!fromJson(ss.str(), np)) return false;
+  audio.allOff();
+  audio.stop();
+  p = np;
+  projectFile = file;
+  undo.clear(), redo.clear();
+  track = 0;
+  audio.sync(p);
+  dirty = false;
+  return true;
+}
+
+std::vector<std::string> App::projectFiles() {
+  std::vector<std::string> out;
+  DIR *d = opendir((root + "/projects").c_str());
+  if (!d) return out;
+  while (dirent *e = readdir(d)) {
+    std::string n = e->d_name;
+    if (n.size() > 5 && n.substr(n.size() - 5) == ".json") out.push_back(root + "/projects/" + n);
+  }
+  closedir(d);
+  std::sort(out.begin(), out.end());
+  return out;
+}
+
+void App::togglePlay() {
+  if (audio.recording()) {
+    audio.allOff();
+    edit([&](Project &q) { audio.stopRecording(q); });
+    say("Recorded");
+  } else if (audio.playing()) {
+    audio.stop();
+  } else {
+    audio.play();
+  }
+}
+
+void App::toggleRecord() {
+  if (audio.recording()) return togglePlay();
+  audio.startRecording();
+  say("Recording: play the pads or keys");
+}
+
+void App::selectTrack(int i) {
+  if (p.tracks.empty()) return;
+  audio.allOff();
+  track = std::clamp(i, 0, (int)p.tracks.size() - 1);
+  tRow = track;
+  focusRoll();
+}
+
+// Piano roll cursor on the track's notes (its lowest note), or its selected pad / octave.
+void App::focusRoll() {
+  Track *t = cur();
+  Pattern *pt = pat();
+  if (!t || !pt) return;
+  if (hasPads(t->type)) {
+    rRow = PAD_BASE + std::clamp(padSel[t->id], 0, 15);
+    return;
+  }
+  int lo = 128, hi = -1;
+  for (auto &n : pt->notes[t->id]) lo = std::min(lo, n.pitch), hi = std::max(hi, n.pitch);
+  rRow = lo <= 127 ? lo : 12 * (t->keys.octave + 1) + t->keys.root;
+  rTop = std::min(127, (hi >= 0 ? std::max(hi + 2, rRow + 8) : rRow + 12));
+}
+
+// ---------------------------------------------------------------------------------------------
+// Melodic tracks: 8 buttons -> scale degrees (with chords)
+
+std::vector<int> degreeNotes(const Track &t, int degree) {
+  const auto &sc = SCALES[std::clamp(t.keys.scale, 0, (int)SCALES.size() - 1)].steps;
+  const int n = (int)sc.size();
+  auto note = [&](int d) { return 12 * (t.keys.octave + 1) + t.keys.root + sc[((d % n) + n) % n] + 12 * (int)std::floor(double(d) / n); };
+  std::vector<int> out = {note(degree)};
+  if (t.keys.chord >= 1 && n >= 5) {
+    out.push_back(note(degree + 2));
+    out.push_back(note(degree + 4));
+    if (t.keys.chord == 2) out.push_back(note(degree + 6));
+  }
+  for (auto &x : out) x = std::clamp(x, 0, 127);
+  return out;
+}
+
+std::string degreeLabel(const Track &t, int degree) {
+  auto ns = degreeNotes(t, degree);
+  static const char *N[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
+  if (ns.size() < 3) return noteName(ns[0]);
+  const int a = ns[1] - ns[0], b = ns[2] - ns[0];
+  std::string q = a == 4 && b == 7 ? "" : a == 3 && b == 7 ? "m" : a == 3 && b == 6 ? "°" : a == 4 && b == 8 ? "+" : "";
+  if (ns.size() == 4) {
+    const int c = ns[3] - ns[0];
+    if (q == "" && c == 11) q = "maj7";
+    else if (q == "" && c == 10) q = "7";
+    else if (q == "m" && c == 10) q = "m7";
+    else if (q == "°" && c == 10) q = "ø7";
+    else if (q == "m" && c == 11) q = "mMaj7";
+    else q += "7";
+  }
+  return std::string(N[ns[0] % 12]) + q;
+}
+
+// ---------------------------------------------------------------------------------------------
+// List pages
+
+void drawList(App &a, int pageId, const std::vector<Row> &rows, int x, int y, int w, int h) {
+  int &sel = a.listSel[pageId];
+  int &scroll = a.listScroll[pageId];
+  if (rows.empty()) return;
+  sel = std::clamp(sel, 0, (int)rows.size() - 1);
+  while (sel > 0 && rows[sel].kind == 2) sel--;
+  const int rh = 52;
+  const int visible = std::max(1, h / rh);
+  if (sel < scroll + 1) scroll = std::max(0, sel - 1);
+  if (sel > scroll + visible - 2) scroll = sel - visible + 2;
+  scroll = std::clamp(scroll, 0, std::max(0, (int)rows.size() - visible));
+  gfx::clip(x, y, w, h);
+  for (int i = scroll; i < (int)rows.size() && (i - scroll) * rh < h; i++) {
+    const Row &r = rows[i];
+    const int ry = y + (i - scroll) * rh;
+    if (r.kind == 2) {
+      gfx::text(x + 20, ry + rh - 16, r.label, 15, C::dim, TLeft, true);
+      continue;
+    }
+    const bool on = i == sel;
+    gfx::round(x + 12, ry + 4, w - 24, rh - 8, 10, on ? C::raised : C::panel);
+    if (on) gfx::roundFrame(x + 12, ry + 4, w - 24, rh - 8, 10, C::accent, 2);
+    int lx = x + 28;
+    if (r.swatch.a) {
+      gfx::round(lx, ry + 18, 16, 16, 4, r.swatch);
+      lx += 26;
+    }
+    if (!r.icon.empty()) {
+      gfx::icon(r.icon, lx + 10, ry + rh / 2, 22, on ? C::text : C::dim);
+      lx += 30;
+    }
+    gfx::text(lx, ry + rh / 2, r.label, 19, C::text, TLeft, false, w / 2 - (lx - x));
+    const int vx = x + w - 30;
+    if (r.kind == 3) {
+      const bool v = r.value == "On";
+      gfx::round(vx - 52, ry + 15, 52, 22, 11, v ? C::accent : C::line);
+      gfx::round(v ? vx - 22 : vx - 50, ry + 17, 18, 18, 9, C::white);
+    } else if (r.kind == 0) {
+      if (on) {
+        gfx::icon("chevron-left", vx - 14 - gfx::textWidth(r.value, 19, true) - 16, ry + rh / 2, 22, C::accent);
+        gfx::icon("chevron-right", vx - 4, ry + rh / 2, 22, C::accent);
+      }
+      gfx::text(on ? vx - 18 : vx, ry + rh / 2, r.value, 19, on ? C::white : C::text, TRight, true);
+      if (r.meter >= 0) {
+        const int mw = 120, mx = x + w / 2 - 40;
+        gfx::round(mx, ry + rh / 2 - 3, mw, 6, 3, C::line);
+        gfx::round(mx, ry + rh / 2 - 3, std::max(6, int(mw * std::clamp(r.meter, 0.0f, 1.0f))), 6, 3, on ? C::accent : C::dim);
+      }
+    } else {
+      if (!r.value.empty()) gfx::text(vx, ry + rh / 2, r.value, 17, C::dim, TRight, false, w / 2 - 40);
+      else gfx::icon("chevron-right", vx - 4, ry + rh / 2, 22, on ? C::accent : C::dim);
+    }
+  }
+  // Scroll bar
+  if ((int)rows.size() > visible) {
+    const int th = std::max(30, h * visible / (int)rows.size());
+    const int ty = y + (h - th) * scroll / std::max(1, (int)rows.size() - visible);
+    gfx::round(x + w - 6, ty, 4, th, 2, C::line);
+  }
+  gfx::noClip();
+}
+
+void inputList(App &a, int pageId, const std::vector<Row> &rows, Btn b) {
+  int &sel = a.listSel[pageId];
+  if (rows.empty()) return;
+  auto move = [&](int d) {
+    int s = sel;
+    for (int k = 0; k < (int)rows.size(); k++) {
+      s += d;
+      if (s < 0 || s >= (int)rows.size()) return;
+      if (rows[s].kind != 2) { sel = s; return; }
+    }
+  };
+  const Row &r = rows[std::clamp(sel, 0, (int)rows.size() - 1)];
+  switch (b) {
+    case Up: move(-1); break;
+    case Down: move(1); break;
+    case Left: if (r.adjust) r.adjust(-1); break;
+    case Right: if (r.adjust) r.adjust(1); break;
+    case L2: if (r.adjust) r.adjust(-10); else move(-6); break;
+    case R2: if (r.adjust) r.adjust(10); else move(6); break;
+    case Y: if (r.more) r.more(); break;
+    case A:
+      if (r.press) r.press();
+      else if (r.kind == 3 && r.adjust) r.adjust(1);
+      break;
+    default: break;
+  }
+}
+
+void drawButton(Btn b, int cx, int cy, int s, Color c) {
+  switch (b) {
+    case Up: return gfx::icon("gamepad-up", cx, cy, s, c);
+    case Down: return gfx::icon("gamepad-down", cx, cy, s, c);
+    case Left: return gfx::icon("gamepad-left", cx, cy, s, c);
+    case Right: return gfx::icon("gamepad-right", cx, cy, s, c);
+    case A: case B: case X: case Y: {
+      const int r = std::max(3, s / 6), d = s * 3 / 8;
+      const int px[4] = {0, d, -d, 0}, py[4] = {d, 0, 0, -d};  // A bottom, B right, X left, Y top
+      for (int i = 0; i < 4; i++) {
+        const bool on = i == b - A;
+        gfx::round(cx + px[i] - r, cy + py[i] - r, r * 2, r * 2, r, on ? c : alpha(c, 90));
+      }
+      return;
+    }
+    default: {
+      static const char *names[] = {"", "", "", "", "", "", "", "", "L1", "R1", "L2", "R2", "SEL", "START", "L3", "R3", "MENU"};
+      const std::string n = names[b];
+      const int tw = gfx::textWidth(n, s / 2, true) + 10;
+      gfx::roundFrame(cx - tw / 2, cy - s / 3, tw, s * 2 / 3, 5, c, 2);
+      gfx::text(cx, cy, n, s / 2, c, TCenter, true);
+    }
+  }
+}

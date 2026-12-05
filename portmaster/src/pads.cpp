@@ -1,0 +1,121 @@
+// Pads: play the selected track live. Drum / sampler tracks: 16 pads, 8 at a time on the
+// D-pad and face buttons (L2 / R2 switch between the lower and upper 8). Melodic tracks: the
+// same 8 buttons play scale degrees (or chords), L2 / R2 change the octave.
+#include <algorithm>
+#include <cmath>
+
+#include "app.h"
+
+// Button -> cell in the 2 x 4 block of the bank (row 0 = lower row).
+static bool cellOf(Btn b, int &row, int &col) {
+  switch (b) {
+    case Left: row = 0, col = 0; return true;
+    case Down: row = 0, col = 1; return true;
+    case Up: row = 1, col = 0; return true;
+    case Right: row = 1, col = 1; return true;
+    case X: row = 0, col = 2; return true;
+    case A: row = 0, col = 3; return true;
+    case Y: row = 1, col = 2; return true;
+    case B: row = 1, col = 3; return true;
+    default: return false;
+  }
+}
+static Btn buttonOf(int row, int col) {
+  static const Btn m[2][4] = {{Left, Down, X, A}, {Up, Right, Y, B}};
+  return m[row][col];
+}
+
+static bool isBlack(int p) { int k = p % 12; return k == 1 || k == 3 || k == 6 || k == 8 || k == 10; }
+
+void drawPads(App &a, int x, int y, int w, int h) {
+  Track *t = a.cur();
+  if (!t) return;
+  const Color tc = hex(trackColor(a.track));
+  if (hasPads(t->type)) {
+    const int gap = 10, pw = (w - 40 - gap * 3) / 4, ph = (h - 70 - gap * 3) / 4;
+    gfx::text(x + 20, y + 26, t->name, 18, C::text, TLeft, true, 300);
+    gfx::text(x + w - 20, y + 26, a.padBank ? "Pads A09–A16  (L2: lower)" : "Pads A01–A08  (R2: upper)", 15, C::dim, TRight);
+    for (int pad = 0; pad < 16; pad++) {
+      const int row = pad / 4, col = pad % 4;
+      const int px = x + 20 + col * (pw + gap), py = y + 56 + (3 - row) * (ph + gap);
+      const Pad &d = t->pads[pad];
+      const bool lit = a.audio.lit(t->slot, PAD_BASE + pad);
+      const bool inBank = row / 2 == a.padBank;
+      const Color pc = d.label.empty() ? C::panel : hex(RAINBOW[pad % 7]);
+      Color fill = d.label.empty() ? C::panel : mix(C::raised, pc, 0.28f);
+      if (lit) fill = d.label.empty() ? C::raised : pc;
+      if (!inBank) fill = mix(fill, C::bg, 0.45f);
+      gfx::round(px, py, pw, ph, 12, fill);
+      if (pad == a.pad()) gfx::roundFrame(px, py, pw, ph, 12, C::white, 3);
+      gfx::text(px + 12, py + 18, padName(pad), 13, lit ? C::black : C::dim, TLeft, true);
+      gfx::text(px + 12, py + ph - 20, d.label.empty() ? "Empty" : d.label, 16, lit ? C::black : d.label.empty() ? C::line : C::text, TLeft, true, pw - 20);
+      if (inBank) drawButton(buttonOf(row % 2, col), px + pw - 20, py + 20, 22, lit ? C::black : C::text);
+    }
+    return;
+  }
+  // Melodic: keyboard (2 octaves from the track's octave) and the 8 degree buttons.
+  const Keys &k = t->keys;
+  char info[128];
+  std::snprintf(info, sizeof info, "%s %s · %s%s · oct %d", noteName(k.root).substr(0, noteName(k.root).size() - 2).c_str(),
+                SCALES[k.scale].name, k.chord == 0 ? "notes" : k.chord == 1 ? "triads" : "7th chords", k.arp ? (std::string(" · arp ") + ARP_NAMES[k.arp]).c_str() : "", k.octave);
+  gfx::text(x + 20, y + 26, t->name, 18, C::text, TLeft, true, 220);
+  gfx::text(x + w - 20, y + 26, info, 15, C::dim, TRight);
+  const int base = 12 * (k.octave + 1);
+  const int kx = x + 20, ky = y + 52, kw = w - 40, kh = 150;
+  const int whites = 15;
+  const int ww = kw / whites;
+  // White keys
+  int wi = 0;
+  for (int p = base; p <= base + 24; p++) {
+    if (isBlack(p)) continue;
+    const bool lit = a.audio.lit(t->slot, p);
+    const bool inScale = std::count(SCALES[k.scale].steps.begin(), SCALES[k.scale].steps.end(), ((p - k.root) % 12 + 12) % 12);
+    gfx::round(kx + wi * ww + 1, ky, ww - 2, kh, 4, lit ? C::accent : inScale ? C::keyWhite : mix(C::keyWhite, C::dim, 0.55f));
+    if (p % 12 == 0) gfx::text(kx + wi * ww + ww / 2, ky + kh - 14, noteName(p), 11, C::black, TCenter, true);
+    wi++;
+  }
+  wi = 0;
+  for (int p = base; p <= base + 24; p++) {
+    if (isBlack(p)) {
+      const bool lit = a.audio.lit(t->slot, p);
+      gfx::round(kx + wi * ww - ww / 3, ky, ww * 2 / 3, kh * 6 / 10, 3, lit ? C::accent : C::keyBlack);
+    } else wi++;
+  }
+  // Degree buttons
+  const int gap = 10, bw = (w - 40 - gap * 3) / 4, bh = (h - kh - 90 - gap) / 2;
+  for (int d = 0; d < 8; d++) {
+    const int row = d / 4, col = d % 4;
+    const int bx = x + 20 + col * (bw + gap), by = ky + kh + 20 + (1 - row) * (bh + gap);
+    auto notes = degreeNotes(*t, d);
+    bool lit = a.held[buttonOf(row, col)];
+    gfx::round(bx, by, bw, bh, 12, lit ? tc : mix(C::raised, tc, 0.18f));
+    static const char *roman[8] = {"I", "II", "III", "IV", "V", "VI", "VII", "I"};
+    gfx::text(bx + 14, by + 20, k.chord ? roman[d] : std::to_string(d + 1), 14, lit ? C::black : C::dim, TLeft, true);
+    gfx::text(bx + bw / 2, by + bh / 2 + 6, degreeLabel(*t, d), 26, lit ? C::black : C::text, TCenter, true);
+    drawButton(buttonOf(row, col), bx + bw - 22, by + 22, 22, lit ? C::black : C::text);
+  }
+}
+
+void inputPads(App &a, Btn b, bool down) {
+  Track *t = a.cur();
+  if (!t) return;
+  if (b == L2 || b == R2) {
+    if (!down) return;
+    if (hasPads(t->type)) a.padBank = b == R2 ? 1 : 0;
+    else a.edit([&](Project &q) { auto &k = q.tracks[a.track].keys; k.octave = std::clamp(k.octave + (b == R2 ? 1 : -1), 0, 8); }, "oct");
+    return;
+  }
+  int row, col;
+  if (!cellOf(b, row, col)) return;
+  if (hasPads(t->type)) {
+    const int pad = (a.padBank * 2 + row) * 4 + col;
+    if (down) {
+      a.audio.padDown(*t, pad);
+      a.pad() = pad;
+    } else a.audio.padUp(*t, pad);
+    return;
+  }
+  const int degree = row * 4 + col;
+  if (down) a.audio.degreeDown(*t, (int)b, 0, degreeNotes(*t, degree));
+  else a.audio.degreeUp(*t, (int)b);
+}

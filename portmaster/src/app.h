@@ -1,0 +1,121 @@
+#pragma once
+#include <functional>
+#include <map>
+#include <string>
+#include <vector>
+
+#include "audio.h"
+#include "gfx.h"
+#include "model.h"
+
+// Buttons by position (SDL game controller names): A = bottom, B = right, X = left, Y = top.
+enum Btn { Up, Down, Left, Right, A, B, X, Y, L1, R1, L2, R2, Select, Start, L3, R3, Guide, BTN_COUNT };
+
+enum Page { PTracks, PRoll, PSong, PPads, PMixer, PSound, PProject, PAGE_COUNT };
+
+// A row in a list page (Song, Mixer, Sound, Project).
+struct Row {
+  std::string label, value;
+  int kind = 0;  // 0 value (left/right), 1 action (A), 2 header, 3 toggle
+  std::function<void(int)> adjust;  // -1 / +1 (also big steps: -10 / +10 with L2 / R2)
+  std::function<void()> press;
+  std::function<void()> more;  // Y: options for this row
+  std::string icon;
+  Color swatch{0, 0, 0, 0};
+  float meter = -1;  // 0..1 draws a bar under the value
+};
+
+struct MenuItem { std::string label; std::function<void()> fn; std::string icon; };
+
+struct App {
+  Project p;
+  Audio audio;
+  std::string root;      // port folder (projects, samples, soundfonts)
+  std::string projectFile;
+  std::vector<Project> undo, redo;
+  std::string lastKey;
+  unsigned lastEditMs = 0;
+  bool dirty = false;
+  unsigned dirtySince = 0;
+  bool quit = false;
+  bool swapAB = false;
+
+  int page = PTracks;
+  int track = 0;                       // selected track index
+  std::map<std::string, int> padSel;   // selected pad per track id
+  bool held[BTN_COUNT] = {};
+
+  // Tracks page
+  int tRow = 0, tStep = 0, tScroll = 0;
+  // Piano roll
+  int rRow = 72, rStep = 0, rScrollX = 0, rTop = 84, gridIdx = 2;
+  // List pages
+  std::map<int, int> listSel, listScroll;
+  // Pads page
+  int padBank = 0;
+  // Sound page: pad shown for sample settings
+  // Popup menu
+  std::string menuTitle;
+  std::vector<MenuItem> menu;
+  int menuSel = 0;
+  // File browser
+  bool browsing = false;
+  std::string browseDir, browseTitle;
+  std::vector<std::string> browseExt;
+  std::vector<std::pair<std::string, bool>> browseItems;  // name, is dir
+  int browseSel = 0;
+  std::function<void(const std::string &)> browsePick;
+  // Message shown for a moment
+  std::string toast;
+  unsigned toastUntil = 0;
+
+  Track *cur();
+  Pattern *pat();
+  int &pad();  // selected pad of the current track
+
+  // Every change goes through edit(): undo, engine, autosave. Changes with the same key in a
+  // row (a knob being turned) are one undo step.
+  void edit(const std::function<void(Project &)> &fn, const std::string &key = "");
+  void doUndo();
+  void doRedo();
+  void say(const std::string &s);
+  void openMenu(const std::string &title, std::vector<MenuItem> items);
+  void openBrowser(const std::string &title, const std::string &dir, std::vector<std::string> ext, std::function<void(const std::string &)> pick);
+  void scanBrowser();
+  void save();
+  bool load(const std::string &file);
+  std::vector<std::string> projectFiles();
+  void togglePlay();
+  void toggleRecord();
+  void selectTrack(int i);
+  void focusRoll();
+};
+
+extern const double GRIDS[5];
+extern const char *GRID_NAMES[5];
+
+// Pages
+void drawTracks(App &a, int x, int y, int w, int h);
+void inputTracks(App &a, Btn b);
+void drawRoll(App &a, int x, int y, int w, int h);
+void inputRoll(App &a, Btn b);
+void drawPads(App &a, int x, int y, int w, int h);
+void inputPads(App &a, Btn b, bool down);
+std::vector<Row> songRows(App &a);
+std::vector<Row> mixerRows(App &a);
+std::vector<Row> soundRows(App &a);
+std::vector<Row> projectRows(App &a);
+void drawSoundHeader(App &a, int x, int y, int w, int h);  // waveform / keyboard above the list
+int soundHeaderHeight(App &a);
+void drawMixerStrips(App &a, int x, int y, int w, int h);
+
+// A controller button drawn by position (D-pad arm, or a dot of the face-button diamond).
+void drawButton(Btn b, int cx, int cy, int size, Color c);
+
+// Shared list page
+void drawList(App &a, int pageId, const std::vector<Row> &rows, int x, int y, int w, int h);
+void inputList(App &a, int pageId, const std::vector<Row> &rows, Btn b);
+
+// Melodic tracks: the 8 buttons play scale degrees from the track's octave.
+std::vector<int> degreeNotes(const Track &t, int degree);
+std::string degreeLabel(const Track &t, int degree);

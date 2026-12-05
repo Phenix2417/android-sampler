@@ -1,0 +1,197 @@
+// Piano roll: the selected track's notes in the current pattern. Drum tracks show their 16 pads.
+#include <algorithm>
+#include <cmath>
+
+#include "app.h"
+
+static bool isBlack(int p) { int k = p % 12; return k == 1 || k == 3 || k == 6 || k == 8 || k == 10; }
+
+static Note *noteAt(std::vector<Note> &v, int pitch, double t0, double t1) {
+  for (auto &n : v)
+    if (n.pitch == pitch && n.tick < t1 && n.tick + n.length > t0) return &n;
+  return nullptr;
+}
+
+void drawRoll(App &a, int x, int y, int w, int h) {
+  Track *t = a.cur();
+  Pattern *pat = a.pat();
+  if (!t || !pat) return;
+  const bool pads = hasPads(t->type);
+  const double g = GRIDS[a.gridIdx];
+  const int cols = 16;
+  const int cells = std::max(1, (int)std::ceil(partLength(*pat, t->id) / g));
+  a.rStep = std::clamp(a.rStep, 0, cells - 1);
+  a.rScrollX = (a.rStep / cols) * cols;
+  const int headH = 44, keyW = pads ? 112 : 70, rowH = 26;
+  const int rows = (h - headH) / rowH;
+  if (pads) a.rRow = std::clamp(a.rRow, PAD_BASE, PAD_BASE + 15), a.rTop = PAD_BASE + 15;
+  else {
+    a.rRow = std::clamp(a.rRow, 0, 127);
+    if (a.rRow > a.rTop) a.rTop = a.rRow;
+    if (a.rRow < a.rTop - rows + 1) a.rTop = a.rRow + rows - 1;
+    a.rTop = std::clamp(a.rTop, rows - 1, 127);
+  }
+  const int gx = x + keyW, cw = (w - keyW - 8) / cols, gw = cw * cols;
+  const double t0 = a.rScrollX * g;
+
+  // Header
+  const Color tc = hex(trackColor(a.track));
+  gfx::round(x + 12, y + 14, 10, 16, 3, tc);
+  gfx::text(x + 30, y + headH / 2, t->name, 17, C::text, TLeft, true, 200);
+  char info[96];
+  std::snprintf(info, sizeof info, "%s · grid %s · %s", (pads ? padName(a.rRow - PAD_BASE) : noteName(a.rRow)).c_str(), GRID_NAMES[a.gridIdx],
+                formatPosition(a.rStep * g).c_str());
+  gfx::text(x + w - 14, y + headH / 2, info, 15, C::dim, TRight);
+
+  const int gy = y + headH;
+  gfx::clip(x, gy, w, h - headH);
+  const Pattern *playing = nullptr;
+  double off = 0;
+  const bool head = a.audio.playing() && patternAt(a.p, a.audio.position(), playing, off) && playing && playing->id == pat->id;
+  for (int r = 0; r < rows; r++) {
+    const int pitch = a.rTop - r;
+    if (pitch < 0 || (pads && pitch < PAD_BASE)) break;
+    const int ry = gy + r * rowH;
+    const bool lit = a.audio.lit(t->slot, pitch);
+    // Key / pad name
+    if (pads) {
+      const Pad &d = t->pads[pitch - PAD_BASE];
+      gfx::rect(x, ry, keyW - 2, rowH - 1, lit ? mix(C::raised, tc, 0.5f) : pitch == a.rRow ? C::raised : C::panel);
+      gfx::text(x + 8, ry + rowH / 2, padName(pitch - PAD_BASE), 12, C::dim);
+      gfx::text(x + 42, ry + rowH / 2, d.label.empty() ? "—" : d.label, 13, d.label.empty() ? C::line : C::text, TLeft, false, keyW - 48);
+    } else {
+      const bool black = isBlack(pitch);
+      Color kc = black ? C::keyBlack : C::keyWhite;
+      if (lit) kc = C::accent;
+      gfx::rect(x, ry, keyW - 2, rowH - 1, kc);
+      if (pitch % 12 == 0 || pitch == a.rRow) gfx::text(x + keyW - 8, ry + rowH / 2, noteName(pitch), 12, black || lit ? C::white : C::black, TRight, true);
+    }
+    // Lane
+    Color lane = pads ? (r % 2 ? C::panel : mix(C::panel, C::bg, 0.5f)) : isBlack(pitch) ? mix(C::panel, C::bg, 0.6f) : C::panel;
+    if (pitch == a.rRow) lane = mix(lane, C::white, 0.06f);
+    gfx::rect(gx, ry, gw, rowH - 1, lane);
+  }
+  // Beat lines
+  for (int c = 0; c <= cols; c++) {
+    const double tk = t0 + c * g;
+    const bool bar = std::fmod(tk, BAR) == 0, beat = std::fmod(tk, PPQ) == 0;
+    gfx::rect(gx + c * cw, gy, bar ? 2 : 1, rows * rowH, bar ? C::dim : beat ? C::line : alpha(C::line, 110));
+  }
+  // Notes
+  auto it = pat->notes.find(t->id);
+  if (it != pat->notes.end())
+    for (auto &n : it->second) {
+      const int r = a.rTop - n.pitch;
+      if (r < 0 || r >= rows) continue;
+      const double nx0 = (n.tick - t0) / g * cw, nx1 = (n.tick + n.length - t0) / g * cw;
+      if (nx1 <= 0 || nx0 >= gw) continue;
+      const int px = gx + (int)std::max(0.0, nx0), pw = (int)std::min<double>(gw, nx1) - (int)std::max(0.0, nx0);
+      Color nc = pads ? tc : hex("#7ed36b");
+      nc = mix(mix(C::panel, nc, 0.45f + 0.55f * n.vel), nc, 0.2f);
+      gfx::round(px + 1, gy + r * rowH + 2, std::max(4, pw - 2), rowH - 5, 4, nc);
+    }
+  // Playhead
+  if (head) {
+    const double px = (off - t0) / g * cw;
+    if (px >= 0 && px < gw) gfx::rect(gx + (int)px, gy, 2, rows * rowH, C::white);
+  }
+  // Cursor
+  const int cr = a.rTop - a.rRow;
+  if (cr >= 0 && cr < rows) gfx::roundFrame(gx + (a.rStep - a.rScrollX) * cw, gy + cr * rowH, cw, rowH - 1, 4, C::accent, 2);
+  gfx::noClip();
+}
+
+static void rollMenu(App &a) {
+  std::vector<MenuItem> items;
+  for (int i = 0; i < 5; i++) items.push_back({std::string("Grid ") + GRID_NAMES[i], [&a, i] { a.gridIdx = i; }, i == a.gridIdx ? "check" : ""});
+  items.push_back({"Quantize to grid", [&a] {
+                     const double g = GRIDS[a.gridIdx];
+                     a.edit([&](Project &q) {
+                       for (auto &n : activePattern(q)->notes[q.tracks[a.track].id]) n.tick = std::round(n.tick / g) * g;
+                     });
+                   },
+                   "format-align-left"});
+  items.push_back({"Transpose +12", [&a] { a.edit([&](Project &q) { for (auto &n : activePattern(q)->notes[q.tracks[a.track].id]) n.pitch = std::min(127, n.pitch + 12); }); }, "arrow-up"});
+  items.push_back({"Transpose −12", [&a] { a.edit([&](Project &q) { for (auto &n : activePattern(q)->notes[q.tracks[a.track].id]) n.pitch = std::max(0, n.pitch - 12); }); }, "arrow-down"});
+  items.push_back({"Double the part (copy)", [&a] {
+                     a.edit([&](Project &q) {
+                       Pattern *pt = activePattern(q);
+                       const std::string id = q.tracks[a.track].id;
+                       const double len = partLength(*pt, id);
+                       auto &v = pt->notes[id];
+                       const size_t n0 = v.size();
+                       for (size_t i = 0; i < n0; i++) { Note c = v[i]; c.tick += len; v.push_back(c); }
+                       setPartLength(*pt, q, id, len * 2);
+                     });
+                   },
+                   "content-copy"});
+  items.push_back({"Clear notes", [&a] { a.edit([&](Project &q) { activePattern(q)->notes.erase(q.tracks[a.track].id); }); }, "eraser"});
+  a.openMenu("Piano roll", items);
+}
+
+void inputRoll(App &a, Btn b) {
+  Track *t = a.cur();
+  Pattern *pat = a.pat();
+  if (!t || !pat) return;
+  const bool pads = hasPads(t->type);
+  const double g = GRIDS[a.gridIdx];
+  const int cells = std::max(1, (int)std::ceil(partLength(*pat, t->id) / g));
+  const double t0 = a.rStep * g;
+  auto under = [&](Project &q) { return noteAt(activePattern(q)->notes[q.tracks[a.track].id], a.rRow, t0, t0 + g); };
+  // Hold X: Left / Right change the note's length, Up / Down its velocity.
+  if (a.held[X] && (b == Left || b == Right || b == Up || b == Down)) {
+    if (!noteAt(pat->notes[t->id], a.rRow, t0, t0 + g)) return a.say("No note here");
+    a.edit([&](Project &q) {
+      Note *n = under(q);
+      if (b == Left || b == Right) n->length = std::max(g / 2, n->length + (b == Right ? g : -g));
+      else n->vel = std::clamp(n->vel + (b == Up ? 0.05f : -0.05f), 0.05f, 1.0f);
+    }, b == Left || b == Right ? "len" : "vel");
+    Note *n = noteAt(a.pat()->notes[a.cur()->id], a.rRow, t0, t0 + g);
+    if (n && (b == Up || b == Down)) a.say("Velocity " + std::to_string(int(std::round(n->vel * 100))) + "%");
+    return;
+  }
+  switch (b) {
+    case Up:
+      a.rRow = std::min(pads ? PAD_BASE + 15 : 127, a.rRow + 1);
+      if (!a.audio.playing()) a.audio.preview(*t, a.rRow, 0.6f);
+      break;
+    case Down:
+      a.rRow = std::max(pads ? PAD_BASE : 0, a.rRow - 1);
+      if (!a.audio.playing()) a.audio.preview(*t, a.rRow, 0.6f);
+      break;
+    case Left: a.rStep = (a.rStep + cells - 1) % cells; break;
+    case Right: a.rStep = (a.rStep + 1) % cells; break;
+    case A: {
+      bool removed = false;
+      a.edit([&](Project &q) {
+        auto &v = activePattern(q)->notes[q.tracks[a.track].id];
+        for (auto it = v.begin(); it != v.end(); ++it)
+          if (it->pitch == a.rRow && it->tick < t0 + g && it->tick + it->length > t0) {
+            v.erase(it);
+            removed = true;
+            return;
+          }
+        v.push_back({t0, g, a.rRow, 0.85f});
+      });
+      if (!removed) a.audio.preview(*t, a.rRow);
+      if (pads) a.padSel[t->id] = a.rRow - PAD_BASE;
+      break;
+    }
+    case B:
+      a.edit([&](Project &q) {
+        auto &v = activePattern(q)->notes[q.tracks[a.track].id];
+        v.erase(std::remove_if(v.begin(), v.end(), [&](const Note &n) { return n.pitch == a.rRow && n.tick < t0 + g && n.tick + n.length > t0; }), v.end());
+      });
+      break;
+    case Y: rollMenu(a); break;
+    case L2:
+    case R2: {
+      const double tick = a.rStep * GRIDS[a.gridIdx];
+      a.gridIdx = std::clamp(a.gridIdx + (b == R2 ? 1 : -1), 0, 3);
+      a.rStep = (int)std::floor(tick / GRIDS[a.gridIdx]);
+      a.say(std::string("Grid ") + GRID_NAMES[a.gridIdx]);
+      break;
+    }
+    default: break;
+  }
+}

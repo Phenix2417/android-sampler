@@ -1,0 +1,657 @@
+// List pages: Song, Mixer, Sound (instrument), Project.
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+
+#include "app.h"
+
+static std::string fmt(const char *f, double v) {
+  char b[64];
+  std::snprintf(b, sizeof b, f, v);
+  return b;
+}
+static std::string pct(double v) { return fmt("%.0f%%", v * 100); }
+static std::string baseName(const std::string &path) {
+  auto s = path.find_last_of('/');
+  return s == std::string::npos ? path : path.substr(s + 1);
+}
+static float stepLog(float v, float lo, float hi, int d) {
+  const float k = std::log(hi / lo) / 100;
+  return std::clamp(v * std::exp(k * d), lo, hi);
+}
+static float stepLin(float v, float lo, float hi, int d, float step) { return std::clamp(v + d * step, lo, hi); }
+
+// ---------------------------------------------------------------------------------------------
+// Song: which patterns play, in what order.
+
+std::vector<Row> songRows(App &a) {
+  std::vector<Row> rows;
+  Project &p = a.p;
+  rows.push_back({"Playback", "", 2});
+  Row mode{"Plays", p.songMode ? "The song" : "Current pattern"};
+  mode.icon = "playlist-music";
+  mode.adjust = [&a](int) {
+    a.audio.setPosition(0);
+    a.edit([](Project &q) { q.songMode = !q.songMode; });
+  };
+  mode.press = [m = mode.adjust] { m(1); };
+  rows.push_back(mode);
+  Row loop{"Loop the song", p.loopOn ? "On" : "Off", 3};
+  loop.icon = "repeat";
+  loop.adjust = [&a](int) { a.edit([](Project &q) { q.loopOn = !q.loopOn; }); };
+  rows.push_back(loop);
+
+  rows.push_back({"Patterns  (A: edit · Y: options)", "", 2});
+  for (int i = 0; i < (int)p.patterns.size(); i++) {
+    const Pattern &pt = p.patterns[i];
+    Row r{pt.name, std::to_string(int(pt.length / BAR)) + (pt.length > BAR ? " bars" : " bar")};
+    r.icon = pt.id == p.activePattern ? "pencil" : "checkbox-blank-outline";
+    r.swatch = hex(RAINBOW[(i * 3 + 1) % 7]);
+    const std::string id = pt.id;
+    r.adjust = [&a, id](int d) {
+      a.edit([&](Project &q) {
+        for (auto &x : q.patterns)
+          if (x.id == id) {
+            x.length = std::clamp(x.length + (d > 0 ? BAR : -BAR), (double)BAR, 64.0 * BAR);
+            x.parts.clear();
+          }
+      }, "patlen" + id);
+    };
+    r.press = [&a, id] {
+      a.audio.setPosition(0);
+      a.edit([&](Project &q) { q.activePattern = id; });
+      a.say("Editing " + a.pat()->name);
+    };
+    r.more = [&a, id, i] {
+      a.openMenu(a.p.patterns[i].name,
+                 {{"Duplicate", [&a, id] {
+                     a.edit([&](Project &q) {
+                       for (size_t k = 0; k < q.patterns.size(); k++)
+                         if (q.patterns[k].id == id) {
+                           Pattern np = newPattern(q, &q.patterns[k]);
+                           q.patterns.insert(q.patterns.begin() + k + 1, np);
+                           q.activePattern = np.id;
+                           break;
+                         }
+                     });
+                   }, "content-copy"},
+                  {"Add to the song", [&a, id] { a.edit([&](Project &q) { q.song.push_back({id, 1}); }); }, "playlist-plus"},
+                  {"Delete", [&a, id] {
+                     if (a.p.patterns.size() <= 1) return a.say("Keep at least one pattern");
+                     a.edit([&](Project &q) {
+                       q.patterns.erase(std::remove_if(q.patterns.begin(), q.patterns.end(), [&](const Pattern &x) { return x.id == id; }), q.patterns.end());
+                       q.song.erase(std::remove_if(q.song.begin(), q.song.end(), [&](const SongStep &s) { return s.patternId == id; }), q.song.end());
+                       if (q.activePattern == id) q.activePattern = q.patterns[0].id;
+                     });
+                   }, "delete"}});
+    };
+    rows.push_back(r);
+  }
+  Row np{"New empty pattern", "", 1};
+  np.icon = "plus";
+  np.press = [&a] {
+    a.edit([](Project &q) {
+      Pattern x = newPattern(q, nullptr);
+      q.patterns.push_back(x);
+      q.activePattern = x.id;
+    });
+    a.say("Editing " + a.pat()->name);
+  };
+  rows.push_back(np);
+
+  rows.push_back({"Song order  (←/→ repeats · Y: options)", "", 2});
+  for (int i = 0; i < (int)p.song.size(); i++) {
+    std::string name = "?";
+    int pi = 0;
+    for (int k = 0; k < (int)p.patterns.size(); k++)
+      if (p.patterns[k].id == p.song[i].patternId) name = p.patterns[k].name, pi = k;
+    Row r{std::to_string(i + 1) + ".  " + name, "× " + std::to_string(p.song[i].repeats)};
+    r.swatch = hex(RAINBOW[(pi * 3 + 1) % 7]);
+    r.adjust = [&a, i](int d) { a.edit([&](Project &q) { q.song[i].repeats = std::clamp(q.song[i].repeats + (d > 0 ? 1 : -1), 1, 64); }, "rep" + std::to_string(i)); };
+    r.press = [&a, i] {
+      // Jump there.
+      double t = 0;
+      for (auto &s : songLayout(a.p))
+        if (s.step == i) { t = s.start; break; }
+      a.edit([&](Project &q) { q.activePattern = q.song[i].patternId; });
+      if (a.p.songMode) a.audio.setPosition(t);
+    };
+    r.more = [&a, i] {
+      std::vector<MenuItem> items;
+      for (auto &pt : a.p.patterns) {
+        const std::string pid = pt.id;
+        items.push_back({"Play " + pt.name + " here", [&a, i, pid] { a.edit([&](Project &q) { q.song[i].patternId = pid; }); }, "swap-horizontal"});
+      }
+      items.push_back({"Move up", [&a, i] { if (i > 0) a.edit([&](Project &q) { std::swap(q.song[i], q.song[i - 1]); }); }, "arrow-up"});
+      items.push_back({"Move down", [&a, i] { if (i + 1 < (int)a.p.song.size()) a.edit([&](Project &q) { std::swap(q.song[i], q.song[i + 1]); }); }, "arrow-down"});
+      items.push_back({"Remove from the song", [&a, i] { a.edit([&](Project &q) { q.song.erase(q.song.begin() + i); }); }, "delete"});
+      a.openMenu("Song step " + std::to_string(i + 1), items);
+    };
+    rows.push_back(r);
+  }
+  Row add{"Add " + (a.pat() ? a.pat()->name : std::string("pattern")) + " to the song", "", 1};
+  add.icon = "playlist-plus";
+  add.press = [&a] { a.edit([&](Project &q) { q.song.push_back({q.activePattern, 1}); }); };
+  rows.push_back(add);
+  return rows;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Mixer: strips for every track, the selected track's controls below.
+
+void drawMixerStrips(App &a, int x, int y, int w, int h) {
+  const int n = (int)a.p.tracks.size() + 1;
+  const int sw = std::min(84, (w - 20) / std::max(1, n));
+  for (int i = 0; i < n; i++) {
+    const bool master = i == n - 1;
+    const int sx = x + 10 + i * sw;
+    const bool sel = !master && i == a.track;
+    gfx::round(sx + 3, y + 6, sw - 6, h - 12, 8, sel ? C::raised : C::panel);
+    const float vol = master ? (float)a.p.masterVolume : a.p.tracks[i].volume;
+    const Color c = master ? C::text : hex(trackColor(i));
+    const int fh = h - 64;
+    gfx::round(sx + sw / 2 - 5, y + 16, 10, fh, 5, C::bg);
+    const int vh = int(fh * vol);
+    gfx::round(sx + sw / 2 - 5, y + 16 + fh - vh, 10, vh, 5, master ? C::dim : (a.p.tracks[i].mute ? C::line : c));
+    gfx::text(sx + sw / 2, y + h - 34, master ? "Master" : a.p.tracks[i].name, 12, sel ? C::text : C::dim, TCenter, true, sw - 8);
+    if (!master) {
+      const auto &t = a.p.tracks[i];
+      gfx::text(sx + sw / 2, y + h - 17, t.mute ? "M" : t.solo ? "S" : fmt("%.0f dB", vol > 0 ? 20 * std::log10(vol) : -60), 11, t.mute ? C::rec : t.solo ? C::good : C::dim, TCenter);
+    }
+    if (sel) gfx::roundFrame(sx + 3, y + 6, sw - 6, h - 12, 8, C::accent, 2);
+  }
+}
+
+std::vector<Row> mixerRows(App &a) {
+  std::vector<Row> rows;
+  Track *t = a.cur();
+  if (!t) return rows;
+  const int ti = a.track;
+  auto set = [&a, ti](const std::string &key, std::function<void(Track &)> fn) {
+    return [&a, ti, key, fn](int d) { (void)d; a.edit([&](Project &q) { fn(q.tracks[ti]); }, key); };
+  };
+  rows.push_back({t->name + "  (X / Y: track)", "", 2});
+  Row vol{"Volume", fmt("%.0f dB", t->volume > 0 ? 20 * std::log10(t->volume) : -60)};
+  vol.meter = t->volume;
+  vol.adjust = [&a, ti](int d) { a.edit([&](Project &q) { auto &v = q.tracks[ti].volume; v = std::clamp(v + d * 0.01f, 0.0f, 1.0f); }, "vol"); };
+  rows.push_back(vol);
+  Row pan{"Pan", std::abs(t->pan) < 0.01f ? "Centre" : fmt(t->pan < 0 ? "L %.0f" : "R %.0f", std::abs(t->pan) * 100)};
+  pan.meter = (t->pan + 1) / 2;
+  pan.adjust = [&a, ti](int d) { a.edit([&](Project &q) { auto &v = q.tracks[ti].pan; v = std::clamp(v + d * 0.02f, -1.0f, 1.0f); }, "pan"); };
+  rows.push_back(pan);
+  Row mute{"Mute", t->mute ? "On" : "Off", 3};
+  mute.adjust = [&a, ti](int) { a.edit([&](Project &q) { q.tracks[ti].mute = !q.tracks[ti].mute; }); };
+  rows.push_back(mute);
+  Row solo{"Solo", t->solo ? "On" : "Off", 3};
+  solo.adjust = [&a, ti](int) { a.edit([&](Project &q) { q.tracks[ti].solo = !q.tracks[ti].solo; }); };
+  rows.push_back(solo);
+
+  const Fx &f = t->fx;
+  rows.push_back({"Filter", "", 2});
+  Row fo{"Filter", f.filterOn ? "On" : "Off", 3};
+  fo.adjust = [&a, ti](int) { a.edit([&](Project &q) { q.tracks[ti].fx.filterOn = !q.tracks[ti].fx.filterOn; }); };
+  rows.push_back(fo);
+  static const char *FT[3] = {"Low-pass", "High-pass", "Band-pass"};
+  Row ft{"Type", FT[std::clamp(f.filterType, 0, 2)]};
+  ft.adjust = [&a, ti](int d) { a.edit([&](Project &q) { auto &v = q.tracks[ti].fx.filterType; v = (v + (d > 0 ? 1 : 2)) % 3; }); };
+  rows.push_back(ft);
+  Row fc{"Cutoff", f.cutoff >= 1000 ? fmt("%.1f kHz", f.cutoff / 1000) : fmt("%.0f Hz", f.cutoff)};
+  fc.meter = std::log(f.cutoff / 40) / std::log(18000.0f / 40);
+  fc.adjust = [&a, ti](int d) { a.edit([&](Project &q) { auto &v = q.tracks[ti].fx.cutoff; v = stepLog(v, 40, 18000, d); }, "cut"); };
+  rows.push_back(fc);
+  Row fr{"Resonance", pct(f.resonance)};
+  fr.meter = f.resonance;
+  fr.adjust = [&a, ti](int d) { a.edit([&](Project &q) { auto &v = q.tracks[ti].fx.resonance; v = stepLin(v, 0, 1, d, 0.01f); }, "res"); };
+  rows.push_back(fr);
+
+  rows.push_back({"Delay", "", 2});
+  Row dn{"Delay", f.delayOn ? "On" : "Off", 3};
+  dn.adjust = [&a, ti](int) { a.edit([&](Project &q) { q.tracks[ti].fx.delayOn = !q.tracks[ti].fx.delayOn; }); };
+  rows.push_back(dn);
+  static const float BEATS[] = {0.25f, 0.5f, 0.75f, 1, 1.5f, 2};
+  static const char *BEAT_NAMES[] = {"1/16", "1/8", "3/16 (dotted 1/8)", "1/4", "3/8", "1/2"};
+  int bi = 0;
+  for (int i = 0; i < 6; i++)
+    if (std::abs(BEATS[i] - f.delayBeats) < 0.01f) bi = i;
+  Row dt{"Time", BEAT_NAMES[bi]};
+  dt.adjust = [&a, ti, bi](int d) { a.edit([&](Project &q) { q.tracks[ti].fx.delayBeats = BEATS[std::clamp(bi + (d > 0 ? 1 : -1), 0, 5)]; }); };
+  rows.push_back(dt);
+  Row df{"Feedback", pct(f.delayFeedback)};
+  df.meter = f.delayFeedback / 0.95f;
+  df.adjust = [&a, ti](int d) { a.edit([&](Project &q) { auto &v = q.tracks[ti].fx.delayFeedback; v = stepLin(v, 0, 0.95f, d, 0.01f); }, "dfb"); };
+  rows.push_back(df);
+  Row dm{"Mix", pct(f.delayMix)};
+  dm.meter = f.delayMix;
+  dm.adjust = [&a, ti](int d) { a.edit([&](Project &q) { auto &v = q.tracks[ti].fx.delayMix; v = stepLin(v, 0, 1, d, 0.01f); }, "dmix"); };
+  rows.push_back(dm);
+
+  rows.push_back({"Reverb", "", 2});
+  Row rn{"Reverb", f.reverbOn ? "On" : "Off", 3};
+  rn.adjust = [&a, ti](int) { a.edit([&](Project &q) { q.tracks[ti].fx.reverbOn = !q.tracks[ti].fx.reverbOn; }); };
+  rows.push_back(rn);
+  Row rs{"Size", pct(f.reverbSize)};
+  rs.meter = f.reverbSize;
+  rs.adjust = [&a, ti](int d) { a.edit([&](Project &q) { auto &v = q.tracks[ti].fx.reverbSize; v = stepLin(v, 0, 1, d, 0.01f); }, "rsz"); };
+  rows.push_back(rs);
+  Row rm{"Mix", pct(f.reverbMix)};
+  rm.meter = f.reverbMix;
+  rm.adjust = [&a, ti](int d) { a.edit([&](Project &q) { auto &v = q.tracks[ti].fx.reverbMix; v = stepLin(v, 0, 1, d, 0.01f); }, "rmix"); };
+  rows.push_back(rm);
+
+  rows.push_back({"Master", "", 2});
+  Row mv{"Master volume", fmt("%.0f dB", a.p.masterVolume > 0 ? 20 * std::log10(a.p.masterVolume) : -60)};
+  mv.meter = (float)a.p.masterVolume;
+  mv.adjust = [&a](int d) { a.edit([&](Project &q) { q.masterVolume = std::clamp(q.masterVolume + d * 0.01, 0.0, 1.0); }, "mvol"); };
+  rows.push_back(mv);
+  (void)set;
+  return rows;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Sound: the selected track's instrument.
+
+static std::string synthValue(const SynthParamDef &d, float v) {
+  static const char *W[4] = {"Saw", "Square", "Triangle", "Sine"};
+  switch (d.kind) {
+    case 1: return W[std::clamp((int)v, 0, 3)];
+    case 2: return fmt("%+.0f st", v);
+    case 3: return fmt("%+.0f ct", v);
+    case 4: return fmt("%.0f", (1 - v) * 100) + "/" + fmt("%.0f", v * 100);
+    case 5: return v >= 1000 ? fmt("%.1f kHz", v / 1000) : fmt("%.0f Hz", v);
+    case 6: return pct(v);
+    case 7: return fmt("%.1f oct", v);
+    case 8: return v < 1 ? fmt("%.0f ms", v * 1000) : fmt("%.2f s", v);
+    default: return fmt("%.2f", v);
+  }
+}
+
+int soundHeaderHeight(App &a) {
+  Track *t = a.cur();
+  return t && hasPads(t->type) ? 120 : 0;
+}
+
+void drawSoundHeader(App &a, int x, int y, int w, int h) {
+  Track *t = a.cur();
+  if (!t || !hasPads(t->type) || h <= 0) return;
+  const int pad = a.pad();
+  const Pad &d = t->pads[pad];
+  gfx::round(x + 12, y + 8, w - 24, h - 16, 10, C::panel);
+  const SampleInfo info = a.audio.sampleInfo(t->slot, pad);
+  if (info.frames <= 0) {
+    gfx::text(x + w / 2, y + h / 2, padName(pad) + " is empty: load a sample below", 16, C::dim, TCenter);
+    return;
+  }
+  const int bx = x + 24, bw = w - 48, by = y + 18, bh = h - 36;
+  std::vector<float> pk;
+  a.audio.peaks(t->slot, pad, 0, info.frames, bw / 2, pk);
+  const double end = d.end < 0 ? info.frames : d.end;
+  const Color c = hex(RAINBOW[pad % 7]);
+  for (int i = 0; i < bw / 2; i++) {
+    const double f = double(i) / (bw / 2) * info.frames;
+    const bool in = f >= d.start && f <= end;
+    const int y0 = by + bh / 2 - int(pk[i * 2 + 1] * bh / 2), y1 = by + bh / 2 - int(pk[i * 2] * bh / 2);
+    gfx::rect(bx + i * 2, y0, 2, std::max(1, y1 - y0), in ? c : C::line);
+  }
+  const int sx = bx + int(d.start / info.frames * bw), ex = bx + int(end / info.frames * bw);
+  gfx::rect(sx, by, 2, bh, C::white);
+  gfx::rect(ex - 2, by, 2, bh, C::white);
+  gfx::text(x + w - 24, y + 22, fmt("%.2f s", (end - d.start) / info.sampleRate), 12, C::dim, TRight);
+}
+
+std::vector<Row> soundRows(App &a) {
+  std::vector<Row> rows;
+  Track *t = a.cur();
+  if (!t) return rows;
+  const int ti = a.track;
+  rows.push_back({t->name + "  (X / Y: track)", "", 2});
+
+  if (hasPads(t->type)) {
+    const int pad = a.pad();
+    const Pad &d = t->pads[pad];
+    Row pr{"Pad", padName(pad) + "  " + (d.label.empty() ? "Empty" : d.label)};
+    pr.swatch = d.label.empty() ? C::line : hex(RAINBOW[pad % 7]);
+    pr.adjust = [&a](int dd) { a.pad() = (a.pad() + (dd > 0 ? 1 : 15)) % 16; };
+    pr.press = [&a, ti] { a.audio.padDown(a.p.tracks[ti], a.pad()); a.audio.padUp(a.p.tracks[ti], a.pad()); };
+    rows.push_back(pr);
+    Row load{"Load a sample…", "", 1};
+    load.icon = "folder-open";
+    load.press = [&a, ti, pad] {
+      a.openBrowser("Sample for " + padName(pad), a.root + "/samples", {"wav", "mp3", "flac", "ogg"}, [&a, ti, pad](const std::string &file) {
+        std::vector<float> test;
+        int sr;
+        std::string err;
+        if (!Audio::decodeFile(file, test, sr, err)) return a.say(err);
+        a.edit([&](Project &q) {
+          Pad &x = q.tracks[ti].pads[pad];
+          std::string name = baseName(file);
+          x.label = name.substr(0, name.find_last_of('.'));
+          x.file = file;
+          x.start = 0, x.end = -1;
+          x.version++;
+        });
+        a.say("Loaded " + baseName(file));
+      });
+    };
+    rows.push_back(load);
+    Row kit{"Kit sound", d.file.empty() && !d.label.empty() ? d.label : "—"};
+    kit.icon = "grid";
+    kit.adjust = [&a, ti, pad](int dd) {
+      a.edit([&](Project &q) {
+        Pad &x = q.tracks[ti].pads[pad];
+        int k = -1;
+        for (int i = 0; i < 8; i++)
+          if (x.file.empty() && x.label == KIT_NAMES[i]) k = i;
+        k = k < 0 ? 0 : (k + (dd > 0 ? 1 : 7)) % 8;
+        x.label = KIT_NAMES[k], x.file.clear(), x.start = 0, x.end = -1, x.version++;
+      });
+    };
+    rows.push_back(kit);
+    if (!d.label.empty()) {
+      Row clr{"Clear the pad", "", 1};
+      clr.icon = "eraser";
+      clr.press = [&a, ti, pad] { a.edit([&](Project &q) { Pad &x = q.tracks[ti].pads[pad]; x = Pad(); x.version = 0; }); };
+      rows.push_back(clr);
+      rows.push_back({"Pad settings", "", 2});
+      auto padSet = [&a, ti, pad](const char *key, std::function<void(Pad &, int)> fn) {
+        return [&a, ti, pad, key, fn](int dd) { a.edit([&](Project &q) { fn(q.tracks[ti].pads[pad], dd); }, std::string(key) + std::to_string(pad)); };
+      };
+      Row g{"Level", pct(d.gain)};
+      g.meter = d.gain / 2;
+      g.adjust = padSet("gain", [](Pad &x, int dd) { x.gain = std::clamp(x.gain + dd * 0.01f, 0.0f, 2.0f); });
+      rows.push_back(g);
+      Row tu{"Tune", fmt("%+.0f st", d.pitch)};
+      tu.adjust = padSet("tune", [](Pad &x, int dd) { x.pitch = std::clamp(x.pitch + (dd > 0 ? 1.0f : -1.0f) * (std::abs(dd) >= 10 ? 12 : 1), -36.0f, 36.0f); });
+      rows.push_back(tu);
+      Row tl{"Time lock (tune keeps length)", d.timeLock ? "On" : "Off", 3};
+      tl.adjust = padSet("tl", [](Pad &x, int) { x.timeLock = !x.timeLock; });
+      rows.push_back(tl);
+      Row gate{"Play while held (gate)", d.gate ? "On" : "Off", 3};
+      gate.adjust = padSet("gate", [](Pad &x, int) { x.gate = !x.gate; });
+      rows.push_back(gate);
+      Row mono{"Retrigger cuts (mono)", d.mono ? "On" : "Off", 3};
+      mono.adjust = padSet("mono", [](Pad &x, int) { x.mono = !x.mono; });
+      rows.push_back(mono);
+      const SampleInfo info = a.audio.sampleInfo(t->slot, pad);
+      if (info.frames > 0) {
+        const double frames = (double)info.frames;
+        Row st{"Start", fmt("%.3f s", d.start / info.sampleRate)};
+        st.adjust = [&a, ti, pad, frames](int dd) {
+          a.edit([&](Project &q) {
+            Pad &x = q.tracks[ti].pads[pad];
+            const double end = x.end < 0 ? frames : x.end;
+            x.start = std::clamp(x.start + dd * frames / 200, 0.0, end - 64);
+          }, "start" + std::to_string(pad));
+        };
+        rows.push_back(st);
+        Row en{"End", fmt("%.3f s", (d.end < 0 ? frames : d.end) / info.sampleRate)};
+        en.adjust = [&a, ti, pad, frames](int dd) {
+          a.edit([&](Project &q) {
+            Pad &x = q.tracks[ti].pads[pad];
+            double end = x.end < 0 ? frames : x.end;
+            end = std::clamp(end + dd * frames / 200, x.start + 64, frames);
+            x.end = end >= frames ? -1 : end;
+          }, "end" + std::to_string(pad));
+        };
+        rows.push_back(en);
+        if (t->type == TrackType::Sampler) {
+          Row chop{"Chop into slices…", "", 1};
+          chop.icon = "content-cut";
+          chop.press = [&a, ti, pad, frames] {
+            std::vector<MenuItem> items;
+            for (int n : {2, 4, 8, 16}) {
+              items.push_back({"Chop into " + std::to_string(n) + " equal slices", [&a, ti, pad, frames, n] {
+                                 const int count = std::min(n, 16 - pad);
+                                 a.edit([&](Project &q) {
+                                   Track &tr = q.tracks[ti];
+                                   const Pad src = tr.pads[pad];
+                                   const double s0 = src.start, e0 = src.end < 0 ? frames : src.end;
+                                   for (int k = 0; k < count; k++) {
+                                     Pad &x = tr.pads[pad + k];
+                                     x = src;
+                                     x.label = src.label + " " + std::to_string(k + 1);
+                                     x.start = s0 + (e0 - s0) * k / count;
+                                     x.end = s0 + (e0 - s0) * (k + 1) / count;
+                                     x.version = src.version;
+                                   }
+                                 });
+                                 a.say("Slices on " + padName(pad) + "–" + padName(pad + count - 1));
+                               },
+                               "content-cut"});
+            }
+            a.openMenu("Chop " + padName(pad), items);
+          };
+          rows.push_back(chop);
+        }
+      }
+    }
+    return rows;
+  }
+
+  if (t->type == TrackType::Synth) {
+    int preset = -1;
+    for (int i = 0; i < (int)SYNTH_PRESETS.size(); i++)
+      if (SYNTH_PRESETS[i].values == t->synth) preset = i;
+    Row pr{"Preset", preset >= 0 ? SYNTH_PRESETS[preset].name : "Custom"};
+    pr.icon = "sine-wave";
+    pr.adjust = [&a, ti, preset](int d) {
+      const int n = (int)SYNTH_PRESETS.size();
+      const int k = ((preset < 0 ? 0 : preset) + (d > 0 ? 1 : n - 1)) % n;
+      a.edit([&](Project &q) { q.tracks[ti].synth = SYNTH_PRESETS[k].values; });
+      a.audio.preview(a.p.tracks[ti], 12 * (a.p.tracks[ti].keys.octave + 1), 0.8f);
+    };
+    rows.push_back(pr);
+    const char *group = "";
+    for (int i = 0; i < (int)SYNTH_PARAMS.size(); i++) {
+      const SynthParamDef &d = SYNTH_PARAMS[i];
+      if (std::string(group) != d.group) rows.push_back({d.group, "", 2}), group = d.group;
+      const float v = t->synth[i];
+      Row r{d.label, synthValue(d, v)};
+      if (d.kind != 1) r.meter = d.log ? std::log(v / d.min) / std::log(d.max / d.min) : (v - d.min) / (d.max - d.min);
+      r.adjust = [&a, ti, i](int dd) {
+        const SynthParamDef &p = SYNTH_PARAMS[i];
+        a.edit([&](Project &q) {
+          float &x = q.tracks[ti].synth[i];
+          if (p.kind == 1) x = float(((int)x + (dd > 0 ? 1 : 3)) % 4);
+          else if (p.kind == 2 || p.kind == 3) x = std::clamp(x + (dd > 0 ? 1.0f : -1.0f) * (std::abs(dd) >= 10 ? (p.kind == 2 ? 12 : 10) : 1), p.min, p.max);
+          else if (p.log) x = stepLog(x, p.min, p.max, dd);
+          else x = stepLin(x, p.min, p.max, dd, (p.max - p.min) / 100);
+        }, "syn" + std::to_string(i));
+      };
+      rows.push_back(r);
+    }
+  }
+
+  if (t->type == TrackType::SoundFont) {
+    Row load{"SoundFont file", t->sfFile.empty() ? "Choose…" : baseName(t->sfFile), 1};
+    load.icon = "folder-open";
+    load.press = [&a, ti] {
+      a.openBrowser("SoundFont (.sf2 / .sf3)", a.root + "/soundfonts", {"sf2", "sf3"}, [&a, ti](const std::string &file) {
+        a.edit([&](Project &q) { q.tracks[ti].sfFile = file, q.tracks[ti].sfPreset = 0; });
+        if (a.p.tracks[ti].sfPresetNames.empty()) a.say(a.audio.lastError.empty() ? "No instruments in this file" : a.audio.lastError);
+        else a.say(std::to_string(a.p.tracks[ti].sfPresetNames.size()) + " instruments");
+      });
+    };
+    rows.push_back(load);
+    const auto &names = t->sfPresetNames;
+    if (!names.empty()) {
+      Row pr{"Instrument", std::to_string(t->sfPreset + 1) + ". " + names[std::clamp(t->sfPreset, 0, (int)names.size() - 1)]};
+      pr.icon = "piano";
+      pr.adjust = [&a, ti](int d) {
+        const int n = (int)a.p.tracks[ti].sfPresetNames.size();
+        a.edit([&](Project &q) { auto &v = q.tracks[ti].sfPreset; v = ((v + d) % n + n) % n; }, "sfp");
+        a.audio.preview(a.p.tracks[ti], 12 * (a.p.tracks[ti].keys.octave + 1), 0.8f);
+      };
+      pr.press = [&a, ti] {
+        std::vector<MenuItem> items;
+        const auto &nm = a.p.tracks[ti].sfPresetNames;
+        for (int i = 0; i < (int)nm.size(); i++)
+          items.push_back({std::to_string(i + 1) + ". " + nm[i], [&a, ti, i] { a.edit([&](Project &q) { q.tracks[ti].sfPreset = i; }); },
+                           i == a.p.tracks[ti].sfPreset ? "check" : ""});
+        a.openMenu("Instruments", items);
+        a.menuSel = a.p.tracks[ti].sfPreset;
+      };
+      rows.push_back(pr);
+    }
+  }
+
+  // Keys (synth and SoundFont tracks): what the 8 buttons play on the Pads page.
+  const Keys &k = t->keys;
+  rows.push_back({"Keys (the 8 buttons on the Pads page)", "", 2});
+  auto keySet = [&a, ti](const char *key, std::function<void(Keys &, int)> fn) {
+    return [&a, ti, key, fn](int d) { a.edit([&](Project &q) { fn(q.tracks[ti].keys, d); }, key); };
+  };
+  static const char *ROOTS[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
+  Row sc{"Scale", SCALES[k.scale].name};
+  sc.adjust = keySet("scale", [](Keys &x, int d) { const int n = (int)SCALES.size(); x.scale = (x.scale + (d > 0 ? 1 : n - 1)) % n; });
+  rows.push_back(sc);
+  Row ro{"Key", ROOTS[k.root]};
+  ro.adjust = keySet("root", [](Keys &x, int d) { x.root = (x.root + (d > 0 ? 1 : 11)) % 12; });
+  rows.push_back(ro);
+  static const char *CH[3] = {"Off (single notes)", "Triads", "7th chords"};
+  Row ch{"Chords", CH[k.chord]};
+  ch.adjust = keySet("chord", [](Keys &x, int d) { x.chord = (x.chord + (d > 0 ? 1 : 2)) % 3; });
+  rows.push_back(ch);
+  Row ar{"Arpeggiator", ARP_NAMES[k.arp]};
+  ar.adjust = keySet("arp", [](Keys &x, int d) { x.arp = (x.arp + (d > 0 ? 1 : 4)) % 5; });
+  rows.push_back(ar);
+  if (k.arp) {
+    Row rate{"Arp rate", ARP_RATES[k.arpRate]};
+    rate.adjust = keySet("arpRate", [](Keys &x, int d) { x.arpRate = (x.arpRate + (d > 0 ? 1 : 4)) % 5; });
+    rows.push_back(rate);
+  }
+  Row oc{"Octave", "C" + std::to_string(k.octave)};
+  oc.adjust = keySet("oct", [](Keys &x, int d) { x.octave = std::clamp(x.octave + (d > 0 ? 1 : -1), 0, 8); });
+  rows.push_back(oc);
+  return rows;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Project: tempo, files, settings.
+
+std::vector<Row> projectRows(App &a) {
+  std::vector<Row> rows;
+  Project &p = a.p;
+  rows.push_back({p.name, "", 2});
+  Row bpm{"Tempo", fmt("%.0f BPM", p.bpm)};
+  bpm.icon = "metronome";
+  bpm.adjust = [&a](int d) { a.edit([&](Project &q) { q.bpm = std::clamp(std::round(q.bpm) + d, 40.0, 300.0); }, "bpm"); };
+  rows.push_back(bpm);
+  Row met{"Metronome", p.metronome ? "On" : "Off", 3};
+  met.icon = "metronome-tick";
+  met.adjust = [&a](int) { a.edit([](Project &q) { q.metronome = !q.metronome; }); };
+  rows.push_back(met);
+  Row qz{"Snap recorded notes to 1/16", p.quantizeRecording ? "On" : "Off", 3};
+  qz.icon = "magnet";
+  qz.adjust = [&a](int) { a.edit([](Project &q) { q.quantizeRecording = !q.quantizeRecording; }); };
+  rows.push_back(qz);
+
+  rows.push_back({"Files (saved automatically)", "", 2});
+  Row sv{"Save now", baseName(a.projectFile.empty() ? "not saved yet" : a.projectFile), 1};
+  sv.icon = "content-save";
+  sv.press = [&a] { a.save(); a.say("Saved"); };
+  rows.push_back(sv);
+  Row op{"Open a project…", "", 1};
+  op.icon = "folder-open";
+  op.press = [&a] {
+    std::vector<MenuItem> items;
+    for (auto &f : a.projectFiles())
+      items.push_back({baseName(f).substr(0, baseName(f).size() - 5), [&a, f] {
+                         if (a.dirty) a.save();
+                         if (a.load(f)) a.say("Opened " + a.p.name);
+                         else a.say("Can't open that file");
+                       },
+                       f == a.projectFile ? "check" : "file-music"});
+    if (items.empty()) return a.say("No saved projects yet");
+    a.openMenu("Open", items);
+  };
+  rows.push_back(op);
+  auto freshName = [&a] {
+    int n = (int)a.projectFiles().size() + 1;
+    for (;; n++) {
+      const std::string name = "Project " + std::to_string(n);
+      bool used = false;
+      for (auto &f : a.projectFiles())
+        if (baseName(f) == name + ".json") used = true;
+      if (!used) return name;
+    }
+  };
+  Row nw{"New project…", "", 1};
+  nw.icon = "file-plus";
+  nw.press = [&a, freshName] {
+    a.openMenu("New project", {{"Empty (one drum track)", [&a, freshName] {
+                                  if (a.dirty) a.save();
+                                  Project q;
+                                  q.name = freshName();
+                                  q.tracks.push_back(newTrack(q, TrackType::Drum));
+                                  Pattern x = newPattern(q, nullptr);
+                                  q.patterns.push_back(x);
+                                  q.activePattern = x.id;
+                                  q.song.push_back({x.id, 1});
+                                  a.audio.stop();
+                                  a.p = q, a.projectFile.clear(), a.undo.clear(), a.redo.clear(), a.track = 0;
+                                  a.audio.sync(a.p);
+                                  a.save();
+                                }, "file-outline"},
+                               {"Starter beat", [&a, freshName] {
+                                  if (a.dirty) a.save();
+                                  Project q = initialProject();
+                                  q.name = freshName();
+                                  a.audio.stop();
+                                  a.p = q, a.projectFile.clear(), a.undo.clear(), a.redo.clear(), a.track = 0;
+                                  a.audio.sync(a.p);
+                                  a.save();
+                                }, "music"}});
+  };
+  rows.push_back(nw);
+  Row cp{"Save a copy", "", 1};
+  cp.icon = "content-copy";
+  cp.press = [&a, freshName] {
+    a.p.name = freshName();
+    a.projectFile.clear();
+    a.save();
+    a.say("Saved as " + a.p.name);
+  };
+  rows.push_back(cp);
+  Row del{"Delete this project…", "", 1};
+  del.icon = "delete";
+  del.press = [&a] {
+    a.openMenu("Delete " + a.p.name + "?", {{"Keep it", [] {}, "close"},
+                                            {"Delete", [&a] {
+                                               if (!a.projectFile.empty()) std::remove(a.projectFile.c_str());
+                                               a.projectFile.clear();
+                                               a.p = initialProject();
+                                               a.p.name = "Untitled";
+                                               a.undo.clear(), a.redo.clear(), a.track = 0;
+                                               a.audio.sync(a.p);
+                                               a.dirty = false;
+                                               a.say("Deleted");
+                                             }, "delete"}});
+  };
+  rows.push_back(del);
+
+  rows.push_back({"Controls", "", 2});
+  Row sw{"Swap A and B", a.swapAB ? "On" : "Off", 3};
+  sw.icon = "swap-horizontal";
+  sw.adjust = [&a](int) { a.swapAB = !a.swapAB; a.say(a.swapAB ? "A and B swapped" : "A and B normal"); };
+  rows.push_back(sw);
+  Row help{"Buttons…", "", 1};
+  help.icon = "gamepad-variant";
+  help.press = [&a] {
+    a.openMenu("Buttons", {{"L1 / R1: previous / next page", [] {}, ""},
+                           {"START: play / stop", [] {}, ""},
+                           {"SELECT + B: stop, back to the start", [] {}, ""},
+                           {"SELECT + X: record", [] {}, ""},
+                           {"SELECT + L1 / R1: undo / redo", [] {}, ""},
+                           {"SELECT + ←/→: previous / next track", [] {}, ""},
+                           {"SELECT + ↑/↓: tempo", [] {}, ""},
+                           {"SELECT + L2 / R2: previous / next pattern", [] {}, ""},
+                           {"SELECT + Y: loop on / off", [] {}, ""},
+                           {"MENU: save and quit", [] {}, ""}});
+  };
+  rows.push_back(help);
+  Row q{"Save and quit", "", 1};
+  q.icon = "exit-to-app";
+  q.press = [&a] { a.quit = true; };
+  rows.push_back(q);
+  return rows;
+}

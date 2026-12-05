@@ -1,0 +1,496 @@
+// Groovebox for PortMaster: the phone app's sequencer and sound engine, driven by the buttons.
+#include <SDL.h>
+#include <sys/stat.h>
+
+#include <algorithm>
+#include <csignal>
+#include <cstdio>
+#include <cstdlib>
+#include <fstream>
+#include <sstream>
+#include <string>
+#include <vector>
+
+#include "app.h"
+
+static App app;
+static volatile sig_atomic_t gotSignal = 0;
+
+static const char *PAGE_NAMES[PAGE_COUNT] = {"Tracks", "Piano roll", "Song", "Pads", "Mixer", "Sound", "Project"};
+static const char *PAGE_ICONS[PAGE_COUNT] = {"view-agenda-outline", "piano", "playlist-music", "grid", "tune-vertical", "knob", "cog"};
+
+// ---------------------------------------------------------------------------------------------
+// Drawing the frame around the pages
+
+static void drawTop(int W) {
+  App &a = app;
+  gfx::rect(0, 0, W, 56, C::panel);
+  const bool rec = a.audio.recording(), play = a.audio.playing();
+  gfx::round(12, 10, 44, 36, 10, rec ? C::rec : play ? C::good : C::raised);
+  gfx::icon(rec ? "record" : play ? "play" : "stop", 34, 28, 24, rec || play ? C::black : C::text);
+  gfx::text(70, 28, formatPosition(a.audio.position()), 24, C::text, TLeft, true);
+  gfx::text(206, 28, std::to_string((int)std::round(a.p.bpm)), 22, C::text, TLeft, true);
+  gfx::text(206 + gfx::textWidth(std::to_string((int)std::round(a.p.bpm)), 22, true) + 6, 30, "BPM", 13, C::dim, TLeft, true);
+  gfx::round(300, 14, 62, 28, 8, a.p.songMode ? C::accentDim : C::raised);
+  gfx::text(331, 28, a.p.songMode ? "SONG" : "PAT", 14, a.p.songMode ? C::accent : C::text, TCenter, true);
+  if (a.p.metronome) gfx::icon("metronome", 382, 28, 22, C::text);
+  gfx::text(404, 28, a.pat() ? a.pat()->name : "", 17, C::text, TLeft, true, 140);
+  if (Track *t = a.cur()) {
+    gfx::round(W - 186, 12, 174, 32, 9, C::raised);
+    gfx::round(W - 180, 20, 8, 16, 3, hex(trackColor(a.track)));
+    gfx::text(W - 164, 28, t->name, 16, C::text, TLeft, true, 148);
+  }
+}
+
+static void drawTabs(int W) {
+  App &a = app;
+  const int y = 56, h = 52;
+  gfx::rect(0, y, W, h, C::bg);
+  gfx::rect(0, y + h - 1, W, 1, C::line);
+  drawButton(L1, 26, y + h / 2, 30, C::dim);
+  drawButton(R1, W - 26, y + h / 2, 30, C::dim);
+  const int tw = (W - 104) / PAGE_COUNT;
+  for (int i = 0; i < PAGE_COUNT; i++) {
+    const int tx = 52 + i * tw;
+    const bool on = i == a.page;
+    if (on) gfx::rect(tx + 6, y + h - 4, tw - 12, 3, C::accent);
+    gfx::icon(PAGE_ICONS[i], tx + tw / 2, y + 17, 22, on ? C::text : C::dim);
+    gfx::text(tx + tw / 2, y + 39, PAGE_NAMES[i], 11, on ? C::text : C::dim, TCenter, true, tw - 4);
+  }
+}
+
+static std::vector<std::pair<Btn, std::string>> hints() {
+  App &a = app;
+  if (!a.menu.empty()) return {{A, "Choose"}, {B, "Close"}};
+  if (a.browsing) return {{A, "Open / load"}, {B, "Up a folder"}, {Start, "Close"}};
+  if (a.held[Select])
+    return {{B, "To start"}, {X, "Record"}, {L1, "Undo"}, {R1, "Redo"}, {Left, "Track"}, {Up, "Tempo"}, {R2, "Pattern"}, {Y, "Metronome"}};
+  Track *t = a.cur();
+  switch (a.page) {
+    case PTracks: return {{A, "Step on/off"}, {B, "Clear step"}, {X, "Mute"}, {Y, "Track menu"}, {R2, t && hasPads(t->type) ? "Sound" : "Note"}, {Select, "More"}};
+    case PRoll: return {{A, "Note on/off"}, {B, "Delete"}, {X, "Hold: length / velocity"}, {Y, "Menu"}, {R2, "Grid"}};
+    case PPads: return {{A, "Play"}, {R2, t && hasPads(t->type) ? "Bank" : "Octave"}, {Start, "Play/stop"}, {Select, "+X Record"}};
+    case PMixer:
+    case PSound: return {{Left, "Change"}, {R2, "Faster"}, {A, "Choose"}, {X, "Prev track"}, {Y, "Next track"}};
+    case PSong: return {{A, "Choose"}, {Left, "Change"}, {Y, "Options"}, {Start, "Play/stop"}};
+    default: return {{A, "Choose"}, {Left, "Change"}, {Start, "Play/stop"}};
+  }
+}
+
+static void drawHints(int W, int H) {
+  const int y = H - 40;
+  gfx::rect(0, y, W, 40, C::panel);
+  int x = 14;
+  for (auto &h : hints()) {
+    const int tw = gfx::textWidth(h.second, 14);
+    const int bw = h.first >= L1 ? gfx::textWidth(h.first == Select ? "SEL" : h.first == Start ? "START" : "L1", 13, true) + 14 : 24;
+    if (x + bw + tw + 20 > W) break;
+    drawButton(h.first, x + bw / 2, y + 20, h.first >= L1 ? 26 : 24, C::text);
+    gfx::text(x + bw + 6, y + 20, h.second, 14, C::dim);
+    x += bw + tw + 24;
+  }
+}
+
+static void drawMenu(int W, int H) {
+  App &a = app;
+  gfx::rect(0, 0, W, H, alpha(C::black, 150));
+  const int n = (int)a.menu.size();
+  const int rh = 46, mw = std::min(W - 60, 560);
+  const int visible = std::min(n, (H - 200) / rh);
+  const int mh = visible * rh + 70;
+  const int mx = (W - mw) / 2, my = (H - mh) / 2;
+  gfx::round(mx, my, mw, mh, 16, C::panel);
+  gfx::text(mx + 24, my + 30, a.menuTitle, 19, C::text, TLeft, true, mw - 48);
+  a.menuSel = std::clamp(a.menuSel, 0, n - 1);
+  const int first = std::clamp(a.menuSel - visible / 2, 0, std::max(0, n - visible));
+  for (int i = first; i < first + visible; i++) {
+    const int ry = my + 56 + (i - first) * rh;
+    const bool on = i == a.menuSel;
+    if (on) gfx::round(mx + 12, ry, mw - 24, rh - 4, 10, C::raised), gfx::roundFrame(mx + 12, ry, mw - 24, rh - 4, 10, C::accent, 2);
+    int lx = mx + 30;
+    if (!a.menu[i].icon.empty()) gfx::icon(a.menu[i].icon, lx + 10, ry + rh / 2 - 2, 20, on ? C::text : C::dim), lx += 32;
+    gfx::text(lx, ry + rh / 2 - 2, a.menu[i].label, 17, C::text, TLeft, false, mw - (lx - mx) - 24);
+  }
+}
+
+static void drawBrowser(int x, int y, int w, int h) {
+  App &a = app;
+  gfx::rect(x, y, w, h, C::bg);
+  gfx::text(x + 20, y + 24, a.browseTitle, 18, C::text, TLeft, true);
+  gfx::text(x + w - 20, y + 24, a.browseDir, 13, C::dim, TRight, false, w / 2);
+  const int rh = 44, top = y + 50;
+  const int visible = (h - 60) / rh;
+  const int n = (int)a.browseItems.size();
+  if (n <= 1) {
+    gfx::text(x + w / 2, y + h / 2, "No files here. Copy them into this folder on the SD card:", 15, C::dim, TCenter);
+    gfx::text(x + w / 2, y + h / 2 + 26, a.browseDir, 14, C::text, TCenter, true, w - 40);
+  }
+  const int first = std::clamp(a.browseSel - visible / 2, 0, std::max(0, n - visible));
+  for (int i = first; i < n && i < first + visible; i++) {
+    const int ry = top + (i - first) * rh;
+    const bool on = i == a.browseSel;
+    if (on) gfx::round(x + 12, ry, w - 24, rh - 4, 10, C::raised), gfx::roundFrame(x + 12, ry, w - 24, rh - 4, 10, C::accent, 2);
+    const auto &it = a.browseItems[i];
+    gfx::icon(it.first == ".." ? "arrow-up" : it.second ? "folder" : "file-music", x + 40, ry + rh / 2 - 2, 22, it.second ? C::accent : C::text);
+    gfx::text(x + 64, ry + rh / 2 - 2, it.first == ".." ? "Up a folder" : it.first, 17, C::text, TLeft, false, w - 100);
+  }
+}
+
+static void draw(int W, int H) {
+  App &a = app;
+  gfx::rect(0, 0, W, H, C::bg);
+  drawTop(W);
+  drawTabs(W);
+  const int y = 108, h = H - 108 - 40;
+  switch (a.page) {
+    case PTracks: drawTracks(a, 0, y, W, h); break;
+    case PRoll: drawRoll(a, 0, y, W, h); break;
+    case PPads: drawPads(a, 0, y, W, h); break;
+    case PSong: drawList(a, PSong, songRows(a), 0, y + 6, W, h - 6); break;
+    case PMixer: {
+      const int sh = 170;
+      drawMixerStrips(a, 0, y + 4, W, sh);
+      drawList(a, PMixer, mixerRows(a), 0, y + sh + 6, W, h - sh - 6);
+      break;
+    }
+    case PSound: {
+      const int sh = soundHeaderHeight(a);
+      drawSoundHeader(a, 0, y, W, sh);
+      drawList(a, PSound, soundRows(a), 0, y + sh + 4, W, h - sh - 4);
+      break;
+    }
+    case PProject: drawList(a, PProject, projectRows(a), 0, y + 6, W, h - 6); break;
+  }
+  if (a.browsing) drawBrowser(0, y, W, h);
+  drawHints(W, H);
+  if (!a.menu.empty()) drawMenu(W, H);
+  if (!a.toast.empty() && SDL_TICKS_PASSED(a.toastUntil, SDL_GetTicks()) == 0) {
+    const int tw = gfx::textWidth(a.toast, 17, true) + 40;
+    gfx::round((W - tw) / 2, H - 100, tw, 44, 22, C::text);
+    gfx::text(W / 2, H - 78, a.toast, 17, C::bg, TCenter, true);
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Input
+
+static void press(Btn b) {
+  App &a = app;
+  if (!a.menu.empty()) {
+    const int n = (int)a.menu.size();
+    if (b == Up) a.menuSel = (a.menuSel + n - 1) % n;
+    else if (b == Down) a.menuSel = (a.menuSel + 1) % n;
+    else if (b == L2) a.menuSel = std::max(0, a.menuSel - 8);
+    else if (b == R2) a.menuSel = std::min(n - 1, a.menuSel + 8);
+    else if (b == A) {
+      auto fn = a.menu[a.menuSel].fn;
+      a.menu.clear();
+      if (fn) fn();
+    } else if (b == B) a.menu.clear();
+    return;
+  }
+  if (a.browsing) {
+    const int n = (int)a.browseItems.size();
+    if (b == Up && n) a.browseSel = (a.browseSel + n - 1) % n;
+    else if (b == Down && n) a.browseSel = (a.browseSel + 1) % n;
+    else if (b == L2) a.browseSel = std::max(0, a.browseSel - 8);
+    else if (b == R2) a.browseSel = std::min(std::max(0, n - 1), a.browseSel + 8);
+    else if (b == B || (b == A && n && a.browseItems[a.browseSel].first == "..")) {
+      if (b == B && a.browseItems.empty()) { a.browsing = false; return; }
+      const auto s = a.browseDir.find_last_of('/');
+      if (s == std::string::npos || s == 0) { a.browsing = false; return; }
+      a.browseDir = a.browseDir.substr(0, s);
+      a.browseSel = 0;
+      a.scanBrowser();
+    } else if (b == A && n) {
+      const auto it = a.browseItems[a.browseSel];
+      if (it.second) {
+        a.browseDir += "/" + it.first;
+        a.browseSel = 0;
+        a.scanBrowser();
+      } else {
+        a.browsing = false;
+        a.browsePick(a.browseDir + "/" + it.first);
+      }
+    } else if (b == Start) a.browsing = false;
+    else if (b == X && n && !a.browseItems[a.browseSel].second) {
+      // Hear a sample before loading it.
+      std::vector<float> pcm;
+      int sr;
+      std::string err;
+      (void)pcm, (void)sr, (void)err;
+    }
+    return;
+  }
+  if (a.held[Select] && b != Select) {
+    switch (b) {
+      case B: a.audio.stop(); a.audio.setPosition(0); break;
+      case X: a.toggleRecord(); break;
+      case L1: a.doUndo(); break;
+      case R1: a.doRedo(); break;
+      case Left: a.selectTrack(a.track - 1); break;
+      case Right: a.selectTrack(a.track + 1); break;
+      case Up: a.edit([](Project &q) { q.bpm = std::min(300.0, std::round(q.bpm) + 1); }, "bpm"); break;
+      case Down: a.edit([](Project &q) { q.bpm = std::max(40.0, std::round(q.bpm) - 1); }, "bpm"); break;
+      case L2:
+      case R2: {
+        const int n = (int)a.p.patterns.size();
+        int i = 0;
+        for (int k = 0; k < n; k++)
+          if (a.p.patterns[k].id == a.p.activePattern) i = k;
+        i = (i + (b == R2 ? 1 : n - 1)) % n;
+        a.edit([&](Project &q) { q.activePattern = q.patterns[i].id; });
+        a.say("Editing " + a.pat()->name);
+        break;
+      }
+      case Y: a.edit([](Project &q) { q.metronome = !q.metronome; }); a.say(a.p.metronome ? "Metronome on" : "Metronome off"); break;
+      default: break;
+    }
+    return;
+  }
+  if (b == Start) return a.togglePlay();
+  if (b == Guide) { a.quit = true; return; }
+  if (b == L1 || b == R1) {
+    if (a.page == PPads) a.audio.allOff();
+    a.page = (a.page + (b == R1 ? 1 : PAGE_COUNT - 1)) % PAGE_COUNT;
+    if (a.page == PRoll) a.focusRoll();
+    return;
+  }
+  if ((a.page == PMixer || a.page == PSound) && (b == X || b == Y)) return a.selectTrack(a.track + (b == Y ? 1 : -1));
+  switch (a.page) {
+    case PTracks: inputTracks(a, b); break;
+    case PRoll: inputRoll(a, b); break;
+    case PPads: inputPads(a, b, true); break;
+    case PSong: inputList(a, PSong, songRows(a), b); break;
+    case PMixer: inputList(a, PMixer, mixerRows(a), b); break;
+    case PSound: inputList(a, PSound, soundRows(a), b); break;
+    case PProject: inputList(a, PProject, projectRows(a), b); break;
+  }
+}
+
+static void release(Btn b) {
+  App &a = app;
+  if (a.page == PPads && a.menu.empty() && !a.browsing && !(a.held[Select] && b != Select)) inputPads(a, b, false);
+}
+
+// Held buttons repeat (moving through steps and lists), except on the Pads page.
+static unsigned downAt[BTN_COUNT], lastRepeat[BTN_COUNT];
+static void setButton(Btn b, bool down) {
+  App &a = app;
+  if (b == A && a.swapAB) b = B;
+  else if (b == B && a.swapAB) b = A;
+  if (a.held[b] == down) return;
+  a.held[b] = down;
+  if (down) {
+    downAt[b] = lastRepeat[b] = SDL_GetTicks();
+    press(b);
+  } else release(b);
+}
+static void repeatButtons() {
+  App &a = app;
+  if (a.page == PPads && a.menu.empty() && !a.browsing && !a.held[Select]) return;
+  const unsigned now = SDL_GetTicks();
+  for (Btn b : {Up, Down, Left, Right, L2, R2}) {
+    if (!a.held[b] || now - downAt[b] < 320) continue;
+    if (now - lastRepeat[b] >= 55) {
+      lastRepeat[b] = now;
+      press(b);
+    }
+  }
+}
+
+static Btn fromController(int button) {
+  switch (button) {
+    case SDL_CONTROLLER_BUTTON_A: return A;
+    case SDL_CONTROLLER_BUTTON_B: return B;
+    case SDL_CONTROLLER_BUTTON_X: return X;
+    case SDL_CONTROLLER_BUTTON_Y: return Y;
+    case SDL_CONTROLLER_BUTTON_LEFTSHOULDER: return L1;
+    case SDL_CONTROLLER_BUTTON_RIGHTSHOULDER: return R1;
+    case SDL_CONTROLLER_BUTTON_BACK: return Select;
+    case SDL_CONTROLLER_BUTTON_START: return Start;
+    case SDL_CONTROLLER_BUTTON_GUIDE: return Guide;
+    case SDL_CONTROLLER_BUTTON_LEFTSTICK: return L3;
+    case SDL_CONTROLLER_BUTTON_RIGHTSTICK: return R3;
+    case SDL_CONTROLLER_BUTTON_DPAD_UP: return Up;
+    case SDL_CONTROLLER_BUTTON_DPAD_DOWN: return Down;
+    case SDL_CONTROLLER_BUTTON_DPAD_LEFT: return Left;
+    case SDL_CONTROLLER_BUTTON_DPAD_RIGHT: return Right;
+    default: return BTN_COUNT;
+  }
+}
+static Btn fromKey(SDL_Keycode k) {
+  switch (k) {
+    case SDLK_UP: return Up;
+    case SDLK_DOWN: return Down;
+    case SDLK_LEFT: return Left;
+    case SDLK_RIGHT: return Right;
+    case SDLK_x: return A;
+    case SDLK_z: return B;
+    case SDLK_a: return X;
+    case SDLK_s: return Y;
+    case SDLK_q: return L1;
+    case SDLK_w: return R1;
+    case SDLK_1: return L2;
+    case SDLK_2: return R2;
+    case SDLK_RETURN: return Start;
+    case SDLK_RSHIFT:
+    case SDLK_BACKSPACE: return Select;
+    case SDLK_ESCAPE: return Guide;
+    default: return BTN_COUNT;
+  }
+}
+
+// Analog stick as a D-pad, analog triggers as L2 / R2.
+static bool axisDir[6];
+static void axis(int which, int value) {
+  auto set = [](int i, Btn b, bool on) {
+    if (axisDir[i] == on) return;
+    axisDir[i] = on;
+    setButton(b, on);
+  };
+  if (which == SDL_CONTROLLER_AXIS_LEFTX) set(0, Left, value < -20000), set(1, Right, value > 20000);
+  else if (which == SDL_CONTROLLER_AXIS_LEFTY) set(2, Up, value < -20000), set(3, Down, value > 20000);
+  else if (which == SDL_CONTROLLER_AXIS_TRIGGERLEFT) set(4, L2, value > 16000);
+  else if (which == SDL_CONTROLLER_AXIS_TRIGGERRIGHT) set(5, R2, value > 16000);
+}
+
+static Btn byName(const std::string &s) {
+  static const char *n[] = {"up", "down", "left", "right", "a", "b", "x", "y", "l1", "r1", "l2", "r2", "select", "start", "l3", "r3", "menu"};
+  for (int i = 0; i < BTN_COUNT; i++)
+    if (s == n[i]) return (Btn)i;
+  return BTN_COUNT;
+}
+
+static std::string readFile(const std::string &f) {
+  std::ifstream in(f);
+  std::stringstream ss;
+  ss << in.rdbuf();
+  return ss.str();
+}
+
+int main(int argc, char **argv) {
+  std::signal(SIGTERM, [](int) { gotSignal = 1; });
+  std::signal(SIGINT, [](int) { gotSignal = 1; });
+  const char *home = std::getenv("GROOVEBOX_HOME");
+  char cwd[1024] = ".";
+  if (!home && getcwd(cwd, sizeof cwd)) home = cwd;
+  app.root = home ? home : ".";
+  for (auto d : {"/projects", "/samples", "/soundfonts", "/conf"}) mkdir((app.root + d).c_str(), 0755);
+
+  if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMECONTROLLER) != 0) {
+    std::fprintf(stderr, "SDL_Init: %s\n", SDL_GetError());
+    return 1;
+  }
+  int W = 720, H = 720;
+  Uint32 flags = SDL_WINDOW_SHOWN;
+  const char *ww = std::getenv("GB_W"), *wh = std::getenv("GB_H");
+  if (ww && wh) W = std::atoi(ww), H = std::atoi(wh);
+  else flags |= SDL_WINDOW_FULLSCREEN_DESKTOP;
+  SDL_Window *win = SDL_CreateWindow("Groovebox", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, W, H, flags);
+  if (!win) {
+    std::fprintf(stderr, "window: %s\n", SDL_GetError());
+    return 1;
+  }
+  SDL_Renderer *ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
+  if (!ren) ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE);
+  int ow, oh;
+  SDL_GetRendererOutputSize(ren, &ow, &oh);
+  // Laid out for 720 pixels of height; wider screens get more width.
+  H = 720;
+  W = std::max(720, ow * 720 / std::max(1, oh));
+  SDL_RenderSetLogicalSize(ren, W, H);
+  SDL_ShowCursor(SDL_DISABLE);
+  if (!gfx::init(ren, app.root + "/assets")) {
+    std::fprintf(stderr, "fonts missing in %s/assets\n", app.root.c_str());
+    return 1;
+  }
+  for (int i = 0; i < SDL_NumJoysticks(); i++)
+    if (SDL_IsGameController(i)) SDL_GameControllerOpen(i);
+
+  app.swapAB = readFile(app.root + "/conf/swap_ab").rfind("1", 0) == 0;
+  std::string last = readFile(app.root + "/conf/last.txt");
+  while (!last.empty() && (last.back() == '\n' || last.back() == '\r')) last.pop_back();
+  app.audio.start();
+  if (last.empty() || !app.load(last)) {
+    app.p = initialProject();
+    app.audio.sync(app.p);
+    app.save();
+  }
+
+  // Test hooks: GB_SCRIPT="r1,r1,a" presses buttons (one every 6 frames, "~" pauses), then
+  // GB_SHOT saves the screen as a BMP and quits.
+  std::vector<std::string> script;
+  if (const char *s = std::getenv("GB_SCRIPT")) {
+    std::stringstream ss(s);
+    std::string tok;
+    while (std::getline(ss, tok, ',')) script.push_back(tok);
+  }
+  const char *shot = std::getenv("GB_SHOT");
+  size_t scriptPos = 0;
+  int frame = 0;
+
+  bool wasSwap = app.swapAB;
+  while (!app.quit && !gotSignal) {
+    SDL_Event e;
+    while (SDL_PollEvent(&e)) {
+      switch (e.type) {
+        case SDL_QUIT: app.quit = true; break;
+        case SDL_CONTROLLERDEVICEADDED: SDL_GameControllerOpen(e.cdevice.which); break;
+        case SDL_CONTROLLERBUTTONDOWN:
+        case SDL_CONTROLLERBUTTONUP: {
+          Btn b = fromController(e.cbutton.button);
+          if (b != BTN_COUNT) setButton(b, e.type == SDL_CONTROLLERBUTTONDOWN);
+          break;
+        }
+        case SDL_CONTROLLERAXISMOTION: axis(e.caxis.axis, e.caxis.value); break;
+        case SDL_KEYDOWN:
+        case SDL_KEYUP: {
+          if (e.key.repeat) break;
+          Btn b = fromKey(e.key.keysym.sym);
+          if (b != BTN_COUNT) setButton(b, e.type == SDL_KEYDOWN);
+          break;
+        }
+      }
+    }
+    if (!script.empty() && frame % 6 == 5) {
+      if (scriptPos < script.size()) {
+        std::string tok = script[scriptPos++];
+        bool hold = false, rel = false;
+        if (!tok.empty() && tok[0] == '+') hold = true, tok = tok.substr(1);
+        if (!tok.empty() && tok[0] == '-') rel = true, tok = tok.substr(1);
+        Btn b = byName(tok);
+        if (b != BTN_COUNT) {
+          if (!rel) setButton(b, true);
+          if (!hold) setButton(b, false);
+        }
+      } else if (shot) {
+        draw(W, H);
+        SDL_Surface *s = SDL_CreateRGBSurfaceWithFormat(0, ow, oh, 32, SDL_PIXELFORMAT_ARGB8888);
+        SDL_RenderReadPixels(ren, nullptr, SDL_PIXELFORMAT_ARGB8888, s->pixels, s->pitch);
+        SDL_SaveBMP(s, shot);
+        SDL_FreeSurface(s);
+        break;
+      }
+    }
+    repeatButtons();
+    app.audio.tick();
+    draw(W, H);
+    SDL_RenderPresent(ren);
+    frame++;
+    if (app.swapAB != wasSwap) {
+      wasSwap = app.swapAB;
+      std::ofstream(app.root + "/conf/swap_ab") << (app.swapAB ? "1" : "0");
+    }
+    // Saved 2 s after the last change.
+    if (app.dirty && SDL_GetTicks() - app.lastEditMs > 2000) app.save();
+  }
+  if (app.audio.recording()) app.edit([](Project &q) { app.audio.stopRecording(q); });
+  if (app.dirty || !app.projectFile.empty()) app.save();
+  app.audio.shutdown();
+  gfx::quit();
+  SDL_DestroyRenderer(ren);
+  SDL_DestroyWindow(win);
+  SDL_Quit();
+  return 0;
+}
