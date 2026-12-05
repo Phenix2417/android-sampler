@@ -333,6 +333,10 @@ std::vector<Row> soundRows(App &a) {
       });
     };
     rows.push_back(load);
+    Row fs{"Find on Freesound…", "", 1};
+    fs.icon = "cloud-search";
+    fs.press = [&a] { openCloud(a); };
+    rows.push_back(fs);
     Row kit{"Kit sound", d.file.empty() && !d.label.empty() ? d.label : "—"};
     kit.icon = "grid";
     kit.adjust = [&a, ti, pad](int dd) {

@@ -15,6 +15,15 @@ PortMaster. Then start **Groovebox** from Ports.
 - SoundFonts (SF2, SF3): `ports/groovebox/soundfonts`
 - Projects are saved automatically in `ports/groovebox/projects`
 
+## Freesound
+
+Sound page → **Find on Freesound…** searches freesound.org (over 700,000 Creative Commons
+sounds) and puts the one you pick on the selected pad. It needs Wi-Fi and a free Freesound
+API key: sign in at freesound.org, open freesound.org/apiv2/apply, create a key and type it on
+the on-screen keyboard (or save it in `conf/freesound_key.txt`). Sounds are saved in
+`samples/freesound`, and `samples/freesound/CREDITS.txt` lists who made each one: sounds
+marked BY need that credit when you release music, BY-NC ones can't be used commercially.
+
 ## Buttons
 
 | Button | Does |

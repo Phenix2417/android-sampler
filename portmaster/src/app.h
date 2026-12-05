@@ -25,6 +25,21 @@ struct Row {
   float meter = -1;  // 0..1 draws a bar under the value
 };
 
+// Freesound browser (Sound page): search with an on-screen keyboard, put a sound on a pad.
+struct CloudSound { long id = 0; std::string name, user, license, preview; double duration = 0; };
+struct Cloud {
+  bool open = false;
+  bool keyMode = false;        // typing the API key instead of a search
+  bool inResults = false;      // focus: results list (else the keyboard)
+  bool shift = false;
+  std::string query, keyText, status;
+  int kr = 1, kc = 0;          // keyboard cursor
+  int sel = 0, page = 1, count = 0, licence = 0;  // licence filter: 0 any, 1 CC0, 2 no NonCommercial
+  std::vector<CloudSound> results;
+  bool busy = false;
+  int pad = 0, trackIndex = 0;
+};
+
 struct MenuItem { std::string label; std::function<void()> fn; std::string icon; };
 
 struct App {
@@ -65,6 +80,7 @@ struct App {
   std::vector<std::pair<std::string, bool>> browseItems;  // name, is dir
   int browseSel = 0;
   std::function<void(const std::string &)> browsePick;
+  Cloud cloud;
   // Message shown for a moment
   std::string toast;
   unsigned toastUntil = 0;
@@ -111,6 +127,12 @@ void drawMixerStrips(App &a, int x, int y, int w, int h);
 
 // A controller button drawn by position (D-pad arm, or a dot of the face-button diamond).
 void drawButton(Btn b, int cx, int cy, int size, Color c);
+
+// Freesound
+void openCloud(App &a);
+void drawCloud(App &a, int x, int y, int w, int h);
+void inputCloud(App &a, Btn b);
+void pollCloud(App &a);  // main loop: applies finished searches / downloads
 
 // Shared list page
 void drawList(App &a, int pageId, const std::vector<Row> &rows, int x, int y, int w, int h);

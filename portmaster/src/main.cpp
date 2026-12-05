@@ -63,6 +63,10 @@ static std::vector<std::pair<Btn, std::string>> hints() {
   App &a = app;
   if (!a.menu.empty()) return {{A, "Choose"}, {B, "Close"}};
   if (a.browsing) return {{A, "Open / load"}, {B, "Up a folder"}, {Start, "Close"}};
+  if (a.cloud.open) {
+    if (a.cloud.inResults && !a.cloud.keyMode) return {{A, "Put on pad"}, {Y, "Licence"}, {R2, "More"}, {B, "Keyboard"}, {Start, "Close"}};
+    return {{A, "Type"}, {B, "Delete"}, {X, "Space"}, {Y, "Shift"}, {Start, a.cloud.keyMode ? "Save" : "Search"}, {R2, "Results"}};
+  }
   if (a.held[Select])
     return {{B, "To start"}, {X, "Record"}, {L1, "Undo"}, {R1, "Redo"}, {Left, "Track"}, {Up, "Tempo"}, {R2, "Pattern"}, {Y, "Metronome"}};
   Track *t = a.cur();
@@ -162,6 +166,7 @@ static void draw(int W, int H) {
     case PProject: drawList(a, PProject, projectRows(a), 0, y + 6, W, h - 6); break;
   }
   if (a.browsing) drawBrowser(0, y, W, h);
+  if (a.cloud.open) drawCloud(a, 0, y, W, h);
   drawHints(W, H);
   if (!a.menu.empty()) drawMenu(W, H);
   if (!a.toast.empty() && SDL_TICKS_PASSED(a.toastUntil, SDL_GetTicks()) == 0) {
@@ -187,6 +192,11 @@ static void press(Btn b) {
       a.menu.clear();
       if (fn) fn();
     } else if (b == B) a.menu.clear();
+    return;
+  }
+  if (a.cloud.open) {
+    if (b == Guide) a.quit = true;
+    else inputCloud(a, b);
     return;
   }
   if (a.browsing) {
@@ -270,7 +280,7 @@ static void press(Btn b) {
 
 static void release(Btn b) {
   App &a = app;
-  if (a.page == PPads && a.menu.empty() && !a.browsing && !(a.held[Select] && b != Select)) inputPads(a, b, false);
+  if (a.page == PPads && a.menu.empty() && !a.browsing && !a.cloud.open && !(a.held[Select] && b != Select)) inputPads(a, b, false);
 }
 
 // Held buttons repeat (moving through steps and lists), except on the Pads page.
@@ -288,7 +298,7 @@ static void setButton(Btn b, bool down) {
 }
 static void repeatButtons() {
   App &a = app;
-  if (a.page == PPads && a.menu.empty() && !a.browsing && !a.held[Select]) return;
+  if (a.page == PPads && a.menu.empty() && !a.browsing && !a.cloud.open && !a.held[Select]) return;
   const unsigned now = SDL_GetTicks();
   for (Btn b : {Up, Down, Left, Right, L2, R2}) {
     if (!a.held[b] || now - downAt[b] < 320) continue;
@@ -474,9 +484,11 @@ int main(int argc, char **argv) {
       }
     }
     repeatButtons();
+    pollCloud(app);
     app.audio.tick();
     draw(W, H);
     SDL_RenderPresent(ren);
+    if (!script.empty()) SDL_Delay(16);  // tests: real time passes like at 60 fps
     frame++;
     if (app.swapAB != wasSwap) {
       wasSwap = app.swapAB;
