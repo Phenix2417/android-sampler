@@ -25,8 +25,8 @@
 static App app;
 static volatile sig_atomic_t gotSignal = 0;
 
-static const char *PAGE_NAMES[PAGE_COUNT] = {"Tracks", "Piano roll", "Song", "Pads", "Mixer", "Sound", "Project"};
-static const char *PAGE_ICONS[PAGE_COUNT] = {"view-agenda-outline", "piano", "playlist-music", "grid", "tune-vertical", "knob", "cog"};
+static const char *PAGE_NAMES[PAGE_COUNT] = {"Tracks", "Piano roll", "Pads", "Sound", "Song", "Mixer", "Project"};
+static const char *PAGE_ICONS[PAGE_COUNT] = {"view-agenda-outline", "piano", "grid", "knob", "playlist-music", "tune-vertical", "cog"};
 
 // ---------------------------------------------------------------------------------------------
 // Drawing the frame around the pages
