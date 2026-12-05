@@ -13,7 +13,7 @@
 // SUp..SRight: the left stick (separate from the D-pad: fast moves).
 enum Btn { Up, Down, Left, Right, A, B, X, Y, L1, R1, L2, R2, Select, Start, L3, R3, Guide, SUp, SDown, SLeft, SRight, BTN_COUNT };
 
-enum Page { PTracks, PRoll, PPads, PSound, PSong, PMixer, PProject, PAGE_COUNT };
+enum Page { PTracks, PRoll, PPads, PSound, PMixer, PSong, PProject, PAGE_COUNT };
 
 // A row in a list page (Song, Mixer, Sound, Project).
 struct Row {
