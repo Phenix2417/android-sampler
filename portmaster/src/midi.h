@@ -6,7 +6,9 @@
 
 struct App;
 
-struct MidiEvent { int status, d1, d2; };
+// port: which of the device's MIDI ports (0 = keys/pads/knobs; 1+ = e.g. the MPK mini IV's
+// DAW / software-control port, where its transport buttons are). status 0xF0 = MMC (d1 = command).
+struct MidiEvent { int status, d1, d2, port; };
 
 class Midi {
 public:

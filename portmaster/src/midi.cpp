@@ -44,9 +44,22 @@ std::string cardName(int card) {
 struct Port {
   int fd;
   std::string path;
+  int index = 0;  // port number on the device
   int running = 0, need = 0, have = 0;
   int data[2] = {0, 0};
+  std::vector<int> sysex;
+  bool inSysex = false;
 };
+
+// How many input ports a raw MIDI device has (/proc/asound/cardN/midiD lists "Input 0", ...).
+int inputPorts(int card, int dev) {
+  std::ifstream f("/proc/asound/card" + std::to_string(card) + "/midi" + std::to_string(dev));
+  std::string line;
+  int n = 0;
+  while (std::getline(f, line))
+    if (line.find("Input ") != std::string::npos) n++;
+  return std::max(1, std::min(n, 8));
+}
 
 void loop() {
   std::vector<Port> ports;
@@ -64,12 +77,22 @@ void loop() {
           if (std::sscanf(e->d_name, "midiC%dD%d", &card, &dev) != 2) continue;
           const std::string path = dir + "/" + e->d_name;
           if (std::any_of(ports.begin(), ports.end(), [&](const Port &p) { return p.path == path; })) continue;
-          const int fd = open(path.c_str(), O_RDONLY | O_NONBLOCK);
-          if (fd < 0) continue;
-          ports.push_back({fd, path});
+          // Each open of the device gets its next free port (USB devices often have several:
+          // the MPK mini IV sends its transport buttons on its second port).
+          const int count = env ? 1 : inputPorts(card, dev);
+          int opened = 0;
+          for (int k = 0; k < count; k++) {
+            const int fd = open(path.c_str(), O_RDONLY | O_NONBLOCK);
+            if (fd < 0) break;
+            Port p{fd, path};
+            p.index = k;
+            ports.push_back(p);
+            opened++;
+          }
+          if (!opened) continue;
           std::lock_guard<std::mutex> l(mu);
           names[path] = cardName(card);
-          std::fprintf(stderr, "[midi] opened %s (%s)\n", path.c_str(), names[path].c_str());
+          std::fprintf(stderr, "[midi] opened %s (%s), %d port(s)\n", path.c_str(), names[path].c_str(), opened);
         }
         closedir(d);
       }
@@ -81,16 +104,33 @@ void loop() {
       if (n < 0 && errno != EAGAIN && errno != EWOULDBLOCK) {
         // Unplugged.
         close(it->fd);
-        std::lock_guard<std::mutex> l(mu);
-        names.erase(it->path);
+        const std::string path = it->path;
         it = ports.erase(it);
+        if (std::none_of(ports.begin(), ports.end(), [&](const Port &p) { return p.path == path; })) {
+          std::lock_guard<std::mutex> l(mu);
+          names.erase(path);
+        }
         continue;
       }
       for (ssize_t i = 0; i < n; i++) {
         const int b = buf[i];
         any = true;
         if (b >= 0xF8) continue;               // clock, active sensing...
-        if (b >= 0xF0) { it->running = 0; continue; }  // sysex etc.
+        if (b == 0xF0) { it->inSysex = true, it->sysex.clear(), it->running = 0; continue; }
+        if (b == 0xF7) {
+          // MIDI Machine Control: F0 7F <id> 06 <command> F7 (1 stop, 2 play, 3 deferred play, 6 record).
+          if (it->inSysex && it->sysex.size() >= 4 && it->sysex[0] == 0x7F && it->sysex[2] == 0x06) {
+            std::lock_guard<std::mutex> l(mu);
+            queue.push_back({0xF0, it->sysex[3], 0, it->index});
+          }
+          it->inSysex = false;
+          continue;
+        }
+        if (b > 0xF0) { it->running = 0; continue; }
+        if (it->inSysex) {
+          if (it->sysex.size() < 64) it->sysex.push_back(b);
+          continue;
+        }
         if (b & 0x80) {
           it->running = b;
           it->have = 0;
@@ -103,7 +143,7 @@ void loop() {
         if (it->have == it->need) {
           it->have = 0;
           std::lock_guard<std::mutex> l(mu);
-          queue.push_back({it->running, it->data[0], it->need == 2 ? it->data[1] : 0});
+          queue.push_back({it->running, it->data[0], it->need == 2 ? it->data[1] : 0, it->index});
         }
       }
       ++it;
@@ -166,7 +206,30 @@ void handleMidi(App &a, Midi &m) {
   static std::vector<std::pair<int, int>> sustained;
   for (const MidiEvent &e : m.take()) {
     const int hi = e.status & 0xF0, ch = e.status & 0x0F;
-    char msg[64];
+    char msg[80];
+    // Transport: MIDI Machine Control from any port, or the MPK mini IV's buttons on its
+    // second port (CC 76 play/stop, 73 stop, 77 record; pressed = value above 0).
+    if (e.status == 0xF0) {
+      std::snprintf(msg, sizeof msg, "Transport (MMC %d) port %d", e.d1, e.port + 1);
+      m.lastMessage = msg;
+      if (e.d1 == 1) a.audio.playing() || a.audio.recording() ? a.togglePlay() : (void)0;
+      else if (e.d1 == 2 || e.d1 == 3) { if (!a.audio.playing()) a.togglePlay(); }
+      else if (e.d1 == 6) a.toggleRecord();
+      else if (e.d1 == 5) a.audio.setPosition(0);
+      continue;
+    }
+    if (hi == 0xB0 && e.port > 0) {
+      std::snprintf(msg, sizeof msg, "Button CC %d = %d ch %d port %d", e.d1, e.d2, ch + 1, e.port + 1);
+      m.lastMessage = msg;
+      if (e.d2 == 0) continue;
+      switch (e.d1) {
+        case 76: a.togglePlay(); break;                                   // play / stop
+        case 73: if (a.audio.playing() || a.audio.recording()) a.togglePlay(); a.audio.setPosition(0); break;  // stop
+        case 77: a.toggleRecord(); break;                                 // record
+        default: break;
+      }
+      continue;
+    }
     if (hi == 0x90 && e.d2 > 0) {
       int ti, pitch;
       noteTarget(a, e.status, e.d1, ti, pitch);
