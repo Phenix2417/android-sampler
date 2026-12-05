@@ -633,6 +633,28 @@ std::vector<Row> projectRows(App &a) {
   };
   rows.push_back(del);
 
+  rows.push_back({"MIDI keyboard", "", 2});
+  {
+    const auto devs = a.midiDevices ? a.midiDevices() : std::vector<std::string>();
+    std::string list;
+    for (auto &d : devs) list += (list.empty() ? "" : ", ") + d;
+    Row md{"Connected", devs.empty() ? "None (plug it into USB-C)" : list, 1};
+    md.icon = "piano";
+    md.press = [&a] {
+      a.openMenu("MIDI keyboard", {{"Keys play the selected track", [] {}, ""},
+                                   {"Pads (channel 10) play the drum track", [] {}, ""},
+                                   {"Mod wheel: DJ filter", [] {}, ""},
+                                   {"Knobs 1-4: volume, pan, filter, resonance", [] {}, ""},
+                                   {"Knobs 5-8: delay, reverb, tempo, master", [] {}, ""},
+                                   {"Sustain pedal holds notes", [] {}, ""},
+                                   {"Record: SELECT + X or L3", [] {}, ""}});
+    };
+    rows.push_back(md);
+    Row ml{"Last message", a.midiLast && !a.midiLast().empty() ? a.midiLast() : "—", 1};
+    ml.icon = "music-note";
+    rows.push_back(ml);
+  }
+
   rows.push_back({"Updates", "", 2});
   Row up{"Check for updates", a.upd.status.empty() ? "Build " + std::to_string(buildNumber()) : a.upd.status, 1};
   up.icon = "update";

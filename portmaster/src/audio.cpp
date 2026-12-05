@@ -323,6 +323,15 @@ void Audio::arpLoop() {
   }
 }
 
+void Audio::midiDown(int slot, int pitch, float vel) {
+  DawEngine::instance().noteOn(slot, pitch, vel);
+  held_.insert({slot, pitch});
+}
+void Audio::midiUp(int slot, int pitch) {
+  DawEngine::instance().noteOff(slot, pitch);
+  held_.erase({slot, pitch});
+}
+
 void Audio::preview(const Track &t, int pitch, float vel) {
   DawEngine::instance().noteOn(t.slot, pitch, vel);
   previews_.push_back({t.slot, pitch, SDL_GetTicks() + 220});

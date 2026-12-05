@@ -26,6 +26,9 @@ public:
   void degreeUp(const Track &t, int button);
   void preview(const Track &t, int pitch, float vel = 0.85f);  // short note
   void allOff();
+  // MIDI keyboards: a note straight to a track's slot.
+  void midiDown(int slot, int pitch, float vel);
+  void midiUp(int slot, int pitch);
   void tick();  // main loop: ends previews
 
   void play();

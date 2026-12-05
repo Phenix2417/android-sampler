@@ -105,7 +105,9 @@ struct App {
   std::function<void(const std::string &)> browsePick;
   Cloud cloud;
   Updater upd;
-  bool restart = false;  // quit, then start the (updated) program again
+  bool restart = false;
+  std::function<std::vector<std::string>()> midiDevices;
+  std::function<std::string()> midiLast;  // quit, then start the (updated) program again
   // Message shown for a moment
   std::string toast;
   unsigned toastUntil = 0;

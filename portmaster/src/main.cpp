@@ -14,6 +14,7 @@
 
 #include "app.h"
 #include "leds.h"
+#include "midi.h"
 
 static App app;
 static volatile sig_atomic_t gotSignal = 0;
@@ -514,6 +515,10 @@ int main(int argc, char **argv) {
     if (ls >> on >> br) app.ledsOn = on != 0, app.ledBright = std::clamp(br, 0.05f, 1.0f);
   }
   if (!std::getenv("GB_SCRIPT")) checkUpdate(app, true);  // quietly, at start
+  static Midi midi;
+  midi.start();
+  app.midiDevices = [] { return midi.devices(); };
+  app.midiLast = [] { return midi.lastMessage; };
   Leds leds;
   app.ledsFound = leds.open();
   std::string last = readFile(app.root + "/conf/last.txt");
@@ -586,6 +591,7 @@ int main(int argc, char **argv) {
     repeatButtons();
     pollCloud(app);
     pollUpdate(app);
+    handleMidi(app, midi);
     // Checks again every 30 minutes while Groovebox is open.
     if (!std::getenv("GB_SCRIPT") && !app.upd.busy && SDL_GetTicks() - app.upd.lastCheck > 30u * 60 * 1000) checkUpdate(app, true);
     app.audio.tick();
@@ -611,6 +617,7 @@ int main(int argc, char **argv) {
   }
   if (app.audio.recording()) app.edit([](Project &q) { app.audio.stopRecording(q); });
   if (app.dirty || !app.projectFile.empty()) app.save();
+  midi.stop();
   leds.close();
   app.audio.shutdown();
   gfx::quit();

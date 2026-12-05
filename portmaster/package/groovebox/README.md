@@ -42,6 +42,14 @@ marked BY need that credit when you release music, BY-NC ones can't be used comm
 | L3 / R3 | Record / tap tempo |
 | MENU | Quick menu (save, undo, quit…) |
 
+## MIDI keyboards
+
+Plug a USB MIDI keyboard or pad controller (Akai MPK mini and others) into the USB-C port.
+Keys play the selected track; pads on MIDI channel 10 play the drum track (notes 36–51 =
+A01–A16); the mod wheel is the DJ filter; knobs sending CC 70–77 set volume, pan, filter,
+resonance, delay, reverb, tempo and master volume; a sustain pedal holds notes. Record with
+SELECT + X or L3. Project page → MIDI keyboard shows what's connected and the last message.
+
 ## Stick lights
 
 The rings around the sticks follow the music: the left ring runs with the beat (red while
