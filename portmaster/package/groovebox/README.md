@@ -52,7 +52,9 @@ SELECT + X or L3. Project page → MIDI keyboard shows what's connected and the 
 
 On an Akai MPK mini IV the pads light up like an MPC: pads with a sound glow softly in the
 track's colour, the selected pad brighter, and each pad flashes while its sound plays (also
-during pattern playback). Empty pads stay dark.
+during pattern playback). Empty pads stay dark. Lights need the MPK in DAW mode (press DAW).
+MPK buttons: Play, Rec / Overdub, Loop (song loop), Undo (SHIFT + Undo = redo),
+Tap tempo (SHIFT + Tap = metronome).
 
 ## Stick lights
 

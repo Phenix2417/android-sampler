@@ -45,9 +45,13 @@ struct Out {
   int fd = -1;
   std::string path;
   int sent[16];
-  unsigned startedAt = 0;
+  unsigned startedAt = 0, lastQuery = 0;
   bool ready = false;
+  int mode = -1;          // the MPK's own DAW / Plug-in switch: 0 DAW, 1 Plug-in, -1 not told yet
+  bool askedDaw = false;
 };
+std::map<std::string, int> mpkMode;  // device path -> mode reported on its input (reader thread)
+std::string padNote;                  // message for the screen (under mu)
 
 void put(int fd, const std::vector<unsigned char> &m) {
   size_t off = 0;
@@ -210,6 +214,9 @@ void loop() {
         if (b >= 0xF8) continue;               // clock, active sensing...
         if (b == 0xF0) { it->inSysex = true, it->sysex.clear(), it->running = 0; continue; }
         if (b == 0xF7) {
+          // Akai: F0 47 7F 5D 2D 00 01 <mode> F7 = the DAW / Plug-in switch (answer or change).
+          if (it->inSysex && it->sysex.size() >= 7 && it->sysex[0] == 0x47 && it->sysex[2] == MPK_PID && it->sysex[3] == 0x2D)
+            mpkMode[it->path] = it->sysex[6] ? 1 : 0;
           // MIDI Machine Control: F0 7F <id> 06 <command> F7 (1 stop, 2 play, 3 deferred play, 6 record).
           if (it->inSysex && it->sysex.size() >= 4 && it->sysex[0] == 0x7F && it->sysex[2] == 0x06) {
             std::lock_guard<std::mutex> l(mu);
@@ -251,6 +258,28 @@ void loop() {
         padsChanged = false;
       }
       for (Out &o : outs) {
+        // Lights only work in the MPK's DAW mode; in Plug-in mode its pads belong to Akai's plug-ins.
+        if (SDL_GetTicks() - o.lastQuery > 2000) o.lastQuery = SDL_GetTicks(), put(o.fd, akai(0x2D));
+        const int mode = mpkMode.count(o.path) ? mpkMode[o.path] : -1;
+        if (mode != o.mode) {
+          std::fprintf(stderr, "[midi] MPK mode %s\n", mode == 1 ? "plug-in" : "DAW");
+          o.mode = mode;
+          if (mode == 1) {
+            put(o.fd, akai(0x2E, {0x00}));  // pads play normally
+            if (!o.askedDaw) {
+              o.askedDaw = true;
+              put(o.fd, akai(0x2D, {0x00}));  // ask it to switch to DAW mode
+            }
+            std::lock_guard<std::mutex> l(mu);
+            padNote = "MPK is in Plug-in mode: press its DAW button for pad lights";
+          } else {
+            padsHello(o.fd);
+            o.ready = false, o.startedAt = SDL_GetTicks();
+            std::lock_guard<std::mutex> l(mu);
+            if (o.askedDaw) padNote = "MPK pad lights on";
+          }
+        }
+        if (o.mode == 1) continue;
         if (!o.ready) {
           if (SDL_GetTicks() - o.startedAt < 400) continue;
           o.ready = true;
@@ -282,6 +311,13 @@ void Midi::stop() {
   running = false;
   if (reader.joinable()) reader.join();
 }
+std::string Midi::takePadNote() {
+  std::lock_guard<std::mutex> l(mu);
+  std::string s;
+  s.swap(padNote);
+  return s;
+}
+
 void Midi::setPads(const int (&state)[16]) {
   std::lock_guard<std::mutex> l(mu);
   if (std::equal(state, state + 16, wantPads)) return;
@@ -341,7 +377,7 @@ void handleMidi(App &a, Midi &m) {
     const int hi = e.status & 0xF0, ch = e.status & 0x0F;
     char msg[80];
     // Transport: MIDI Machine Control from any port, or the MPK mini IV's buttons on its
-    // second port (CC 76 play/stop, 73 stop, 77 record; pressed = value above 0).
+    // DAW port (see below).
     if (e.status == 0xF0) {
       std::snprintf(msg, sizeof msg, "Transport (MMC %d) port %d", e.d1, e.port + 1);
       m.lastMessage = msg;
@@ -352,13 +388,28 @@ void handleMidi(App &a, Midi &m) {
       continue;
     }
     if (hi == 0xB0 && e.port > 0) {
+      // The MPK mini IV's buttons on its DAW port (CC numbers from Bitwig's MPK mini IV script):
+      // 76 play/stop, 77 record, 78 overdub, 74 loop, 73 undo (SHIFT + undo = redo),
+      // 82 tap tempo (SHIFT + tap = metronome), 17 = SHIFT held.
+      static bool shift = false;
       std::snprintf(msg, sizeof msg, "Button CC %d = %d ch %d port %d", e.d1, e.d2, ch + 1, e.port + 1);
       m.lastMessage = msg;
+      if (e.d1 == 17) { shift = e.d2 > 0; continue; }
       if (e.d2 == 0) continue;
       switch (e.d1) {
-        case 76: a.togglePlay(); break;                                   // play / stop
-        case 73: if (a.audio.playing() || a.audio.recording()) a.togglePlay(); a.audio.setPosition(0); break;  // stop
-        case 77: a.toggleRecord(); break;                                 // record
+        case 76: a.togglePlay(); break;
+        case 77: case 78: a.toggleRecord(); break;
+        case 74:
+          a.edit([](Project &q) { q.loopOn = !q.loopOn; });
+          a.say(std::string("Song loop ") + (a.p.loopOn ? "on" : "off") + (a.p.songMode ? "" : " (patterns always loop)"));
+          break;
+        case 73: shift ? a.doRedo() : a.doUndo(); break;
+        case 82:
+          if (shift) {
+            a.edit([](Project &q) { q.metronome = !q.metronome; });
+            a.say(std::string("Metronome ") + (a.p.metronome ? "on" : "off"));
+          } else a.tapTempo();
+          break;
         default: break;
       }
       continue;

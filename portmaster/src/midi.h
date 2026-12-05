@@ -20,6 +20,7 @@ public:
   // Pad lights on controllers that take them (Akai MPK mini IV): 16 pads (notes 36-51),
   // each (brightness << 8) | palette colour, 0 = off. Sent from the reader thread on change.
   void setPads(const int (&state)[16]);
+  std::string takePadNote();  // e.g. "switch the MPK to DAW mode", once
 };
 
 // Main loop: works out what the controller's pads should show (MPC style).

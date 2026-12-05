@@ -159,7 +159,8 @@ static Battery battery() {
 static int drawStatus(int W, int y) {
   char clock[16];
   const std::time_t now = std::time(nullptr);
-  std::strftime(clock, sizeof clock, "%H:%M", std::localtime(&now));
+  std::strftime(clock, sizeof clock, "%I:%M %p", std::localtime(&now));
+  const char *shown = clock[0] == '0' ? clock + 1 : clock;  // 5:22 PM
   int x = W - 14;
   const Battery b = battery();
   if (b.level >= 0) {
@@ -174,8 +175,8 @@ static int drawStatus(int W, int y) {
     gfx::icon(icon, x - 11, y + 20, 22, col);
     x -= 30;
   }
-  gfx::text(x, y + 20, clock, 15, C::text, TRight, true);
-  x -= gfx::textWidth(clock, 15, true) + 16;
+  gfx::text(x, y + 20, shown, 15, C::text, TRight, true);
+  x -= gfx::textWidth(shown, 15, true) + 16;
   return x;
 }
 
@@ -685,6 +686,7 @@ int main(int argc, char **argv) {
     pollUpdate(app);
     handleMidi(app, midi);
     updatePadLights(app, midi);
+    if (std::string n = midi.takePadNote(); !n.empty()) app.say(n);
     // Checks again every 30 minutes while Groovebox is open.
     if (!std::getenv("GB_SCRIPT") && !app.upd.busy && SDL_GetTicks() - app.upd.lastCheck > 30u * 60 * 1000) checkUpdate(app, true);
     app.audio.tick();
