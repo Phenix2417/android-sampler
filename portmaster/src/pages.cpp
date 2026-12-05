@@ -633,6 +633,12 @@ std::vector<Row> projectRows(App &a) {
   };
   rows.push_back(del);
 
+  rows.push_back({"Updates", "", 2});
+  Row up{"Check for updates", a.upd.status.empty() ? "Build " + std::to_string(buildNumber()) : a.upd.status, 1};
+  up.icon = "update";
+  up.press = [&a] { checkUpdate(a, false); };
+  rows.push_back(up);
+
   rows.push_back({"Controls", "", 2});
   Row sw{"Swap A and B", a.swapAB ? "On" : "Off", 3};
   sw.icon = "swap-horizontal";

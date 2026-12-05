@@ -32,7 +32,7 @@ jobs:
 
       - name: Build
         run: |
-          cmake -S portmaster -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE=$PWD/portmaster/cross-aarch64.cmake -DSTATIC_CXX=ON
+          cmake -S portmaster -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE=$PWD/portmaster/cross-aarch64.cmake -DSTATIC_CXX=ON -DGB_BUILD=${{ github.run_number }}
           cmake --build build -j4
           aarch64-linux-gnu-strip build/groovebox
           file build/groovebox || true
@@ -48,4 +48,5 @@ jobs:
           # A fixed address for the newest build (the handheld can download it directly).
           gh release view groovebox-latest --repo "${{ github.repository }}" >/dev/null 2>&1 || \
             gh release create groovebox-latest --repo "${{ github.repository }}" --title "Groovebox for PortMaster (newest build)" --notes "Always the newest build. On the handheld: curl -L -o g.zip https://github.com/${{ github.repository }}/releases/download/groovebox-latest/groovebox.zip" --prerelease
-          gh release upload groovebox-latest out/groovebox.zip --clobber --repo "${{ github.repository }}"
+          echo "${{ github.run_number }}" > out/version.txt
+          gh release upload groovebox-latest out/groovebox.zip out/version.txt --clobber --repo "${{ github.repository }}"

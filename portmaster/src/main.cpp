@@ -1,6 +1,7 @@
 // Groovebox for PortMaster: the phone app's sequencer and sound engine, driven by the buttons.
 #include <SDL.h>
 #include <sys/stat.h>
+#include <unistd.h>
 
 #include <algorithm>
 #include <csignal>
@@ -498,6 +499,7 @@ int main(int argc, char **argv) {
     float br = 0.7f;
     if (ls >> on >> br) app.ledsOn = on != 0, app.ledBright = std::clamp(br, 0.05f, 1.0f);
   }
+  if (!std::getenv("GB_SCRIPT")) checkUpdate(app, true);  // quietly, at start
   Leds leds;
   app.ledsFound = leds.open();
   std::string last = readFile(app.root + "/conf/last.txt");
@@ -568,6 +570,7 @@ int main(int argc, char **argv) {
     }
     repeatButtons();
     pollCloud(app);
+    pollUpdate(app);
     app.audio.tick();
     draw(W, H);
     SDL_RenderPresent(ren);
@@ -597,5 +600,9 @@ int main(int argc, char **argv) {
   SDL_DestroyRenderer(ren);
   SDL_DestroyWindow(win);
   SDL_Quit();
+  if (app.restart) {
+    // The updated program, same arguments, same process (PortMaster keeps waiting for it).
+    execv(argv[0], argv);
+  }
   return 0;
 }

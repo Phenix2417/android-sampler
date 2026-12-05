@@ -1,6 +1,7 @@
 #pragma once
 #include <functional>
 #include <map>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -39,6 +40,13 @@ struct Cloud {
   std::vector<CloudSound> results;
   bool busy = false;
   int pad = 0, trackIndex = 0;
+};
+
+struct Updater {
+  std::mutex m;
+  bool busy = false, quiet = true;
+  int latest = 0, result = 0;
+  std::string status;
 };
 
 struct MenuItem { std::string label; std::function<void()> fn; std::string icon; };
@@ -93,6 +101,8 @@ struct App {
   int browseSel = 0;
   std::function<void(const std::string &)> browsePick;
   Cloud cloud;
+  Updater upd;
+  bool restart = false;  // quit, then start the (updated) program again
   // Message shown for a moment
   std::string toast;
   unsigned toastUntil = 0;
@@ -142,6 +152,12 @@ void drawMixerStrips(App &a, int x, int y, int w, int h);
 
 // A controller button drawn by position (D-pad arm, or a dot of the face-button diamond).
 void drawButton(Btn b, int cx, int cy, int size, Color c);
+
+// Updates (update.cpp)
+int buildNumber();
+void checkUpdate(App &a, bool quiet);
+void installUpdate(App &a);
+void pollUpdate(App &a);
 
 // Freesound
 void openCloud(App &a);
