@@ -334,19 +334,17 @@ void inputList(App &a, int pageId, const std::vector<Row> &rows, Btn b) {
 void drawButton(Btn b, int cx, int cy, int s, Color c) {
   switch (b) {
     case Up: case Down: case Left: case Right: {
-      // D-pad: four triangles pointing out from the centre; the one to press is white, the rest black.
+      // D-pad: a dark cross with the pressed arm in white (like the CubeXX's own d-pad).
+      const int h = s / 2, a = std::max(6, s * 2 / 5);
+      const Color edge = hex("#9a9aa2"), body = hex("#2a2a30");
+      gfx::round(cx - a / 2 - 1, cy - h - 1, a + 2, h * 2 + 2, 3, edge);
+      gfx::round(cx - h - 1, cy - a / 2 - 1, h * 2 + 2, a + 2, 3, edge);
+      gfx::round(cx - a / 2, cy - h, a, h * 2, 3, body);
+      gfx::round(cx - h, cy - a / 2, h * 2, a, 3, body);
       const int dx = b == Left ? -1 : b == Right ? 1 : 0, dy = b == Up ? -1 : b == Down ? 1 : 0;
-      const float tip = s * 0.66f, back = s * 0.28f, half = s * 0.20f;  // apart, not touching
-      for (int k = 0; k < 4; k++) {
-        const int ex = k == 0 ? -1 : k == 1 ? 1 : 0, ey = k == 2 ? -1 : k == 3 ? 1 : 0;
-        const bool on = ex == dx && ey == dy;
-        auto pt = [&](float along, float side) { return SDL_FPoint{cx + ex * along - ey * side, cy + ey * along + ex * side}; };
-        SDL_Vertex v[3];
-        v[0].position = pt(tip, 0), v[1].position = pt(back, half), v[2].position = pt(back, -half);
-        const SDL_Color col = on ? SDL_Color{255, 255, 255, 255} : SDL_Color{16, 16, 20, 255};
-        for (auto &p : v) p.color = col, p.tex_coord = {0, 0};
-        SDL_RenderGeometry(gfx::renderer(), nullptr, v, 3, nullptr, 0);
-      }
+      const int len = h - a / 2;  // arm beyond the centre square
+      if (dx) gfx::round(dx < 0 ? cx - h : cx + a / 2, cy - a / 2, len, a, 3, hex("#ffffff"));
+      else gfx::round(cx - a / 2, dy < 0 ? cy - h : cy + a / 2, a, len, 3, hex("#ffffff"));
       return;
     }
     case A: case B: case X: case Y: {
