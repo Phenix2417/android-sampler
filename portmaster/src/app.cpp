@@ -338,12 +338,14 @@ void drawButton(Btn b, int cx, int cy, int s, Color c) {
     case Left: return gfx::icon("gamepad-left", cx, cy, s, c);
     case Right: return gfx::icon("gamepad-right", cx, cy, s, c);
     case A: case B: case X: case Y: {
-      const int r = std::max(3, s / 6), d = s * 3 / 8;
-      const int px[4] = {0, d, -d, 0}, py[4] = {d, 0, 0, -d};  // A bottom, B right, X left, Y top
-      for (int i = 0; i < 4; i++) {
-        const bool on = i == b - A;
-        gfx::round(cx + px[i] - r, cy + py[i] - r, r * 2, r * 2, r, on ? c : alpha(c, 90));
-      }
+      // Round face button with its letter, coloured like the CubeXX's (A / B magenta, X / Y black).
+      static const char *letters[] = {"A", "B", "X", "Y"};
+      const bool ab = b == A || b == B;
+      const int r = s / 2;
+      const Color face = ab ? hex("#b0156a") : hex("#202024");
+      gfx::round(cx - r, cy - r, r * 2, r * 2, r, face);
+      if (!ab) gfx::roundFrame(cx - r, cy - r, r * 2, r * 2, r, alpha(c, 110), 1);
+      gfx::text(cx, cy + 1, letters[b - A], s * 3 / 5, hex("#ffffff"), TCenter, true);
       return;
     }
     case SUp: case SDown: case SLeft: case SRight: {
