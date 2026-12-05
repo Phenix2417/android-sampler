@@ -3,10 +3,14 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include <dirent.h>
+#include <ctime>
+
 #include <algorithm>
 #include <csignal>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <fstream>
 #include <sstream>
 #include <string>
@@ -88,15 +92,73 @@ static std::vector<std::pair<Btn, std::string>> hints() {
   }
 }
 
+// Battery level from the kernel (-1 = no battery, e.g. on a PC). Read every 15 s.
+struct Battery { int level = -1; bool charging = false; };
+static Battery battery() {
+  static Battery b;
+  static Uint32 last = 0;
+  if (last && SDL_GetTicks() - last < 15000) return b;
+  last = SDL_GetTicks();
+  if (const char *t = std::getenv("GB_BATTERY")) {  // tests: "73" or "73+" (charging)
+    b.level = std::atoi(t), b.charging = std::strchr(t, '+') != nullptr;
+    return b;
+  }
+  b = Battery{};
+  const std::string dir = "/sys/class/power_supply";
+  if (DIR *d = opendir(dir.c_str())) {
+    while (dirent *e = readdir(d)) {
+      if (e->d_name[0] == '.') continue;
+      const std::string p = dir + "/" + e->d_name + "/";
+      std::string type, status;
+      std::ifstream(p + "type") >> type;
+      if (type != "Battery") continue;
+      int cap = -1;
+      std::ifstream(p + "capacity") >> cap;
+      if (cap < 0) continue;
+      std::ifstream(p + "status") >> status;
+      b.level = std::clamp(cap, 0, 100);
+      b.charging = status == "Charging" || status == "Full";
+      break;
+    }
+    closedir(d);
+  }
+  return b;
+}
+
+// Clock and battery, at the right of the bottom bar (like a phone's status bar).
+static int drawStatus(int W, int y) {
+  char clock[16];
+  const std::time_t now = std::time(nullptr);
+  std::strftime(clock, sizeof clock, "%H:%M", std::localtime(&now));
+  int x = W - 14;
+  const Battery b = battery();
+  if (b.level >= 0) {
+    const std::string pct = std::to_string(b.level) + "%";
+    const Color col = b.level <= 15 && !b.charging ? C::rec : C::text;
+    gfx::text(x, y + 20, pct, 15, col, TRight, true);
+    x -= gfx::textWidth(pct, 15, true) + 2;
+    const int step = std::clamp((b.level + 5) / 10 * 10, 10, 100);
+    std::string icon = b.charging ? "battery-charging" : "battery";
+    if (step < 100) icon += "-" + std::to_string(step);
+    else if (b.charging) icon += "-100";
+    gfx::icon(icon, x - 11, y + 20, 22, col);
+    x -= 30;
+  }
+  gfx::text(x, y + 20, clock, 15, C::text, TRight, true);
+  x -= gfx::textWidth(clock, 15, true) + 16;
+  return x;
+}
+
 static void drawHints(int W, int H) {
   const int y = H - 40;
   gfx::rect(0, y, W, 40, C::panel);
+  const int right = drawStatus(W, y);
   int x = 14;
   for (auto &h : hints()) {
     const int tw = gfx::textWidth(h.second, 14);
     static const char *names[] = {"", "", "", "", "", "", "", "", "L1", "R1", "L2", "R2", "SEL", "START", "L3", "R3", "MENU", "LS ↕", "LS ↕", "LS ↔", "LS ↔"};
     const int bw = h.first >= L1 ? gfx::textWidth(names[h.first], 13, true) + 14 : 24;
-    if (x + bw + tw + 20 > W) break;
+    if (x + bw + tw + 20 > right) break;
     drawButton(h.first, x + bw / 2, y + 20, h.first >= L1 ? 26 : 24, C::text);
     gfx::text(x + bw + 6, y + 20, h.second, 14, C::dim);
     x += bw + tw + 24;
