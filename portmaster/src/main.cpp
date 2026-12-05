@@ -9,6 +9,8 @@
 #include <algorithm>
 #include <csignal>
 #include <cstdio>
+#include <cctype>
+#include <cmath>
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
@@ -103,24 +105,52 @@ static Battery battery() {
     b.level = std::atoi(t), b.charging = std::strchr(t, '+') != nullptr;
     return b;
   }
-  b = Battery{};
-  const std::string dir = "/sys/class/power_supply";
-  if (DIR *d = opendir(dir.c_str())) {
-    while (dirent *e = readdir(d)) {
-      if (e->d_name[0] == '.') continue;
-      const std::string p = dir + "/" + e->d_name + "/";
-      std::string type, status;
-      std::ifstream(p + "type") >> type;
-      if (type != "Battery") continue;
-      int cap = -1;
-      std::ifstream(p + "capacity") >> cap;
-      if (cap < 0) continue;
-      std::ifstream(p + "status") >> status;
-      b.level = std::clamp(cap, 0, 100);
-      b.charging = status == "Charging" || status == "Full";
-      break;
+  // Same battery as Knulli's own menu (EmulationStation): the first supply whose name starts
+  // with "bat", else a fuel gauge (charge_now / charge_full), else any system "Battery".
+  static std::string cap, status, current, now, full;
+  static bool found = false;
+  if (!found) {
+    found = true;
+    const std::string dir = "/sys/class/power_supply/";
+    std::vector<std::string> files;
+    if (DIR *d = opendir(dir.c_str())) {
+      while (dirent *e = readdir(d))
+        if (e->d_name[0] != '.') files.push_back(e->d_name);
+      closedir(d);
     }
-    closedir(d);
+    auto lower = [](std::string s) { for (auto &ch : s) ch = std::tolower(ch); return s; };
+    auto read = [](const std::string &p) { std::string s; std::getline(std::ifstream(p), s); return s; };
+    std::string bat, fuel, charger;
+    for (auto &f : files) {
+      const std::string l = lower(f);
+      if (bat.empty() && (l.rfind("bat", 0) == 0 || l.rfind("qcom-battery", 0) == 0)) bat = dir + f;
+      if (fuel.empty() && l.find("fuel") != std::string::npos) fuel = dir + f;
+      if (charger.empty() && l.find("charger") != std::string::npos) charger = dir + f;
+    }
+    if (bat.empty() && fuel.empty())
+      for (auto &f : files)
+        if (read(dir + f + "/type") == "Battery" && read(dir + f + "/scope") != "Device") { bat = dir + f; break; }
+    if (!bat.empty()) cap = bat + "/capacity", status = bat + "/status", current = bat + "/current_avg";
+    else if (!fuel.empty()) now = fuel + "/charge_now", full = fuel + "/charge_full", status = charger.empty() ? "" : charger + "/status";
+    std::fprintf(stderr, "[battery] %s\n", bat.empty() ? (fuel.empty() ? "none" : fuel.c_str()) : bat.c_str());
+  }
+  b = Battery{};
+  std::string st;
+  if (!status.empty()) std::getline(std::ifstream(status), st);
+  if (!cap.empty()) {
+    int v = -1;
+    std::ifstream(cap) >> v;
+    if (v >= 0) b.level = std::clamp(v, 0, 100);
+  } else if (!now.empty()) {
+    double n = -1, f = 0;
+    std::ifstream(now) >> n;
+    std::ifstream(full) >> f;
+    if (n >= 0 && f > 0) b.level = std::clamp((int)std::lround(n / f * 100), 0, 100);
+  }
+  if (b.level >= 0) {
+    b.charging = !st.empty() && st != "Not charging" && st != "Discharging";
+    long cur = 0;
+    if (!current.empty() && (std::ifstream(current) >> cur) && cur > 0) b.charging = true;
   }
   return b;
 }
