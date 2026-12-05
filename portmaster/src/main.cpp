@@ -188,10 +188,9 @@ static void drawHints(int W, int H) {
   for (auto &h : hints()) {
     const int tw = gfx::textWidth(h.second, 14);
     static const char *names[] = {"", "", "", "", "", "", "", "", "L1", "R1", "L2", "R2", "SEL", "START", "L3", "R3", "MENU", "LS ↕", "LS ↕", "LS ↔", "LS ↔"};
-    const bool round = h.first < L1 || h.first == L3 || h.first == R3 || h.first >= SUp;  // round icons
-    const int bw = round ? 26 : gfx::textWidth(names[h.first], 13, true) + 14;
+    const int bw = buttonWidth(h.first, 24);
     if (x + bw + tw + 20 > right) break;
-    drawButton(h.first, x + bw / 2, y + 20, round ? 26 : 26, C::text);
+    drawButton(h.first, x + bw / 2, y + 20, 24, C::text);
     gfx::text(x + bw + 6, y + 20, h.second, 14, C::dim);
     x += bw + tw + 24;
   }

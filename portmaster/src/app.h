@@ -156,6 +156,7 @@ int soundHeaderHeight(App &a);
 void drawMixerStrips(App &a, int x, int y, int w, int h);
 
 // A controller button drawn by position (D-pad arm, or a dot of the face-button diamond).
+int buttonWidth(Btn b, int size);  // drawButton's width
 void drawButton(Btn b, int cx, int cy, int size, Color c);
 
 // Updates (update.cpp)

@@ -331,62 +331,74 @@ void inputList(App &a, int pageId, const std::vector<Row> &rows, Btn b) {
   }
 }
 
-void drawButton(Btn b, int cx, int cy, int s, Color c) {
+// Every button icon shares one style, like the CubeXX's own buttons: a dark body with a light
+// grey edge and the label in bold white (A/B/X/Y, L/R for the sticks, L1, SEL...). The D-pad is
+// a dark cross with the arm to press in white; sticks add small white arrows for the direction.
+static void buttonBody(int x, int y, int w, int h, int r) {
+  gfx::round(x - 1, y - 1, w + 2, h + 2, r + 1, hex("#9a9aa2"));
+  gfx::round(x, y, w, h, r, hex("#26262c"));
+}
+
+static void whiteTri(float x, float y, int ex, int ey, float t) {
+  SDL_Vertex v[3];
+  v[0].position = {x + ex * t, y + ey * t};
+  v[1].position = {x - ex * t * 0.4f + ey * t, y - ey * t * 0.4f + ex * t};
+  v[2].position = {x - ex * t * 0.4f - ey * t, y - ey * t * 0.4f - ex * t};
+  for (auto &p : v) p.color = {255, 255, 255, 255}, p.tex_coord = {0, 0};
+  SDL_RenderGeometry(gfx::renderer(), nullptr, v, 3, nullptr, 0);
+}
+
+int buttonWidth(Btn b, int s) {
+  static const char *names[] = {"", "", "", "", "", "", "", "", "L1", "R1", "L2", "R2", "SEL", "START", "L3", "R3", "MENU"};
+  if (b <= Y) return s;
+  if (b == L3 || b == R3) return s + 6;
+  if (b == SUp || b == SDown) return s + 12;
+  if (b == SLeft || b == SRight) return s + 20;
+  return gfx::textWidth(names[b], s / 2, true) + 12;
+}
+
+void drawButton(Btn b, int cx, int cy, int s, Color) {
+  const Color white = hex("#ffffff");
+  const int r = s / 2;
   switch (b) {
     case Up: case Down: case Left: case Right: {
-      // D-pad: a dark cross with the pressed arm in white (like the CubeXX's own d-pad).
       const int h = s / 2, a = std::max(6, s * 2 / 5);
-      const Color edge = hex("#9a9aa2"), body = hex("#2a2a30");
-      gfx::round(cx - a / 2 - 1, cy - h - 1, a + 2, h * 2 + 2, 3, edge);
-      gfx::round(cx - h - 1, cy - a / 2 - 1, h * 2 + 2, a + 2, 3, edge);
+      const Color edge = hex("#9a9aa2"), body = hex("#26262c");
+      gfx::round(cx - a / 2 - 1, cy - h - 1, a + 2, h * 2 + 2, 4, edge);
+      gfx::round(cx - h - 1, cy - a / 2 - 1, h * 2 + 2, a + 2, 4, edge);
       gfx::round(cx - a / 2, cy - h, a, h * 2, 3, body);
       gfx::round(cx - h, cy - a / 2, h * 2, a, 3, body);
       const int dx = b == Left ? -1 : b == Right ? 1 : 0, dy = b == Up ? -1 : b == Down ? 1 : 0;
-      const int len = h - a / 2;  // arm beyond the centre square
-      if (dx) gfx::round(dx < 0 ? cx - h : cx + a / 2, cy - a / 2, len, a, 3, hex("#ffffff"));
-      else gfx::round(cx - a / 2, dy < 0 ? cy - h : cy + a / 2, a, len, 3, hex("#ffffff"));
+      const int len = h - a / 2;
+      if (dx) gfx::round(dx < 0 ? cx - h : cx + a / 2, cy - a / 2, len, a, 3, white);
+      else gfx::round(cx - a / 2, dy < 0 ? cy - h : cy + a / 2, a, len, 3, white);
       return;
     }
     case A: case B: case X: case Y: {
-      // Round face button with its letter, coloured like the CubeXX's (A / B magenta, X / Y black).
       static const char *letters[] = {"A", "B", "X", "Y"};
-      const bool ab = b == A || b == B;
-      const int r = s / 2;
-      const Color face = ab ? hex("#b0156a") : hex("#202024");
-      gfx::round(cx - r, cy - r, r * 2, r * 2, r, face);
-      if (!ab) gfx::roundFrame(cx - r, cy - r, r * 2, r * 2, r, alpha(c, 110), 1);
-      gfx::text(cx, cy + 1, letters[b - A], s * 3 / 5, hex("#ffffff"), TCenter, true);
+      buttonBody(cx - r, cy - r, s, s, r);
+      if (b == A || b == B) gfx::round(cx - r, cy - r, s, s, r, hex("#b0156a"));  // magenta, like the CubeXX's A / B
+      gfx::text(cx, cy + 1, letters[b - A], s * 3 / 5, white, TCenter, true);
       return;
     }
     case SUp: case SDown: case SLeft: case SRight: case L3: case R3: {
-      // Analog stick: a dark round cap with L or R. Moving it: white triangles on the two sides
-      // it moves to (↕ or ↔). Clicking it in (L3 / R3): a white ring around the cap.
-      const bool press = b == L3 || b == R3;
-      const int r = s / 2;
-      gfx::round(cx - r, cy - r, r * 2, r * 2, r, hex("#202024"));
-      gfx::roundFrame(cx - r, cy - r, r * 2, r * 2, r, press ? hex("#ffffff") : alpha(c, 110), press ? 2 : 1);
-      if (press) gfx::roundFrame(cx - r + 4, cy - r + 4, r * 2 - 8, r * 2 - 8, r - 4, alpha(c, 90), 1);
-      gfx::text(cx, cy + 1, b == R3 ? "R" : "L", s * 9 / 20, hex("#ffffff"), TCenter, true);
+      const bool press = b == L3 || b == R3, horiz = b == SLeft || b == SRight;
+      const int w = buttonWidth(b, s), ccx = cx - w / 2 + (press ? 3 : 0) + r;
+      if (press) gfx::roundFrame(ccx - r - 3, cy - r - 3, s + 6, s + 6, r + 3, white, 2);  // pushed in
+      buttonBody(ccx - r, cy - r, s, s, r);
+      gfx::text(ccx, cy + 1, b == R3 ? "R" : "L", s * 3 / 5, white, TCenter, true);
       if (!press) {
-        const bool vert = b == SUp || b == SDown;
-        const float t = s * 0.16f, at = r - 2.0f;
-        for (int k : {-1, 1}) {
-          const float ex = vert ? 0 : k, ey = vert ? k : 0;
-          auto pt = [&](float along, float side) { return SDL_FPoint{cx + ex * along - ey * side, cy + ey * along + ex * side}; };
-          SDL_Vertex v[3];
-          v[0].position = pt(at, 0), v[1].position = pt(at - t * 1.1f, t), v[2].position = pt(at - t * 1.1f, -t);
-          for (auto &p : v) p.color = {255, 255, 255, 255}, p.tex_coord = {0, 0};
-          SDL_RenderGeometry(gfx::renderer(), nullptr, v, 3, nullptr, 0);
-        }
+        const float ax = ccx + r + 6.5f;
+        if (!horiz) whiteTri(ax, cy - 5.5f, 0, -1, 4.5f), whiteTri(ax, cy + 5.5f, 0, 1, 4.5f);
+        else whiteTri(ax - 1, cy, -1, 0, 4.5f), whiteTri(ax + 8, cy, 1, 0, 4.5f);
       }
       return;
     }
     default: {
       static const char *names[] = {"", "", "", "", "", "", "", "", "L1", "R1", "L2", "R2", "SEL", "START", "L3", "R3", "MENU"};
-      const std::string n = names[b];
-      const int tw = gfx::textWidth(n, s / 2, true) + 10;
-      gfx::roundFrame(cx - tw / 2, cy - s / 3, tw, s * 2 / 3, 5, c, 2);
-      gfx::text(cx, cy, n, s / 2, c, TCenter, true);
+      const int w = buttonWidth(b, s), h = s * 4 / 5;
+      buttonBody(cx - w / 2, cy - h / 2, w, h, 6);
+      gfx::text(cx, cy + 1, names[b], s / 2, white, TCenter, true);
     }
   }
 }
