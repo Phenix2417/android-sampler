@@ -45,3 +45,7 @@ jobs:
           git config --global --add safe.directory "$PWD"
           tag="portmaster-${{ github.run_number }}"
           gh release create "$tag" out/groovebox.zip --repo "${{ github.repository }}" --title "Groovebox for PortMaster (build ${{ github.run_number }})" --notes "Unzip into your ports folder (Knulli: /userdata/roms/ports), or put the zip in PortMaster/autoinstall." --prerelease
+          # A fixed address for the newest build (the handheld can download it directly).
+          gh release view groovebox-latest --repo "${{ github.repository }}" >/dev/null 2>&1 || \
+            gh release create groovebox-latest --repo "${{ github.repository }}" --title "Groovebox for PortMaster (newest build)" --notes "Always the newest build. On the handheld: curl -L -o g.zip https://github.com/${{ github.repository }}/releases/download/groovebox-latest/groovebox.zip" --prerelease
+          gh release upload groovebox-latest out/groovebox.zip --clobber --repo "${{ github.repository }}"
