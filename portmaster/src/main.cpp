@@ -105,8 +105,8 @@ static Battery battery() {
     b.level = std::atoi(t), b.charging = std::strchr(t, '+') != nullptr;
     return b;
   }
-  // Same battery as Knulli's own menu (EmulationStation): the first supply whose name starts
-  // with "bat", else a fuel gauge (charge_now / charge_full), else any system "Battery".
+  // Otherwise the kernel's own figure, found as EmulationStation does: the first supply whose
+  // name starts with "bat", else a fuel gauge (charge_now / charge_full), else any system "Battery".
   static std::string cap, status, current, now, full;
   static bool found = false;
   if (!found) {
@@ -123,6 +123,7 @@ static Battery battery() {
     std::string bat, fuel, charger;
     for (auto &f : files) {
       const std::string l = lower(f);
+      if (bat.empty() && l.find("axp2202") != std::string::npos) bat = dir + f;  // Knulli's CubeXX patch
       if (bat.empty() && (l.rfind("bat", 0) == 0 || l.rfind("qcom-battery", 0) == 0)) bat = dir + f;
       if (fuel.empty() && l.find("fuel") != std::string::npos) fuel = dir + f;
       if (charger.empty() && l.find("charger") != std::string::npos) charger = dir + f;
@@ -135,6 +136,18 @@ static Battery battery() {
     std::fprintf(stderr, "[battery] %s\n", bat.empty() ? (fuel.empty() ? "none" : fuel.c_str()) : bat.c_str());
   }
   b = Battery{};
+  // Knulli's BatteryPlus (voltage-based, what its own menu shows) writes these files.
+  {
+    std::ifstream pf("/tmp/battery.percent");
+    int v = -1;
+    if (pf >> v && v >= 0) {
+      std::string st;
+      std::getline(std::ifstream("/tmp/battery.status"), st);
+      b.level = std::clamp(v, 0, 100);
+      b.charging = !st.empty() && st != "Not charging" && st != "Discharging";
+      return b;
+    }
+  }
   std::string st;
   if (!status.empty()) std::getline(std::ifstream(status), st);
   if (!cap.empty()) {
