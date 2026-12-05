@@ -42,7 +42,7 @@ void drawPads(App &a, int x, int y, int w, int h) {
       const Pad &d = t->pads[pad];
       const bool lit = a.audio.lit(t->slot, PAD_BASE + pad);
       const bool inBank = row / 2 == a.padBank;
-      const Color pc = d.label.empty() ? C::panel : hex(RAINBOW[pad % 7]);
+      const Color pc = d.label.empty() ? C::panel : hex(padColor(pad));
       Color fill = d.label.empty() ? C::panel : mix(C::raised, pc, 0.28f);
       if (lit) fill = d.label.empty() ? C::raised : pc;
       if (!inBank) fill = mix(fill, C::bg, 0.45f);

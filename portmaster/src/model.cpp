@@ -70,6 +70,7 @@ std::string formatPosition(double tick) {
   return b;
 }
 std::string trackColor(int i) { return RAINBOW[i % 7]; }
+std::string padColor(int pad) { return RAINBOW[((pad % 7) + 7) % 7]; }
 
 static int freeSlot(const Project &p) {
   std::set<int> used;

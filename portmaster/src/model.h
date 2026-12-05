@@ -107,6 +107,7 @@ std::string noteName(int pitch);
 std::string padName(int pad);  // A01..A16
 std::string formatPosition(double tick);
 std::string trackColor(int index);
+std::string padColor(int pad);  // pad's colour on the Pads page, piano roll and MPK pads
 
 Project initialProject();
 Track newTrack(const Project &p, TrackType type);  // slot -1 when none is free

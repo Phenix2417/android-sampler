@@ -56,7 +56,9 @@ void drawRoll(App &a, int x, int y, int w, int h) {
     // Key / pad name
     if (pads) {
       const Pad &d = t->pads[pitch - PAD_BASE];
-      gfx::rect(x, ry, keyW - 2, rowH - 1, lit ? mix(C::raised, tc, 0.5f) : pitch == a.rRow ? C::raised : C::panel);
+      const Color pc = hex(padColor(pitch - PAD_BASE));  // same colour as on the Pads page
+      gfx::rect(x, ry, keyW - 2, rowH - 1, lit ? mix(C::raised, pc, 0.5f) : pitch == a.rRow ? C::raised : C::panel);
+      if (!d.label.empty()) gfx::rect(x, ry + 3, 3, rowH - 7, pc);
       gfx::text(x + 8, ry + rowH / 2, padName(pitch - PAD_BASE), 12, C::dim);
       gfx::text(x + 42, ry + rowH / 2, d.label.empty() ? "—" : d.label, 13, d.label.empty() ? C::line : C::text, TLeft, false, keyW - 48);
     } else {
@@ -86,7 +88,7 @@ void drawRoll(App &a, int x, int y, int w, int h) {
       const double nx0 = (n.tick - t0) / g * cw, nx1 = (n.tick + n.length - t0) / g * cw;
       if (nx1 <= 0 || nx0 >= gw) continue;
       const int px = gx + (int)std::max(0.0, nx0), pw = (int)std::min<double>(gw, nx1) - (int)std::max(0.0, nx0);
-      Color nc = pads ? tc : hex("#7ed36b");
+      Color nc = pads ? hex(padColor(n.pitch - PAD_BASE)) : hex("#7ed36b");
       nc = mix(mix(C::panel, nc, 0.45f + 0.55f * n.vel), nc, 0.2f);
       gfx::round(px + 1, gy + r * rowH + 2, std::max(4, pw - 2), rowH - 5, 4, nc);
     }

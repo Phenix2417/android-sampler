@@ -489,7 +489,12 @@ const int PALETTE[][4] = {
 int paletteIndex(const std::string &hexColor) {
   unsigned v = 0x808080;
   std::sscanf(hexColor.c_str() + (hexColor[0] == '#'), "%x", &v);
-  const int r = (v >> 16) & 255, g = (v >> 8) & 255, b = v & 255;
+  int r = (v >> 16) & 255, g = (v >> 8) & 255, b = v & 255;
+  // LEDs wash out pastel colours: match the fully saturated version of the hue.
+  const int lo = std::min({r, g, b}), hi = std::max({r, g, b});
+  if (hi - lo > 40) {
+    r = (r - lo) * 255 / (hi - lo), g = (g - lo) * 255 / (hi - lo), b = (b - lo) * 255 / (hi - lo);
+  }
   int best = 3, bestD = 1 << 30;
   for (const auto &p : PALETTE) {
     const int d = (p[1] - r) * (p[1] - r) + (p[2] - g) * (p[2] - g) + (p[3] - b) * (p[3] - b);
@@ -504,11 +509,11 @@ void updatePadLights(App &a, Midi &m) {
   const int ti = padTrack(a);
   if (ti >= 0) {
     const Track &t = a.p.tracks[ti];
-    const int colour = paletteIndex(trackColor(ti));
     const int sel = a.padSel.count(t.id) ? a.padSel.at(t.id) : -1;
     constexpr int SOFT = 1, MEDIUM = 3, FULL = 6;  // brightness: 25%, 65%, 100%
     for (int i = 0; i < 16 && i < (int)t.pads.size(); i++) {
       const bool hit = a.audio.lit(t.slot, PAD_BASE + i);
+      const int colour = paletteIndex(padColor(i));  // as on the Pads page
       if (hit) state[i] = FULL << 8 | colour;
       else if (!t.pads[i].label.empty() || !t.pads[i].file.empty()) state[i] = (i == sel ? MEDIUM : SOFT) << 8 | colour;
       else if (i == sel) state[i] = SOFT << 8 | 2;  // selected empty pad: faint grey
