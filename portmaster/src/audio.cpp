@@ -236,13 +236,53 @@ void Audio::padUp(const Track &t, int pad) {
   held_.erase({t.slot, PAD_BASE + pad});
 }
 
+void Audio::setArp(const Track &t) {
+  const bool wasLatch = arp_.latch;
+  arp_.slot = t.slot;
+  arp_.mode = t.keys.arp;
+  arp_.stepTicks = ARP_RATE_TICKS[std::clamp(t.keys.arpRate, 0, 4)];
+  arp_.octaves = std::clamp(t.keys.arpOct, 1, 4);
+  arp_.swing = std::clamp(t.keys.arpSwing - 50, 0, 25) / 50.0;
+  arp_.gate = std::clamp(t.keys.arpGate, 10, 100) / 100.0;
+  arp_.latch = t.keys.arpLatch;
+  arp_.sync = t.keys.arpSync;
+  if (wasLatch && !arp_.latch)  // latch off: let go of notes no longer held
+    for (auto it = arpHeld_.begin(); it != arpHeld_.end();) it = arpPressed_.count(it->first) ? std::next(it) : arpHeld_.erase(it);
+  if (!arp_.mode) arpHeld_.clear(), arpPressed_.clear();
+}
+
+void Audio::arpSettings(const Track &t) {
+  std::lock_guard<std::mutex> l(arpMutex_);
+  if (arp_.slot == t.slot || arpHeld_.empty()) setArp(t);
+}
+
+bool Audio::arpMidiDown(const Track &t, int pitch) {
+  if (!t.keys.arp) return false;
+  std::lock_guard<std::mutex> l(arpMutex_);
+  setArp(t);
+  const int key = 100000 + pitch;
+  if (arp_.latch && arpPressed_.empty()) arpHeld_.clear();  // a new chord replaces the latched one
+  arpHeld_[key] = {pitch};
+  arpPressed_.insert(key);
+  return true;
+}
+
+bool Audio::arpMidiUp(const Track &t, int pitch) {
+  std::lock_guard<std::mutex> l(arpMutex_);
+  const int key = 100000 + pitch;
+  if (!arpPressed_.erase(key) && !arpHeld_.count(key)) return false;
+  if (!arp_.latch) arpHeld_.erase(key);
+  (void)t;
+  return true;
+}
+
 void Audio::degreeDown(const Track &t, int button, int, const std::vector<int> &notes, float vel) {
   if (t.keys.arp) {
     std::lock_guard<std::mutex> l(arpMutex_);
+    setArp(t);
+    if (arp_.latch && arpPressed_.empty()) arpHeld_.clear();
     arpHeld_[button] = notes;
-    arp_.slot = t.slot;
-    arp_.mode = t.keys.arp;
-    arp_.stepTicks = ARP_RATE_TICKS[std::clamp(t.keys.arpRate, 0, 4)];
+    arpPressed_.insert(button);
     for (int n : notes) held_.insert({t.slot, n});
     return;
   }
@@ -260,7 +300,8 @@ void Audio::degreeUp(const Track &t, int button) {
     auto it = arpHeld_.find(button);
     if (it != arpHeld_.end()) {
       for (int n : it->second) held_.erase({t.slot, n});
-      arpHeld_.erase(it);
+      arpPressed_.erase(button);
+      if (!arp_.latch) arpHeld_.erase(it);
     }
   }
   auto it = chordHeld_.find(button);
@@ -281,43 +322,61 @@ void Audio::degreeUp(const Track &t, int button) {
 
 void Audio::arpLoop() {
   int last = -1, lastSlot = -1, index = 0;
-  bool up = true;
+  bool aligned = false;
   std::mt19937 rnd(7);
-  Uint64 next = SDL_GetPerformanceCounter();
+  Uint64 next = SDL_GetPerformanceCounter(), offAt = 0;
   const double freq = (double)SDL_GetPerformanceFrequency();
   while (arpRun_) {
-    std::vector<int> notes;
-    int slot, mode;
-    double step;
+    std::vector<int> held;
+    Arp s;
     {
       std::lock_guard<std::mutex> l(arpMutex_);
-      for (auto &kv : arpHeld_) notes.insert(notes.end(), kv.second.begin(), kv.second.end());
-      slot = arp_.slot, mode = arp_.mode, step = arp_.stepTicks;
+      for (auto &kv : arpHeld_) held.insert(held.end(), kv.second.begin(), kv.second.end());
+      s = arp_;
     }
-    std::sort(notes.begin(), notes.end());
-    notes.erase(std::unique(notes.begin(), notes.end()), notes.end());
+    std::sort(held.begin(), held.end());
+    held.erase(std::unique(held.begin(), held.end()), held.end());
+    // OCT: the held notes, then again an octave up, ... (1-4 octaves).
+    std::vector<int> notes;
+    for (int o = 0; o < s.octaves; o++)
+      for (int n : held)
+        if (n + 12 * o <= 127) notes.push_back(n + 12 * o);
     const Uint64 now = SDL_GetPerformanceCounter();
+    const double tick = 60.0 / std::max(20.0, bpm_) / PPQ;  // seconds per tick
+    if (last >= 0 && offAt && now >= offAt) DawEngine::instance().noteOff(lastSlot, last), last = -1;  // GATE
     if (notes.empty()) {
       if (last >= 0) DawEngine::instance().noteOff(lastSlot, last), last = -1;
-      index = 0, up = true;
+      index = 0, aligned = false;
       next = now;
     } else if (now >= next) {
+      if (index == 0 && !aligned && s.sync && DawEngine::instance().transport().playing) {
+        // SYNC: the first note waits for the next step of the beat grid.
+        const double pos = DawEngine::instance().transport().tick;
+        const double wait = (std::ceil(pos / s.stepTicks) * s.stepTicks - pos) * tick;
+        aligned = true;
+        if (wait > 0.002) {
+          next = now + (Uint64)(wait * freq);
+          SDL_Delay(1);
+          continue;
+        }
+      }
       if (last >= 0) DawEngine::instance().noteOff(lastSlot, last);
       const int n = (int)notes.size();
       int pick;
-      if (mode == 1) pick = index % n;
-      else if (mode == 2) pick = n - 1 - index % n;
-      else if (mode == 3) {
+      if (s.mode == 1) pick = index % n;
+      else if (s.mode == 2) pick = n - 1 - index % n;
+      else if (s.mode == 3) {
         const int cycle = std::max(1, 2 * n - 2);
         const int k = index % cycle;
         pick = n == 1 ? 0 : k < n ? k : cycle - k;
       } else pick = (int)(rnd() % n);
-      (void)up;
+      // SWING: even steps longer, odd steps shorter.
+      const double len = s.stepTicks * (index % 2 == 0 ? 1 + s.swing : 1 - s.swing) * tick;
       index++;
-      last = notes[pick], lastSlot = slot;
-      DawEngine::instance().noteOn(slot, last, 0.85f);
-      const double seconds = step / PPQ * 60.0 / std::max(20.0, bpm_);
-      next = now + (Uint64)(seconds * freq);
+      last = notes[pick], lastSlot = s.slot;
+      DawEngine::instance().noteOn(s.slot, last, 0.85f);
+      next = now + (Uint64)(len * freq);
+      offAt = s.gate < 0.999 ? now + (Uint64)(len * s.gate * freq) : 0;
     }
     SDL_Delay(1);
   }
@@ -353,6 +412,7 @@ void Audio::allOff() {
   chordHeld_.clear();
   std::lock_guard<std::mutex> l(arpMutex_);
   arpHeld_.clear();
+  arpPressed_.clear();
 }
 
 // ---------------------------------------------------------------------------------------------

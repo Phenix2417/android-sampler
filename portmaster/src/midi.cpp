@@ -352,8 +352,8 @@ std::vector<std::string> Midi::devices() {
 //    first one when a synth is selected): notes
 //    36-51 = pads A01-A16;
 //  - mod wheel (CC 1): the DJ filter, like the right stick;
-//  - knobs (CC 70-77, Akai's default; CC 24-31 relative in the MPK's DAW mode): volume, pan,
-//    filter cutoff, resonance, delay mix, reverb mix, master volume, tempo;
+//  - knobs (CC 70-77, Akai's default; CC 24-31 relative in the MPK's DAW mode): as labelled on
+//    the MPK mini IV, the arpeggiator (division, swing, mode, octaves, latch, sync, gate) and BPM;
 //  - sustain pedal (CC 64) holds notes.
 
 // The track the controller's pads play: the selected one if it has pads, else the first that does.
@@ -375,40 +375,37 @@ static void noteTarget(App &a, int status, int note, int &trackIndex, int &pitch
   }
 }
 
-// Knob k (0-7): volume, pan, filter cutoff, resonance, delay, reverb, master volume, tempo (knob 8
-// is BPM on the MPK mini IV). Absolute (value 0-1, from CC 70-77) or, when delta != 0, relative
-// steps (the MPK's DAW-mode knobs).
+// Knob k (0-7), as labelled on the MPK mini IV: 1 DIVISION (arp rate), 2 SWING, 3 MODE (arp off /
+// up / down / up-down / random), 4 OCT (arp octaves), 5 LATCH, 6 SYNC, 7 GATE, 8 BPM. They set the
+// selected track's arpeggiator, which plays the keys you hold. Absolute (v 0-1, CC 70-77) or, when
+// delta != 0, relative steps (the MPK's DAW-mode knobs).
 static void knob(App &a, int k, float v, int delta) {
   if (!a.cur()) return;
   const int ti = a.track;
-  const Track &cur = a.p.tracks[ti];
-  float now = 0;
-  switch (k) {
-    case 0: now = cur.volume; break;
-    case 1: now = (cur.pan + 1) / 2; break;
-    case 2: now = cur.fx.filterOn ? std::log(cur.fx.cutoff / 40.0f) / std::log(18000.0f / 40.0f) : 1.0f; break;
-    case 3: now = cur.fx.resonance; break;
-    case 4: now = cur.fx.delayOn ? cur.fx.delayMix : 0; break;
-    case 5: now = cur.fx.reverbOn ? cur.fx.reverbMix : 0; break;
-    case 6: now = a.p.masterVolume; break;
-    case 7: now = (a.p.bpm - 60) / 120.0f; break;
+  static int acc[8] = {0};
+  int step = 0;  // for list-like settings: one step per few knob clicks
+  if (delta) {
+    acc[k] += delta;
+    if (std::abs(acc[k]) >= 3) step = acc[k] > 0 ? 1 : -1, acc[k] = 0;
+    if ((k == 0 || k == 2 || k == 3 || k == 4 || k == 5) && !step) return;
   }
-  if (delta) v = std::clamp(now + delta * (k == 7 ? 1.0f / 120 : 0.01f), 0.0f, 1.0f);
+  std::string msg;
   a.edit([&](Project &q) {
-    Track &t = q.tracks[ti];
+    Keys &x = q.tracks[ti].keys;
     switch (k) {
-      case 0: t.volume = v; break;
-      case 1: t.pan = v * 2 - 1; break;
-      case 2: t.fx.filterOn = v < 0.98f, t.fx.filterType = 0, t.fx.cutoff = 40.0f * std::pow(18000.0f / 40.0f, v); break;
-      case 3: t.fx.resonance = v; break;
-      case 4: t.fx.delayOn = v > 0.02f, t.fx.delayMix = v; break;
-      case 5: t.fx.reverbOn = v > 0.02f, t.fx.reverbMix = v; break;
-      case 6: q.masterVolume = v; break;
-      case 7: q.bpm = std::round(60 + v * 120); break;
+      case 0: x.arpRate = delta ? std::clamp(x.arpRate + step, 0, 4) : std::min(4, (int)(v * 5)); msg = std::string("Arp division ") + ARP_RATES[x.arpRate]; break;
+      case 1: x.arpSwing = delta ? std::clamp(x.arpSwing + delta, 50, 75) : 50 + (int)std::lround(v * 25); msg = "Arp swing " + std::to_string(x.arpSwing) + "%"; break;
+      case 2: x.arp = delta ? std::clamp(x.arp + step, 0, 4) : std::min(4, (int)(v * 5)); msg = std::string("Arp ") + ARP_NAMES[x.arp]; break;
+      case 3: x.arpOct = delta ? std::clamp(x.arpOct + step, 1, 4) : 1 + std::min(3, (int)(v * 4)); msg = "Arp octaves " + std::to_string(x.arpOct); break;
+      case 4: x.arpLatch = delta ? step > 0 : v > 0.5f; msg = std::string("Arp latch ") + (x.arpLatch ? "on" : "off"); break;
+      case 5: x.arpSync = delta ? step > 0 : v > 0.5f; msg = std::string("Arp sync ") + (x.arpSync ? "on" : "off"); break;
+      case 6: x.arpGate = delta ? std::clamp(x.arpGate + delta * 2, 10, 100) : 10 + (int)std::lround(v * 90); msg = "Arp gate " + std::to_string(x.arpGate) + "%"; break;
+      case 7: q.bpm = delta ? std::clamp(q.bpm + delta, 30.0, 300.0) : std::round(60 + v * 120); msg = "Tempo " + std::to_string((int)std::round(q.bpm)) + " BPM"; break;
     }
   }, "midicc" + std::to_string(k));
-  static const char *what[8] = {"Volume", "Pan", "Filter", "Resonance", "Delay", "Reverb", "Master", "Tempo"};
-  a.say(k == 7 ? "Tempo " + std::to_string((int)std::round(a.p.bpm)) + " BPM" : std::string(what[k]) + " " + std::to_string(int(v * 100)) + "%");
+  if (k < 7) a.audio.arpSettings(a.p.tracks[ti]);
+  if (k < 7 && hasPads(a.p.tracks[ti].type)) msg += " (plays on synth tracks)";
+  a.say(msg);
 }
 
 void handleMidi(App &a, Midi &m) {
@@ -466,14 +463,24 @@ void handleMidi(App &a, Midi &m) {
       noteTarget(a, e.status, e.d1, ti, pitch);
       if (ti < 0) continue;
       const Track &t = a.p.tracks[ti];
-      a.audio.midiDown(t.slot, pitch, std::max(0.05f, e.d2 / 127.0f));
-      playing[(ch << 8) | e.d1] = {t.slot, pitch};
+      if (!hasPads(t.type) && a.audio.arpMidiDown(t, pitch)) {
+        playing[(ch << 8) | e.d1] = {-1 - ti, pitch};  // through the arpeggiator
+      } else {
+        a.audio.midiDown(t.slot, pitch, std::max(0.05f, e.d2 / 127.0f));
+        playing[(ch << 8) | e.d1] = {t.slot, pitch};
+      }
       if (hasPads(t.type)) a.padSel[t.id] = pitch - PAD_BASE;
       std::snprintf(msg, sizeof msg, "Note %s vel %d ch %d", noteName(e.d1).c_str(), e.d2, ch + 1);
       m.lastMessage = msg;
     } else if (hi == 0x80 || (hi == 0x90 && e.d2 == 0)) {
       auto it = playing.find((ch << 8) | e.d1);
       if (it == playing.end()) continue;
+      if (it->second.first < 0) {
+        const int ti = -1 - it->second.first;
+        if (ti < (int)a.p.tracks.size()) a.audio.arpMidiUp(a.p.tracks[ti], it->second.second);
+        playing.erase(it);
+        continue;
+      }
       if (sustain) sustained.push_back(it->second);
       else a.audio.midiUp(it->second.first, it->second.second);
       playing.erase(it);

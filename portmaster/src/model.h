@@ -45,6 +45,10 @@ struct Keys {
   int chord = 0;   // 0 off, 1 triads, 2 sevenths
   int arp = 0;     // 0 off, 1 up, 2 down, 3 up-down, 4 random
   int arpRate = 2; // index in ARP_RATES
+  int arpOct = 1;     // octaves the arp climbs (1-4)
+  int arpSwing = 50;  // % (50 = straight, up to 75)
+  int arpGate = 100;  // note length, % of a step (10-100)
+  bool arpLatch = false, arpSync = false;  // keep playing after release; start on the beat
   int octave = 4;  // lowest octave played by the buttons (C4 = 60)
 };
 

@@ -276,7 +276,9 @@ std::string toJson(const Project &p) {
                            {"pan", t.pan}, {"mute", t.mute}, {"solo", t.solo}, {"fx", fxJson(t.fx)}, {"synth", t.synth}, {"pads", pads},
                            {"sfFile", t.sfFile}, {"sfPreset", t.sfPreset},
                            {"keys", {{"scale", t.keys.scale}, {"root", t.keys.root}, {"chord", t.keys.chord}, {"arp", t.keys.arp},
-                                     {"arpRate", t.keys.arpRate}, {"octave", t.keys.octave}}}});
+                                     {"arpRate", t.keys.arpRate}, {"octave", t.keys.octave}, {"arpOct", t.keys.arpOct},
+                                     {"arpSwing", t.keys.arpSwing}, {"arpGate", t.keys.arpGate}, {"arpLatch", t.keys.arpLatch},
+                                     {"arpSync", t.keys.arpSync}}}});
   }
   for (auto &pat : p.patterns) {
     json notes = json::object();
@@ -338,6 +340,8 @@ bool fromJson(const std::string &s, Project &out) {
         auto &k = jt["keys"];
         get(k, "scale", t.keys.scale), get(k, "root", t.keys.root), get(k, "chord", t.keys.chord), get(k, "arp", t.keys.arp);
         get(k, "arpRate", t.keys.arpRate), get(k, "octave", t.keys.octave);
+        get(k, "arpOct", t.keys.arpOct), get(k, "arpSwing", t.keys.arpSwing), get(k, "arpGate", t.keys.arpGate);
+        get(k, "arpLatch", t.keys.arpLatch), get(k, "arpSync", t.keys.arpSync);
       }
       p.tracks.push_back(t);
     }

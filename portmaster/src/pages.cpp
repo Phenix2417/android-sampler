@@ -522,6 +522,21 @@ std::vector<Row> soundRows(App &a) {
     Row rate{"Arp rate", ARP_RATES[k.arpRate]};
     rate.adjust = keySet("arpRate", [](Keys &x, int d) { x.arpRate = (x.arpRate + (d > 0 ? 1 : 4)) % 5; });
     rows.push_back(rate);
+    Row ao{"Arp octaves", std::to_string(k.arpOct)};
+    ao.adjust = keySet("arpOct", [](Keys &x, int d) { x.arpOct = std::clamp(x.arpOct + (d > 0 ? 1 : -1), 1, 4); });
+    rows.push_back(ao);
+    Row sw{"Arp swing", std::to_string(k.arpSwing) + "%"};
+    sw.adjust = keySet("arpSwing", [](Keys &x, int d) { x.arpSwing = std::clamp(x.arpSwing + (d > 0 ? 1 : -1), 50, 75); });
+    rows.push_back(sw);
+    Row ga{"Arp gate", std::to_string(k.arpGate) + "%"};
+    ga.adjust = keySet("arpGate", [](Keys &x, int d) { x.arpGate = std::clamp(x.arpGate + (d > 0 ? 10 : -10), 10, 100); });
+    rows.push_back(ga);
+    Row la{"Arp latch", k.arpLatch ? "On" : "Off"};
+    la.adjust = keySet("arpLatch", [](Keys &x, int) { x.arpLatch = !x.arpLatch; });
+    rows.push_back(la);
+    Row sy{"Arp sync (start on the beat)", k.arpSync ? "On" : "Off"};
+    sy.adjust = keySet("arpSync", [](Keys &x, int) { x.arpSync = !x.arpSync; });
+    rows.push_back(sy);
   }
   Row oc{"Octave", "C" + std::to_string(k.octave)};
   oc.adjust = keySet("oct", [](Keys &x, int d) { x.octave = std::clamp(x.octave + (d > 0 ? 1 : -1), 0, 8); });

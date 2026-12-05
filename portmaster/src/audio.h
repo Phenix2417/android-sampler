@@ -43,7 +43,11 @@ public:
   void stopRecording(Project &p);
 
   bool sounding(int slot, int pitch) const;
-  bool lit(int slot, int pitch) const;  // sounding, or held on the buttons
+  bool lit(int slot, int pitch) const;
+  // MIDI keys on a track with the arpeggiator on go through it (like the buttons).
+  bool arpMidiDown(const Track &t, int pitch);
+  bool arpMidiUp(const Track &t, int pitch);
+  void arpSettings(const Track &t);  // settings changed (knobs): apply to what's playing  // sounding, or held on the buttons
 
   SampleInfo sampleInfo(int slot, int pad) const;
   void peaks(int slot, int pad, long long start, long long end, int buckets, std::vector<float> &out) const;
@@ -71,7 +75,13 @@ private:
   std::vector<Preview> previews_;
 
   // Arpeggiator: runs on its own thread so its timing doesn't depend on screen frames.
-  struct Arp { int slot = -1; int mode = 0; double stepTicks = PPQ / 4.0; std::vector<int> notes; };
+  struct Arp {
+    int slot = -1, mode = 0, octaves = 1;
+    double stepTicks = PPQ / 4.0, swing = 0, gate = 1;  // swing 0-0.5 of a step, gate 0.1-1
+    bool latch = false, sync = false;
+  };
+  void setArp(const Track &t);             // takes the track's arp settings (arpMutex_ held)
+  std::set<int> arpPressed_;               // buttons / keys physically down (latch)
   std::mutex arpMutex_;
   std::map<int, std::vector<int>> arpHeld_;  // button -> notes
   Arp arp_;
