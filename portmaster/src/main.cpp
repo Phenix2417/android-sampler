@@ -70,7 +70,7 @@ static std::vector<std::pair<Btn, std::string>> hints() {
     return {{A, "Type"}, {B, "Delete"}, {X, "Space"}, {Y, "Shift"}, {Start, a.cloud.keyMode ? "Save" : "Search"}, {R2, "Results"}};
   }
   if (a.held[Select])
-    return {{B, "To start"}, {X, "Rec"}, {L1, "Undo"}, {R1, "Redo"}, {Left, "Track"}, {Up, "Tempo"}, {R2, "Pattern"}, {Y, "Metronome"}};
+    return {{Start, "Update"}, {B, "To start"}, {X, "Rec"}, {L1, "Undo"}, {R1, "Redo"}, {Left, "Track"}, {Up, "Tempo"}, {R2, "Pattern"}, {Y, "Metronome"}};
   Track *t = a.cur();
   switch (a.page) {
     case PTracks: return {{A, "Step on/off"}, {B, "Clear"}, {X, "Mute"}, {Y, "Track menu"}, {R2, t && hasPads(t->type) ? "Sound" : "Note"}, {Guide, "Menu"}};
@@ -280,6 +280,7 @@ static void press(Btn b) {
         break;
       }
       case Y: a.edit([](Project &q) { q.metronome = !q.metronome; }); a.say(a.p.metronome ? "Metronome on" : "Metronome off"); break;
+      case Start: checkUpdate(a, false); break;
       default: break;
     }
     return;

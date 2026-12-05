@@ -375,6 +375,7 @@ void App::quickMenu() {
                     {"Redo", [this] { doRedo(); }, "redo"},
                     {p.metronome ? "Metronome off" : "Metronome on", [this] { edit([](Project &q) { q.metronome = !q.metronome; }); }, "metronome"},
                     {"Save", [this] { save(); say("Saved"); }, "content-save"},
+                    {"Check for updates (build " + std::to_string(buildNumber()) + ")", [this] { checkUpdate(*this, false); }, "update"},
                     {"Save and quit", [this] { quit = true; }, "exit-to-app"}});
 }
 
