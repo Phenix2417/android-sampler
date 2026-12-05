@@ -638,10 +638,23 @@ std::vector<Row> projectRows(App &a) {
   sw.icon = "swap-horizontal";
   sw.adjust = [&a](int) { a.swapAB = !a.swapAB; a.say(a.swapAB ? "A and B swapped" : "A and B normal"); };
   rows.push_back(sw);
+  rows.push_back({"Stick lights", "", 2});
+  Row lo{a.ledsFound ? "Lights follow the music" : "Lights (not found on this device)", a.ledsOn ? "On" : "Off", 3};
+  lo.icon = "led-on";
+  lo.adjust = [&a](int) { a.ledsOn = !a.ledsOn; };
+  rows.push_back(lo);
+  Row lb{"Light brightness", pct(a.ledBright)};
+  lb.meter = a.ledBright;
+  lb.adjust = [&a](int d) { a.ledBright = std::clamp(a.ledBright + (d > 0 ? 0.05f : -0.05f) * (std::abs(d) >= 10 ? 4 : 1), 0.05f, 1.0f); };
+  rows.push_back(lb);
   Row help{"Buttons…", "", 1};
   help.icon = "gamepad-variant";
   help.press = [&a] {
     a.openMenu("Buttons", {{"L1 / R1: previous / next page", [] {}, ""},
+                           {"Left stick: big moves (Pads: velocity, track)", [] {}, ""},
+                           {"Right stick: DJ filter on the track (let go: back)", [] {}, ""},
+                           {"L3 (press the left stick): record", [] {}, ""},
+                           {"R3 (press the right stick): tap tempo", [] {}, ""},
                            {"START: play / stop", [] {}, ""},
                            {"SELECT + B: stop, back to the start", [] {}, ""},
                            {"SELECT + X: record", [] {}, ""},
@@ -650,7 +663,7 @@ std::vector<Row> projectRows(App &a) {
                            {"SELECT + ↑/↓: tempo", [] {}, ""},
                            {"SELECT + L2 / R2: previous / next pattern", [] {}, ""},
                            {"SELECT + Y: loop on / off", [] {}, ""},
-                           {"MENU: save and quit", [] {}, ""}});
+                           {"MENU: quick menu (save, undo, quit…)", [] {}, ""}});
   };
   rows.push_back(help);
   Row q{"Save and quit", "", 1};

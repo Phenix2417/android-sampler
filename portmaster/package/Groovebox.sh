@@ -31,4 +31,9 @@ $GPTOKEYB "groovebox.${DEVICE_ARCH}" &
 pm_platform_helper "$GAMEDIR/groovebox.${DEVICE_ARCH}"
 ./groovebox.${DEVICE_ARCH}
 
+# Groovebox pauses Knulli's stick-light daemon while it runs; make sure it's running again.
+if pgrep -f knulli-rgb-led-daemon >/dev/null 2>&1; then
+  pkill -CONT -f knulli-rgb-led-daemon
+fi
+
 pm_finish

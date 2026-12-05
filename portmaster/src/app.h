@@ -9,7 +9,8 @@
 #include "model.h"
 
 // Buttons by position (SDL game controller names): A = bottom, B = right, X = left, Y = top.
-enum Btn { Up, Down, Left, Right, A, B, X, Y, L1, R1, L2, R2, Select, Start, L3, R3, Guide, BTN_COUNT };
+// SUp..SRight: the left stick (separate from the D-pad: fast moves).
+enum Btn { Up, Down, Left, Right, A, B, X, Y, L1, R1, L2, R2, Select, Start, L3, R3, Guide, SUp, SDown, SLeft, SRight, BTN_COUNT };
 
 enum Page { PTracks, PRoll, PSong, PPads, PMixer, PSound, PProject, PAGE_COUNT };
 
@@ -54,6 +55,8 @@ struct App {
   unsigned dirtySince = 0;
   bool quit = false;
   bool swapAB = false;
+  bool ledsOn = true, ledsFound = false;  // stick lights
+  float ledBright = 0.7f;
 
   int page = PTracks;
   int track = 0;                       // selected track index
@@ -68,6 +71,13 @@ struct App {
   std::map<int, int> listSel, listScroll;
   // Pads page
   int padBank = 0;
+  int velIdx = 1;  // Pads: soft / medium / hard
+  // Right stick: DJ filter on the selected track while held.
+  bool sweeping = false;
+  int sweepTrack = -1;
+  Fx sweepSaved;
+  float sweepX = 0, sweepY = 0;
+  std::vector<unsigned> taps;  // R3 tap tempo
   // Sound page: pad shown for sample settings
   // Popup menu
   std::string menuTitle;
@@ -105,6 +115,9 @@ struct App {
   void toggleRecord();
   void selectTrack(int i);
   void focusRoll();
+  void quickMenu();
+  void tapTempo();
+  void sweep(float x, float y);  // right stick, -1..1
 };
 
 extern const double GRIDS[5];

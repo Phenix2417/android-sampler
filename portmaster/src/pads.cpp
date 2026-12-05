@@ -34,7 +34,8 @@ void drawPads(App &a, int x, int y, int w, int h) {
   if (hasPads(t->type)) {
     const int gap = 10, pw = (w - 40 - gap * 3) / 4, ph = (h - 70 - gap * 3) / 4;
     gfx::text(x + 20, y + 26, t->name, 18, C::text, TLeft, true, 300);
-    gfx::text(x + w - 20, y + 26, a.padBank ? "Pads A09–A16  (L2: lower)" : "Pads A01–A08  (R2: upper)", 15, C::dim, TRight);
+    static const char *V[3] = {"soft", "medium", "hard"};
+    gfx::text(x + w - 20, y + 26, std::string(a.padBank ? "A09–A16 (L2: lower)" : "A01–A08 (R2: upper)") + " · " + V[a.velIdx], 15, C::dim, TRight);
     for (int pad = 0; pad < 16; pad++) {
       const int row = pad / 4, col = pad % 4;
       const int px = x + 20 + col * (pw + gap), py = y + 56 + (3 - row) * (ph + gap);
@@ -107,15 +108,17 @@ void inputPads(App &a, Btn b, bool down) {
   }
   int row, col;
   if (!cellOf(b, row, col)) return;
+  static const float VEL[3] = {0.45f, 0.75f, 1.0f};
+  const float vel = VEL[std::clamp(a.velIdx, 0, 2)];
   if (hasPads(t->type)) {
     const int pad = (a.padBank * 2 + row) * 4 + col;
     if (down) {
-      a.audio.padDown(*t, pad);
+      a.audio.padDown(*t, pad, vel);
       a.pad() = pad;
     } else a.audio.padUp(*t, pad);
     return;
   }
   const int degree = row * 4 + col;
-  if (down) a.audio.degreeDown(*t, (int)b, 0, degreeNotes(*t, degree));
+  if (down) a.audio.degreeDown(*t, (int)b, 0, degreeNotes(*t, degree), vel);
   else a.audio.degreeUp(*t, (int)b);
 }

@@ -37,7 +37,17 @@ marked BY need that credit when you release music, BY-NC ones can't be used comm
 | SELECT + ↑ / ↓ | Tempo |
 | SELECT + L2 / R2 | Previous / next pattern |
 | SELECT + Y | Metronome |
-| MENU | Save and quit |
+| Left stick | Big moves (a beat, an octave, 5 rows); on Pads: velocity and track |
+| Right stick | DJ filter on the selected track (springs back) |
+| L3 / R3 | Record / tap tempo |
+| MENU | Quick menu (save, undo, quit…) |
+
+## Stick lights
+
+The rings around the sticks follow the music: the left ring runs with the beat (red while
+recording), the right ring flashes on every hit of the selected track and shows the right-stick
+filter. Turn them off or change their brightness on the Project page. Knulli's own light
+settings come back when you quit.
 
 The bar at the bottom of the screen shows what the buttons do on each page. If A and B are
 the wrong way round on your device, turn on **Swap A and B** on the Project page.

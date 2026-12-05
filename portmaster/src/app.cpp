@@ -346,6 +346,14 @@ void drawButton(Btn b, int cx, int cy, int s, Color c) {
       }
       return;
     }
+    case SUp: case SDown: case SLeft: case SRight: {
+      static const char *arrows[] = {"LS ↕", "LS ↕", "LS ↔", "LS ↔"};
+      const std::string n = arrows[b - SUp];
+      const int tw = gfx::textWidth(n, s / 2, true) + 12;
+      gfx::round(cx - tw / 2, cy - s / 3, tw, s * 2 / 3, s / 3, alpha(c, 60));
+      gfx::text(cx, cy, n, s / 2, c, TCenter, true);
+      return;
+    }
     default: {
       static const char *names[] = {"", "", "", "", "", "", "", "", "L1", "R1", "L2", "R2", "SEL", "START", "L3", "R3", "MENU"};
       const std::string n = names[b];
@@ -354,4 +362,60 @@ void drawButton(Btn b, int cx, int cy, int s, Color c) {
       gfx::text(cx, cy, n, s / 2, c, TCenter, true);
     }
   }
+}
+
+
+// ---------------------------------------------------------------------------------------------
+// MENU, tap tempo, right-stick filter
+
+void App::quickMenu() {
+  openMenu(p.name, {{audio.playing() ? "Stop" : "Play", [this] { togglePlay(); }, audio.playing() ? "stop" : "play"},
+                    {audio.recording() ? "Stop recording" : "Record", [this] { toggleRecord(); }, "record"},
+                    {"Undo", [this] { doUndo(); }, "undo"},
+                    {"Redo", [this] { doRedo(); }, "redo"},
+                    {p.metronome ? "Metronome off" : "Metronome on", [this] { edit([](Project &q) { q.metronome = !q.metronome; }); }, "metronome"},
+                    {"Save", [this] { save(); say("Saved"); }, "content-save"},
+                    {"Save and quit", [this] { quit = true; }, "exit-to-app"}});
+}
+
+void App::tapTempo() {
+  const unsigned now = SDL_GetTicks();
+  if (!taps.empty() && now - taps.back() > 2000) taps.clear();
+  taps.push_back(now);
+  if (taps.size() > 5) taps.erase(taps.begin());
+  if (taps.size() < 2) return say("Tap tempo: keep tapping");
+  const double ms = double(taps.back() - taps.front()) / (taps.size() - 1);
+  const double bpm = std::clamp(std::round(60000.0 / ms), 40.0, 300.0);
+  edit([&](Project &q) { q.bpm = bpm; }, "bpm");
+  say("Tempo " + std::to_string((int)bpm) + " BPM");
+}
+
+// Left: low-pass closing (darker), right: high-pass opening (thinner), up: more resonance.
+// Played live: no undo step, and the track's own filter comes back on release.
+void App::sweep(float x, float y) {
+  sweepX = x, sweepY = y;
+  const bool active = std::abs(x) > 0.18f || std::abs(y) > 0.18f;
+  if (!active) {
+    if (sweeping && sweepTrack >= 0 && sweepTrack < (int)p.tracks.size()) {
+      p.tracks[sweepTrack].fx = sweepSaved;
+      audio.sync(p);
+    }
+    sweeping = false;
+    return;
+  }
+  if (!sweeping) {
+    if (!cur()) return;
+    sweeping = true;
+    sweepTrack = track;
+    sweepSaved = p.tracks[track].fx;
+  }
+  if (sweepTrack >= (int)p.tracks.size()) return;
+  Fx &f = p.tracks[sweepTrack].fx;
+  f = sweepSaved;
+  f.filterOn = std::abs(x) > 0.05f;
+  if (x <= 0) f.filterType = 0, f.cutoff = 18000.0f * std::pow(90.0f / 18000.0f, std::min(1.0f, -x));
+  else f.filterType = 1, f.cutoff = 20.0f * std::pow(6000.0f / 20.0f, std::min(1.0f, x));
+  f.resonance = 0.15f + 0.75f * std::clamp(-y, 0.0f, 1.0f);
+  if (!f.filterOn && y < -0.18f) f.filterOn = true, f.filterType = 0, f.cutoff = 18000;
+  audio.sync(p);
 }

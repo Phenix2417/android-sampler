@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "app.h"
+#include "leds.h"
 
 static App app;
 static volatile sig_atomic_t gotSignal = 0;
@@ -68,12 +69,12 @@ static std::vector<std::pair<Btn, std::string>> hints() {
     return {{A, "Type"}, {B, "Delete"}, {X, "Space"}, {Y, "Shift"}, {Start, a.cloud.keyMode ? "Save" : "Search"}, {R2, "Results"}};
   }
   if (a.held[Select])
-    return {{B, "To start"}, {X, "Record"}, {L1, "Undo"}, {R1, "Redo"}, {Left, "Track"}, {Up, "Tempo"}, {R2, "Pattern"}, {Y, "Metronome"}};
+    return {{B, "To start"}, {X, "Rec"}, {L1, "Undo"}, {R1, "Redo"}, {Left, "Track"}, {Up, "Tempo"}, {R2, "Pattern"}, {Y, "Metronome"}};
   Track *t = a.cur();
   switch (a.page) {
-    case PTracks: return {{A, "Step on/off"}, {B, "Clear step"}, {X, "Mute"}, {Y, "Track menu"}, {R2, t && hasPads(t->type) ? "Sound" : "Note"}, {Select, "More"}};
+    case PTracks: return {{A, "Step on/off"}, {B, "Clear"}, {X, "Mute"}, {Y, "Track menu"}, {R2, t && hasPads(t->type) ? "Sound" : "Note"}, {Guide, "Menu"}};
     case PRoll: return {{A, "Note on/off"}, {B, "Delete"}, {X, "Hold: length / velocity"}, {Y, "Menu"}, {R2, "Grid"}};
-    case PPads: return {{A, "Play"}, {R2, t && hasPads(t->type) ? "Bank" : "Octave"}, {Start, "Play/stop"}, {Select, "+X Record"}};
+    case PPads: return {{A, "Play"}, {R2, t && hasPads(t->type) ? "Bank" : "Octave"}, {SUp, "Velocity"}, {SLeft, "Track"}, {L3, "Record"}};
     case PMixer:
     case PSound: return {{Left, "Change"}, {R2, "Faster"}, {A, "Choose"}, {X, "Prev track"}, {Y, "Next track"}};
     case PSong: return {{A, "Choose"}, {Left, "Change"}, {Y, "Options"}, {Start, "Play/stop"}};
@@ -87,7 +88,8 @@ static void drawHints(int W, int H) {
   int x = 14;
   for (auto &h : hints()) {
     const int tw = gfx::textWidth(h.second, 14);
-    const int bw = h.first >= L1 ? gfx::textWidth(h.first == Select ? "SEL" : h.first == Start ? "START" : "L1", 13, true) + 14 : 24;
+    static const char *names[] = {"", "", "", "", "", "", "", "", "L1", "R1", "L2", "R2", "SEL", "START", "L3", "R3", "MENU", "LS ↕", "LS ↕", "LS ↔", "LS ↔"};
+    const int bw = h.first >= L1 ? gfx::textWidth(names[h.first], 13, true) + 14 : 24;
     if (x + bw + tw + 20 > W) break;
     drawButton(h.first, x + bw / 2, y + 20, h.first >= L1 ? 26 : 24, C::text);
     gfx::text(x + bw + 6, y + 20, h.second, 14, C::dim);
@@ -168,6 +170,18 @@ static void draw(int W, int H) {
   if (a.browsing) drawBrowser(0, y, W, h);
   if (a.cloud.open) drawCloud(a, 0, y, W, h);
   drawHints(W, H);
+  if (a.sweeping) {
+    const Track &t = a.p.tracks[std::clamp(a.sweepTrack, 0, (int)a.p.tracks.size() - 1)];
+    const Fx &f = t.fx;
+    char b[96];
+    std::snprintf(b, sizeof b, "%s %s · %.0f %s · res %.0f%%", t.name.c_str(), f.filterType == 0 ? "low-pass" : "high-pass",
+                  f.cutoff >= 1000 ? f.cutoff / 1000 : f.cutoff, f.cutoff >= 1000 ? "kHz" : "Hz", f.resonance * 100);
+    const int tw = gfx::textWidth(b, 16, true) + 56;
+    gfx::round((W - tw) / 2, 116, tw, 40, 20, alpha(C::black, 220));
+    gfx::roundFrame((W - tw) / 2, 116, tw, 40, 20, C::accent, 2);
+    gfx::icon("tune-vertical", (W - tw) / 2 + 24, 136, 20, C::accent);
+    gfx::text((W - tw) / 2 + 42, 136, b, 16, C::text, TLeft, true);
+  }
   if (!a.menu.empty()) drawMenu(W, H);
   if (!a.toast.empty() && SDL_TICKS_PASSED(a.toastUntil, SDL_GetTicks()) == 0) {
     const int tw = gfx::textWidth(a.toast, 17, true) + 40;
@@ -179,8 +193,20 @@ static void draw(int W, int H) {
 // ---------------------------------------------------------------------------------------------
 // Input
 
+// The left stick in menus, lists and the keyboard: same as the D-pad.
+static Btn asDpad(Btn b) { return b == SUp ? Up : b == SDown ? Down : b == SLeft ? Left : b == SRight ? Right : b; }
+
+// Left stick: bigger moves than the D-pad.
+static void fast(App &a, Btn b);
+
 static void press(Btn b) {
   App &a = app;
+  if (b == Guide) {
+    if (!a.menu.empty()) a.menu.clear();
+    else a.quickMenu();
+    return;
+  }
+  if (!a.menu.empty() || a.browsing || a.cloud.open) b = asDpad(b);
   if (!a.menu.empty()) {
     const int n = (int)a.menu.size();
     if (b == Up) a.menuSel = (a.menuSel + n - 1) % n;
@@ -195,8 +221,7 @@ static void press(Btn b) {
     return;
   }
   if (a.cloud.open) {
-    if (b == Guide) a.quit = true;
-    else inputCloud(a, b);
+    inputCloud(a, b);
     return;
   }
   if (a.browsing) {
@@ -259,7 +284,9 @@ static void press(Btn b) {
     return;
   }
   if (b == Start) return a.togglePlay();
-  if (b == Guide) { a.quit = true; return; }
+  if (b == L3) return a.toggleRecord();
+  if (b == R3) return a.tapTempo();
+  if (b >= SUp && b <= SRight) return fast(a, b);
   if (b == L1 || b == R1) {
     if (a.page == PPads) a.audio.allOff();
     a.page = (a.page + (b == R1 ? 1 : PAGE_COUNT - 1)) % PAGE_COUNT;
@@ -275,6 +302,47 @@ static void press(Btn b) {
     case PMixer: inputList(a, PMixer, mixerRows(a), b); break;
     case PSound: inputList(a, PSound, soundRows(a), b); break;
     case PProject: inputList(a, PProject, projectRows(a), b); break;
+  }
+}
+
+static void fast(App &a, Btn b) {
+  switch (a.page) {
+    case PTracks: {
+      Pattern *pt = a.pat();
+      if (!pt) return;
+      const int steps = std::max(1, (int)std::ceil(pt->length / (BAR / 16.0)));
+      if (b == SLeft || b == SRight) a.tStep = ((a.tStep / 4 + (b == SRight ? 1 : -1)) * 4 % steps + steps) % steps;
+      else a.selectTrack(a.track + (b == SDown ? 1 : -1));
+      return;
+    }
+    case PRoll: {
+      Track *t = a.cur();
+      if (!t) return;
+      if (b == SLeft || b == SRight) {
+        const int perBeat = std::max(1, (int)std::round(PPQ / GRIDS[a.gridIdx]));
+        a.rStep = std::max(0, (a.rStep / perBeat + (b == SRight ? 1 : -1)) * perBeat);
+      } else {
+        const bool pads = hasPads(t->type);
+        const int d = (pads ? 4 : 12) * (b == SUp ? 1 : -1);
+        a.rRow = std::clamp(a.rRow + d, pads ? PAD_BASE : 0, pads ? PAD_BASE + 15 : 127);
+        if (!a.audio.playing()) a.audio.preview(*t, a.rRow, 0.6f);
+      }
+      return;
+    }
+    case PPads:
+      if (b == SUp || b == SDown) {
+        a.velIdx = std::clamp(a.velIdx + (b == SUp ? 1 : -1), 0, 2);
+        static const char *v[3] = {"Soft", "Medium", "Hard"};
+        a.say(std::string("Velocity: ") + v[a.velIdx]);
+      } else a.selectTrack(a.track + (b == SRight ? 1 : -1));
+      return;
+    default: {
+      const int pageId = a.page;
+      const std::vector<Row> rows = pageId == PSong ? songRows(a) : pageId == PMixer ? mixerRows(a) : pageId == PSound ? soundRows(a) : projectRows(a);
+      if (b == SLeft || b == SRight) inputList(a, pageId, rows, b == SRight ? R2 : L2);
+      else
+        for (int i = 0; i < 5; i++) inputList(a, pageId, rows, b == SUp ? Up : Down);
+    }
   }
 }
 
@@ -300,7 +368,7 @@ static void repeatButtons() {
   App &a = app;
   if (a.page == PPads && a.menu.empty() && !a.browsing && !a.cloud.open && !a.held[Select]) return;
   const unsigned now = SDL_GetTicks();
-  for (Btn b : {Up, Down, Left, Right, L2, R2}) {
+  for (Btn b : {Up, Down, Left, Right, L2, R2, SUp, SDown, SLeft, SRight}) {
     if (!a.held[b] || now - downAt[b] < 320) continue;
     if (now - lastRepeat[b] >= 55) {
       lastRepeat[b] = now;
@@ -353,20 +421,25 @@ static Btn fromKey(SDL_Keycode k) {
 
 // Analog stick as a D-pad, analog triggers as L2 / R2.
 static bool axisDir[6];
+static float rsx = 0, rsy = 0;
 static void axis(int which, int value) {
   auto set = [](int i, Btn b, bool on) {
     if (axisDir[i] == on) return;
     axisDir[i] = on;
     setButton(b, on);
   };
-  if (which == SDL_CONTROLLER_AXIS_LEFTX) set(0, Left, value < -20000), set(1, Right, value > 20000);
-  else if (which == SDL_CONTROLLER_AXIS_LEFTY) set(2, Up, value < -20000), set(3, Down, value > 20000);
+  if (which == SDL_CONTROLLER_AXIS_LEFTX) set(0, SLeft, value < -20000), set(1, SRight, value > 20000);
+  else if (which == SDL_CONTROLLER_AXIS_LEFTY) set(2, SUp, value < -20000), set(3, SDown, value > 20000);
+  else if (which == SDL_CONTROLLER_AXIS_RIGHTX || which == SDL_CONTROLLER_AXIS_RIGHTY) {
+    (which == SDL_CONTROLLER_AXIS_RIGHTX ? rsx : rsy) = std::clamp(value / 32767.0f, -1.0f, 1.0f);
+    if (app.menu.empty() && !app.browsing && !app.cloud.open) app.sweep(rsx, rsy);
+  }
   else if (which == SDL_CONTROLLER_AXIS_TRIGGERLEFT) set(4, L2, value > 16000);
   else if (which == SDL_CONTROLLER_AXIS_TRIGGERRIGHT) set(5, R2, value > 16000);
 }
 
 static Btn byName(const std::string &s) {
-  static const char *n[] = {"up", "down", "left", "right", "a", "b", "x", "y", "l1", "r1", "l2", "r2", "select", "start", "l3", "r3", "menu"};
+  static const char *n[] = {"up", "down", "left", "right", "a", "b", "x", "y", "l1", "r1", "l2", "r2", "select", "start", "l3", "r3", "menu", "lsup", "lsdown", "lsleft", "lsright"};
   for (int i = 0; i < BTN_COUNT; i++)
     if (s == n[i]) return (Btn)i;
   return BTN_COUNT;
@@ -419,6 +492,14 @@ int main(int argc, char **argv) {
     if (SDL_IsGameController(i)) SDL_GameControllerOpen(i);
 
   app.swapAB = readFile(app.root + "/conf/swap_ab").rfind("1", 0) == 0;
+  {
+    std::stringstream ls(readFile(app.root + "/conf/lights.txt"));
+    int on = 1;
+    float br = 0.7f;
+    if (ls >> on >> br) app.ledsOn = on != 0, app.ledBright = std::clamp(br, 0.05f, 1.0f);
+  }
+  Leds leds;
+  app.ledsFound = leds.open();
   std::string last = readFile(app.root + "/conf/last.txt");
   while (!last.empty() && (last.back() == '\n' || last.back() == '\r')) last.pop_back();
   app.audio.start();
@@ -466,6 +547,8 @@ int main(int argc, char **argv) {
     if (!script.empty() && frame % 6 == 5) {
       if (scriptPos < script.size()) {
         std::string tok = script[scriptPos++];
+        if (tok == "sweep") app.sweep(-0.75f, -0.6f);
+        if (tok == "unsweep") app.sweep(0, 0);
         bool hold = false, rel = false;
         if (!tok.empty() && tok[0] == '+') hold = true, tok = tok.substr(1);
         if (!tok.empty() && tok[0] == '-') rel = true, tok = tok.substr(1);
@@ -490,6 +573,15 @@ int main(int argc, char **argv) {
     SDL_RenderPresent(ren);
     if (!script.empty()) SDL_Delay(16);  // tests: real time passes like at 60 fps
     frame++;
+    leds.update(app);
+    {
+      static bool lastOn = app.ledsOn;
+      static float lastBr = app.ledBright;
+      if (lastOn != app.ledsOn || lastBr != app.ledBright) {
+        lastOn = app.ledsOn, lastBr = app.ledBright;
+        std::ofstream(app.root + "/conf/lights.txt") << (app.ledsOn ? 1 : 0) << " " << app.ledBright;
+      }
+    }
     if (app.swapAB != wasSwap) {
       wasSwap = app.swapAB;
       std::ofstream(app.root + "/conf/swap_ab") << (app.swapAB ? "1" : "0");
@@ -499,6 +591,7 @@ int main(int argc, char **argv) {
   }
   if (app.audio.recording()) app.edit([](Project &q) { app.audio.stopRecording(q); });
   if (app.dirty || !app.projectFile.empty()) app.save();
+  leds.close();
   app.audio.shutdown();
   gfx::quit();
   SDL_DestroyRenderer(ren);
