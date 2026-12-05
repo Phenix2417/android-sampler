@@ -647,6 +647,14 @@ std::vector<Row> projectRows(App &a) {
   lb.meter = a.ledBright;
   lb.adjust = [&a](int d) { a.ledBright = std::clamp(a.ledBright + (d > 0 ? 0.05f : -0.05f) * (std::abs(d) >= 10 ? 4 : 1), 0.05f, 1.0f); };
   rows.push_back(lb);
+  Row lt{"Test the lights", "", 1};
+  lt.icon = "lightbulb-on-outline";
+  lt.press = [&a] {
+    a.ledTest = true;
+    a.ledTestStart = SDL_GetTicks();
+    a.say("Red, green, blue, white, then each light in turn");
+  };
+  rows.push_back(lt);
   Row help{"Buttons…", "", 1};
   help.icon = "gamepad-variant";
   help.press = [&a] {

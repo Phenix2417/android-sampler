@@ -57,6 +57,8 @@ struct App {
   bool swapAB = false;
   bool ledsOn = true, ledsFound = false;  // stick lights
   float ledBright = 0.7f;
+  bool ledTest = false;
+  unsigned ledTestStart = 0;
 
   int page = PTracks;
   int track = 0;                       // selected track index
