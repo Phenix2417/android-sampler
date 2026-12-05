@@ -352,8 +352,8 @@ std::vector<std::string> Midi::devices() {
 //    first one when a synth is selected): notes
 //    36-51 = pads A01-A16;
 //  - mod wheel (CC 1): the DJ filter, like the right stick;
-//  - knobs (CC 70-77, Akai's default): volume, pan, filter cutoff, resonance, delay mix,
-//    reverb mix, tempo, master volume;
+//  - knobs (CC 70-77, Akai's default; CC 24-31 relative in the MPK's DAW mode): volume, pan,
+//    filter cutoff, resonance, delay mix, reverb mix, master volume, tempo;
 //  - sustain pedal (CC 64) holds notes.
 
 // The track the controller's pads play: the selected one if it has pads, else the first that does.
@@ -373,6 +373,42 @@ static void noteTarget(App &a, int status, int note, int &trackIndex, int &pitch
     // Pads: notes 36-51 (wrap other notes onto the 16 pads so any key plays something).
     pitch = PAD_BASE + (((note - PAD_BASE) % 16) + 16) % 16;
   }
+}
+
+// Knob k (0-7): volume, pan, filter cutoff, resonance, delay, reverb, master volume, tempo (knob 8
+// is BPM on the MPK mini IV). Absolute (value 0-1, from CC 70-77) or, when delta != 0, relative
+// steps (the MPK's DAW-mode knobs).
+static void knob(App &a, int k, float v, int delta) {
+  if (!a.cur()) return;
+  const int ti = a.track;
+  const Track &cur = a.p.tracks[ti];
+  float now = 0;
+  switch (k) {
+    case 0: now = cur.volume; break;
+    case 1: now = (cur.pan + 1) / 2; break;
+    case 2: now = cur.fx.filterOn ? std::log(cur.fx.cutoff / 40.0f) / std::log(18000.0f / 40.0f) : 1.0f; break;
+    case 3: now = cur.fx.resonance; break;
+    case 4: now = cur.fx.delayOn ? cur.fx.delayMix : 0; break;
+    case 5: now = cur.fx.reverbOn ? cur.fx.reverbMix : 0; break;
+    case 6: now = a.p.masterVolume; break;
+    case 7: now = (a.p.bpm - 60) / 120.0f; break;
+  }
+  if (delta) v = std::clamp(now + delta * (k == 7 ? 1.0f / 120 : 0.01f), 0.0f, 1.0f);
+  a.edit([&](Project &q) {
+    Track &t = q.tracks[ti];
+    switch (k) {
+      case 0: t.volume = v; break;
+      case 1: t.pan = v * 2 - 1; break;
+      case 2: t.fx.filterOn = v < 0.98f, t.fx.filterType = 0, t.fx.cutoff = 40.0f * std::pow(18000.0f / 40.0f, v); break;
+      case 3: t.fx.resonance = v; break;
+      case 4: t.fx.delayOn = v > 0.02f, t.fx.delayMix = v; break;
+      case 5: t.fx.reverbOn = v > 0.02f, t.fx.reverbMix = v; break;
+      case 6: q.masterVolume = v; break;
+      case 7: q.bpm = std::round(60 + v * 120); break;
+    }
+  }, "midicc" + std::to_string(k));
+  static const char *what[8] = {"Volume", "Pan", "Filter", "Resonance", "Delay", "Reverb", "Master", "Tempo"};
+  a.say(k == 7 ? "Tempo " + std::to_string((int)std::round(a.p.bpm)) + " BPM" : std::string(what[k]) + " " + std::to_string(int(v * 100)) + "%");
 }
 
 void handleMidi(App &a, Midi &m) {
@@ -401,6 +437,11 @@ void handleMidi(App &a, Midi &m) {
       std::snprintf(msg, sizeof msg, "Button CC %d = %d ch %d port %d", e.d1, e.d2, ch + 1, e.port + 1);
       m.lastMessage = msg;
       if (e.d1 == 17) { shift = e.d2 > 0; continue; }
+      // DAW-mode knobs 1-8: CC 24-31, relative (1-63 up, 65-127 down).
+      if (e.d1 >= 24 && e.d1 <= 31) {
+        if (e.d2) knob(a, e.d1 - 24, 0, e.d2 < 64 ? e.d2 : e.d2 - 128);
+        continue;
+      }
       if (e.d2 == 0) continue;
       switch (e.d1) {
         case 76: a.togglePlay(); break;
@@ -449,23 +490,8 @@ void handleMidi(App &a, Midi &m) {
       } else if (e.d1 == 1) {
         // Mod wheel: 0 = off, up = low-pass closing.
         a.sweep(e.d2 < 3 ? 0.0f : -v, 0.0f);
-      } else if (e.d1 >= 70 && e.d1 <= 77 && a.cur()) {
-        const int k = e.d1 - 70, ti = a.track;
-        a.edit([&](Project &q) {
-          Track &t = q.tracks[ti];
-          switch (k) {
-            case 0: t.volume = v; break;
-            case 1: t.pan = v * 2 - 1; break;
-            case 2: t.fx.filterOn = v < 0.98f, t.fx.filterType = 0, t.fx.cutoff = 40.0f * std::pow(18000.0f / 40.0f, v); break;
-            case 3: t.fx.resonance = v; break;
-            case 4: t.fx.delayOn = v > 0.02f, t.fx.delayMix = v; break;
-            case 5: t.fx.reverbOn = v > 0.02f, t.fx.reverbMix = v; break;
-            case 6: q.bpm = std::round(60 + v * 120); break;
-            case 7: q.masterVolume = v; break;
-          }
-        }, "midicc" + std::to_string(e.d1));
-        static const char *what[8] = {"Volume", "Pan", "Filter", "Resonance", "Delay", "Reverb", "Tempo", "Master"};
-        a.say(std::string(what[k]) + " " + std::to_string(int(v * 100)) + (k == 6 ? "" : "%"));
+      } else if (e.d1 >= 70 && e.d1 <= 77) {
+        knob(a, e.d1 - 70, e.d2 / 127.0f, 0);
       }
     }
   }
