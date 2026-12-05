@@ -46,6 +46,9 @@ struct Updater {
   std::mutex m;
   bool busy = false, quiet = true;
   int latest = 0, result = 0;
+  int available = 0;          // newer build found (0 = none)
+  unsigned lastCheck = 0, noticeUntil = 0;
+  int noticed = 0;            // build already announced
   std::string status;
 };
 

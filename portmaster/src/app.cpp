@@ -369,14 +369,18 @@ void drawButton(Btn b, int cx, int cy, int s, Color c) {
 // MENU, tap tempo, right-stick filter
 
 void App::quickMenu() {
-  openMenu(p.name, {{audio.playing() ? "Stop" : "Play", [this] { togglePlay(); }, audio.playing() ? "stop" : "play"},
+  std::vector<MenuItem> items;
+  if (upd.available) items.push_back({"Update to build " + std::to_string(upd.available) + " now", [this] { installUpdate(*this); }, "download"});
+  std::vector<MenuItem> rest = {{audio.playing() ? "Stop" : "Play", [this] { togglePlay(); }, audio.playing() ? "stop" : "play"},
                     {audio.recording() ? "Stop recording" : "Record", [this] { toggleRecord(); }, "record"},
                     {"Undo", [this] { doUndo(); }, "undo"},
                     {"Redo", [this] { doRedo(); }, "redo"},
                     {p.metronome ? "Metronome off" : "Metronome on", [this] { edit([](Project &q) { q.metronome = !q.metronome; }); }, "metronome"},
                     {"Save", [this] { save(); say("Saved"); }, "content-save"},
                     {"Check for updates (build " + std::to_string(buildNumber()) + ")", [this] { checkUpdate(*this, false); }, "update"},
-                    {"Save and quit", [this] { quit = true; }, "exit-to-app"}});
+                    {"Save and quit", [this] { quit = true; }, "exit-to-app"}};
+  items.insert(items.end(), rest.begin(), rest.end());
+  openMenu(p.name, items);
 }
 
 void App::tapTempo() {

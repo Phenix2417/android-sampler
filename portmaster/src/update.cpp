@@ -29,6 +29,7 @@ void checkUpdate(App &a, bool quiet) {
   if (a.upd.busy) return;
   a.upd.busy = true;
   a.upd.quiet = quiet;
+  a.upd.lastCheck = SDL_GetTicks();
   a.upd.status = "Checking…";
   std::thread([&a] {
     std::string out;
@@ -81,14 +82,21 @@ void pollUpdate(App &a) {
     if (!a.upd.quiet) a.say(a.upd.status);
   } else if (result == 2) {
     if (a.upd.latest > buildNumber()) {
-      a.upd.status = "Build " + std::to_string(a.upd.latest) + " is available";
       const int n = a.upd.latest;
-      a.openMenu("Update to build " + std::to_string(n) + "?", {{"Update now", [&a] { installUpdate(a); }, "download"}, {"Later", [] {}, "close"}});
+      a.upd.available = n;
+      a.upd.status = "Build " + std::to_string(n) + " is available";
+      if (a.upd.quiet) {
+        // Background check: a notification, once per build (no interruption).
+        if (a.upd.noticed != n) a.upd.noticed = n, a.upd.noticeUntil = SDL_GetTicks() + 8000;
+      } else {
+        a.openMenu("Update to build " + std::to_string(n) + "?", {{"Update now", [&a] { installUpdate(a); }, "download"}, {"Later", [] {}, "close"}});
+      }
     } else {
       a.upd.status = "Up to date";
       if (!a.upd.quiet) a.say("Groovebox is up to date");
     }
   } else if (result == 3) {
+    a.upd.available = 0;
     a.upd.status = "Installed build " + std::to_string(a.upd.latest);
     a.openMenu("Build " + std::to_string(a.upd.latest) + " installed", {{"Restart Groovebox now", [&a] { a.restart = true; a.quit = true; }, "restart"},
                                                                          {"Later (next start)", [] {}, "close"}});

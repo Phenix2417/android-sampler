@@ -37,6 +37,10 @@ static void drawTop(int W) {
   gfx::text(331, 28, a.p.songMode ? "SONG" : "PAT", 14, a.p.songMode ? C::accent : C::text, TCenter, true);
   if (a.p.metronome) gfx::icon("metronome", 382, 28, 22, C::text);
   gfx::text(404, 28, a.pat() ? a.pat()->name : "", 17, C::text, TLeft, true, 140);
+  if (a.upd.available) {
+    gfx::round(W - 232, 12, 38, 32, 9, C::accentDim);
+    gfx::icon("download", W - 213, 28, 20, C::accent);
+  }
   if (Track *t = a.cur()) {
     gfx::round(W - 186, 12, 174, 32, 9, C::raised);
     gfx::round(W - 180, 20, 8, 16, 3, hex(trackColor(a.track)));
@@ -171,6 +175,15 @@ static void draw(int W, int H) {
   if (a.browsing) drawBrowser(0, y, W, h);
   if (a.cloud.open) drawCloud(a, 0, y, W, h);
   drawHints(W, H);
+  if (a.upd.available && !SDL_TICKS_PASSED(SDL_GetTicks(), a.upd.noticeUntil) && a.menu.empty()) {
+    // Notification: a newer build is ready.
+    const int nw = std::min(W - 40, 560), nx = (W - nw) / 2, ny = 64;
+    gfx::round(nx, ny, nw, 64, 14, C::raised);
+    gfx::roundFrame(nx, ny, nw, 64, 14, C::accent, 2);
+    gfx::icon("download", nx + 34, ny + 32, 26, C::accent);
+    gfx::text(nx + 60, ny + 22, "Groovebox build " + std::to_string(a.upd.available) + " is ready", 17, C::text, TLeft, true);
+    gfx::text(nx + 60, ny + 44, "Press MENU, then Update. Your projects are kept.", 14, C::dim, TLeft);
+  }
   if (a.sweeping) {
     const Track &t = a.p.tracks[std::clamp(a.sweepTrack, 0, (int)a.p.tracks.size() - 1)];
     const Fx &f = t.fx;
@@ -184,7 +197,7 @@ static void draw(int W, int H) {
     gfx::text((W - tw) / 2 + 42, 136, b, 16, C::text, TLeft, true);
   }
   if (!a.menu.empty()) drawMenu(W, H);
-  if (!a.toast.empty() && SDL_TICKS_PASSED(a.toastUntil, SDL_GetTicks()) == 0) {
+  if (!a.toast.empty() && !SDL_TICKS_PASSED(SDL_GetTicks(), a.toastUntil)) {
     const int tw = gfx::textWidth(a.toast, 17, true) + 40;
     gfx::round((W - tw) / 2, H - 100, tw, 44, 22, C::text);
     gfx::text(W / 2, H - 78, a.toast, 17, C::bg, TCenter, true);
@@ -552,6 +565,7 @@ int main(int argc, char **argv) {
         std::string tok = script[scriptPos++];
         if (tok == "sweep") app.sweep(-0.75f, -0.6f);
         if (tok == "unsweep") app.sweep(0, 0);
+        if (tok == "check") checkUpdate(app, true);
         bool hold = false, rel = false;
         if (!tok.empty() && tok[0] == '+') hold = true, tok = tok.substr(1);
         if (!tok.empty() && tok[0] == '-') rel = true, tok = tok.substr(1);
@@ -572,6 +586,8 @@ int main(int argc, char **argv) {
     repeatButtons();
     pollCloud(app);
     pollUpdate(app);
+    // Checks again every 30 minutes while Groovebox is open.
+    if (!std::getenv("GB_SCRIPT") && !app.upd.busy && SDL_GetTicks() - app.upd.lastCheck > 30u * 60 * 1000) checkUpdate(app, true);
     app.audio.tick();
     draw(W, H);
     SDL_RenderPresent(ren);
