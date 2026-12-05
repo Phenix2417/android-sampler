@@ -1,6 +1,8 @@
 #include "midi.h"
 
 #include <dirent.h>
+#include <sys/ioctl.h>
+#include <sound/asound.h>
 #include <fcntl.h>
 #include <unistd.h>
 
@@ -23,6 +25,80 @@ std::vector<MidiEvent> queue;
 std::map<std::string, std::string> names;  // device path -> name
 std::atomic<bool> running{false};
 std::thread reader;
+int wantPads[16] = {0};
+bool padsChanged = true;
+
+// --- Akai MPK mini IV pad lights -------------------------------------------------------------
+// Protocol from Bitwig's open-source MPK mini IV extension: on the DAW port, a few SysEx messages
+// (F0 47 00 5D <cmd> <len hi> <len lo> <payload> F7) take the pads over; then each pad's light
+// is a note on (channel = brightness/animation 0-15, note 36-51 = pad, velocity = colour).
+constexpr int MPK_PID = 0x5D;
+std::vector<unsigned char> akai(int cmd, std::vector<unsigned char> payload = {}) {
+  std::vector<unsigned char> m = {0xF0, 0x47, 0x00, MPK_PID, (unsigned char)cmd,
+                                  (unsigned char)((payload.size() >> 7) & 0x7F), (unsigned char)(payload.size() & 0x7F)};
+  m.insert(m.end(), payload.begin(), payload.end());
+  m.push_back(0xF7);
+  return m;
+}
+
+struct Out {
+  int fd = -1;
+  std::string path;
+  int sent[16];
+  unsigned startedAt = 0;
+  bool ready = false;
+};
+
+void put(int fd, const std::vector<unsigned char> &m) {
+  size_t off = 0;
+  for (int tries = 0; off < m.size() && tries < 50; tries++) {
+    const ssize_t n = write(fd, m.data() + off, m.size() - off);
+    if (n > 0) off += n;
+    else if (errno == EAGAIN) SDL_Delay(1);
+    else break;
+  }
+}
+
+void padsHello(int fd) {
+  put(fd, {0xF0, 0x7E, 0x7F, 0x06, 0x01, 0xF7});                    // who are you
+  // "Hello" (with the tempo as text, "120.00"), as Bitwig sends it.
+  put(fd, {0xF0, 0x47, 0x00, 0x03, 0x49, 0x00, 0x07, 0x31, 0x32, 0x30, 0x2E, 0x30, 0x30, 0x00, 0xF7});
+  put(fd, akai(0x2A, {0x01}));  // pad mode
+  put(fd, akai(0x2B));          // pads: lights are ours
+  put(fd, akai(0x2D));          // ask DAW / plug-in mode
+  put(fd, akai(0x3A));
+  put(fd, akai(0x2E, {0x01}));  // pad notes come in on the DAW port (channel 10)
+}
+
+void padsGoodbye(int fd) {
+  for (int i = 0; i < 16; i++) put(fd, {0x90, (unsigned char)(36 + i), 0});
+  put(fd, akai(0x2E, {0x00}));  // pads play on the normal MIDI port again
+}
+
+// Opens the "DAW" output port of an Akai MPK (named in the sound card's MIDI port list).
+int openDawOut(int card, int dev) {
+  const std::string ctl = "/dev/snd/controlC" + std::to_string(card);
+  const int cfd = open(ctl.c_str(), O_RDWR | O_NONBLOCK);
+  if (cfd < 0) return -1;
+  int sub = -1;
+  for (int s = 0; s < 8; s++) {
+    snd_rawmidi_info info{};
+    info.device = dev, info.subdevice = s, info.stream = SNDRV_RAWMIDI_STREAM_OUTPUT;
+    if (ioctl(cfd, SNDRV_CTL_IOCTL_RAWMIDI_INFO, &info) < 0) break;
+    const std::string name = (const char *)info.subname;
+    std::fprintf(stderr, "[midi] card %d out %d: %s\n", card, s, name.c_str());
+    if (name.find("DAW") != std::string::npos) { sub = s; break; }
+  }
+  int fd = -1;
+  if (sub >= 0 && ioctl(cfd, SNDRV_CTL_IOCTL_RAWMIDI_PREFER_SUBDEVICE, &sub) == 0) {
+    const std::string path = "/dev/snd/midiC" + std::to_string(card) + "D" + std::to_string(dev);
+    fd = open(path.c_str(), O_WRONLY | O_NONBLOCK);
+    int none = -1;
+    ioctl(cfd, SNDRV_CTL_IOCTL_RAWMIDI_PREFER_SUBDEVICE, &none);
+  }
+  close(cfd);
+  return fd;
+}
 
 std::string cardName(int card) {
   std::ifstream f("/proc/asound/card" + std::to_string(card) + "/id");
@@ -63,6 +139,7 @@ int inputPorts(int card, int dev) {
 
 void loop() {
   std::vector<Port> ports;
+  std::vector<Out> outs;
   unsigned lastScan = 0;
   while (running) {
     const unsigned now = SDL_GetTicks();
@@ -90,8 +167,20 @@ void loop() {
             opened++;
           }
           if (!opened) continue;
+          const std::string nm = cardName(card);
+          if (!env && nm.find("MPK") != std::string::npos) {
+            Out o;
+            o.fd = openDawOut(card, dev);
+            o.path = path;
+            if (o.fd >= 0) {
+              padsHello(o.fd);
+              o.startedAt = SDL_GetTicks();
+              outs.push_back(o);
+              std::fprintf(stderr, "[midi] pad lights on %s\n", nm.c_str());
+            }
+          }
           std::lock_guard<std::mutex> l(mu);
-          names[path] = cardName(card);
+          names[path] = nm;
           std::fprintf(stderr, "[midi] opened %s (%s), %d port(s)\n", path.c_str(), names[path].c_str(), opened);
         }
         closedir(d);
@@ -109,6 +198,9 @@ void loop() {
         if (std::none_of(ports.begin(), ports.end(), [&](const Port &p) { return p.path == path; })) {
           std::lock_guard<std::mutex> l(mu);
           names.erase(path);
+          for (auto o = outs.begin(); o != outs.end();)
+            if (o->path == path) close(o->fd), o = outs.erase(o);
+            else ++o;
         }
         continue;
       }
@@ -148,8 +240,36 @@ void loop() {
       }
       ++it;
     }
+    // Pad lights: once the controller has had a moment to switch over, send what changed.
+    {
+      int want[16];
+      bool changed;
+      {
+        std::lock_guard<std::mutex> l(mu);
+        std::copy(wantPads, wantPads + 16, want);
+        changed = padsChanged;
+        padsChanged = false;
+      }
+      for (Out &o : outs) {
+        if (!o.ready) {
+          if (SDL_GetTicks() - o.startedAt < 400) continue;
+          o.ready = true;
+          std::fill(o.sent, o.sent + 16, -1);
+        } else if (!changed) continue;
+        for (int i = 0; i < 16; i++) {
+          if (o.sent[i] == want[i]) continue;
+          o.sent[i] = want[i];
+          put(o.fd, {(unsigned char)(0x90 | ((want[i] >> 8) & 0x0F)), (unsigned char)(36 + i), (unsigned char)(want[i] & 0x7F)});
+        }
+      }
+      if (std::any_of(outs.begin(), outs.end(), [](const Out &o) { return !o.ready; })) {
+        std::lock_guard<std::mutex> l(mu);
+        padsChanged = true;
+      }
+    }
     if (!any) SDL_Delay(1);
   }
+  for (auto &o : outs) padsGoodbye(o.fd), close(o.fd);
   for (auto &p : ports) close(p.fd);
 }
 }  // namespace
@@ -162,6 +282,13 @@ void Midi::stop() {
   running = false;
   if (reader.joinable()) reader.join();
 }
+void Midi::setPads(const int (&state)[16]) {
+  std::lock_guard<std::mutex> l(mu);
+  if (std::equal(state, state + 16, wantPads)) return;
+  std::copy(state, state + 16, wantPads);
+  padsChanged = true;
+}
+
 std::vector<MidiEvent> Midi::take() {
   std::lock_guard<std::mutex> l(mu);
   std::vector<MidiEvent> out;
@@ -179,19 +306,25 @@ std::vector<std::string> Midi::devices() {
 // ---------------------------------------------------------------------------------------------
 // What the messages do:
 //  - keys play the selected track (chromatic, as played);
-//  - MIDI channel 10 (pads on most controllers) plays the first drum/sampler track: notes
+//  - MIDI channel 10 (pads on most controllers) plays the selected drum/sampler track (or the
+//    first one when a synth is selected): notes
 //    36-51 = pads A01-A16;
 //  - mod wheel (CC 1): the DJ filter, like the right stick;
 //  - knobs (CC 70-77, Akai's default): volume, pan, filter cutoff, resonance, delay mix,
 //    reverb mix, tempo, master volume;
 //  - sustain pedal (CC 64) holds notes.
 
+// The track the controller's pads play: the selected one if it has pads, else the first that does.
+static int padTrack(const App &a) {
+  if (a.track >= 0 && a.track < (int)a.p.tracks.size() && hasPads(a.p.tracks[a.track].type)) return a.track;
+  for (int i = 0; i < (int)a.p.tracks.size(); i++)
+    if (hasPads(a.p.tracks[i].type)) return i;
+  return -1;
+}
+
 static void noteTarget(App &a, int status, int note, int &trackIndex, int &pitch) {
   trackIndex = a.track, pitch = note;
-  if ((status & 0x0F) == 9) {
-    for (int i = 0; i < (int)a.p.tracks.size(); i++)
-      if (hasPads(a.p.tracks[i].type)) { trackIndex = i; break; }
-  }
+  if ((status & 0x0F) == 9) trackIndex = padTrack(a);
   if (trackIndex < 0 || trackIndex >= (int)a.p.tracks.size()) { trackIndex = -1; return; }
   const Track &t = a.p.tracks[trackIndex];
   if (hasPads(t.type)) {
@@ -279,4 +412,56 @@ void handleMidi(App &a, Midi &m) {
       }
     }
   }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Pad lights, like an MPC: pads with a sound glow softly in the track's colour, the selected pad
+// a little brighter, and a pad flashes full while its sound plays (by hand or from the pattern).
+// Empty pads stay dark.
+namespace {
+const int PALETTE[][4] = {
+    {2, 0x7F, 0x7F, 0x7F}, {3, 0xFF, 0xFF, 0xFF}, {4, 0xFF, 0x4C, 0x4C}, {5, 0xFF, 0x00, 0x00}, {8, 0xFF, 0xBD, 0x6C},
+    {9, 0xFF, 0x54, 0x00}, {12, 0xFF, 0xFF, 0x4C}, {13, 0xFF, 0xFF, 0x00}, {16, 0x88, 0xFF, 0x4C}, {17, 0x54, 0xFF, 0x00},
+    {20, 0x4C, 0xFF, 0x4C}, {21, 0x00, 0xFF, 0x00}, {24, 0x4C, 0xFF, 0x5E}, {25, 0x00, 0xFF, 0x19}, {28, 0x4C, 0xFF, 0x88},
+    {29, 0x00, 0xFF, 0x55}, {32, 0x4C, 0xFF, 0xB7}, {33, 0x00, 0xFF, 0x99}, {36, 0x4C, 0xC3, 0xFF}, {37, 0x00, 0xA9, 0xFF},
+    {40, 0x4C, 0x88, 0xFF}, {41, 0x00, 0x55, 0xFF}, {44, 0x4C, 0x4C, 0xFF}, {45, 0x00, 0x00, 0xFF}, {48, 0x87, 0x4C, 0xFF},
+    {49, 0x54, 0x00, 0xFF}, {52, 0xFF, 0x4C, 0xFF}, {53, 0xFF, 0x00, 0xFF}, {56, 0xFF, 0x4C, 0x87}, {57, 0xFF, 0x00, 0x54},
+    {60, 0xFF, 0x15, 0x00}, {84, 0xFF, 0x4A, 0x00}, {94, 0xD3, 0x1D, 0xFF}, {95, 0xFF, 0x00, 0x5D}, {96, 0xFF, 0x7F, 0x00},
+    {98, 0x90, 0xFF, 0x00}, {109, 0xFF, 0xE1, 0x26}, {116, 0x8E, 0x66, 0xFF}};
+
+int paletteIndex(const std::string &hexColor) {
+  unsigned v = 0x808080;
+  std::sscanf(hexColor.c_str() + (hexColor[0] == '#'), "%x", &v);
+  const int r = (v >> 16) & 255, g = (v >> 8) & 255, b = v & 255;
+  int best = 3, bestD = 1 << 30;
+  for (const auto &p : PALETTE) {
+    const int d = (p[1] - r) * (p[1] - r) + (p[2] - g) * (p[2] - g) + (p[3] - b) * (p[3] - b);
+    if (d < bestD) bestD = d, best = p[0];
+  }
+  return best;
+}
+}  // namespace
+
+void updatePadLights(App &a, Midi &m) {
+  int state[16] = {0};
+  const int ti = padTrack(a);
+  if (ti >= 0) {
+    const Track &t = a.p.tracks[ti];
+    const int colour = paletteIndex(trackColor(ti));
+    const int sel = a.padSel.count(t.id) ? a.padSel.at(t.id) : -1;
+    constexpr int SOFT = 1, MEDIUM = 3, FULL = 6;  // brightness: 25%, 65%, 100%
+    for (int i = 0; i < 16 && i < (int)t.pads.size(); i++) {
+      const bool hit = a.audio.lit(t.slot, PAD_BASE + i);
+      if (hit) state[i] = FULL << 8 | colour;
+      else if (!t.pads[i].label.empty() || !t.pads[i].file.empty()) state[i] = (i == sel ? MEDIUM : SOFT) << 8 | colour;
+      else if (i == sel) state[i] = SOFT << 8 | 2;  // selected empty pad: faint grey
+    }
+  }
+  if (std::getenv("GB_PADS_DEBUG")) {  // tests
+    static std::string last;
+    std::string s;
+    for (int v : state) s += std::to_string(v >> 8) + ":" + std::to_string(v & 127) + " ";
+    if (s != last) std::fprintf(stderr, "[pads] %s\n", (last = s).c_str());
+  }
+  m.setPads(state);
 }

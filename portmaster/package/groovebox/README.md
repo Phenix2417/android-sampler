@@ -45,10 +45,14 @@ marked BY need that credit when you release music, BY-NC ones can't be used comm
 ## MIDI keyboards
 
 Plug a USB MIDI keyboard or pad controller (Akai MPK mini and others) into the USB-C port.
-Keys play the selected track; pads on MIDI channel 10 play the drum track (notes 36–51 =
+Keys play the selected track; pads on MIDI channel 10 play the selected drum track (notes 36–51 =
 A01–A16); the mod wheel is the DJ filter; knobs sending CC 70–77 set volume, pan, filter,
 resonance, delay, reverb, tempo and master volume; a sustain pedal holds notes. Record with
 SELECT + X or L3. Project page → MIDI keyboard shows what's connected and the last message.
+
+On an Akai MPK mini IV the pads light up like an MPC: pads with a sound glow softly in the
+track's colour, the selected pad brighter, and each pad flashes while its sound plays (also
+during pattern playback). Empty pads stay dark.
 
 ## Stick lights
 

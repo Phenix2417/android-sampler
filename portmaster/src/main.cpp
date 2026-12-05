@@ -592,6 +592,7 @@ int main(int argc, char **argv) {
     pollCloud(app);
     pollUpdate(app);
     handleMidi(app, midi);
+    updatePadLights(app, midi);
     // Checks again every 30 minutes while Groovebox is open.
     if (!std::getenv("GB_SCRIPT") && !app.upd.busy && SDL_GetTicks() - app.upd.lastCheck > 30u * 60 * 1000) checkUpdate(app, true);
     app.audio.tick();

@@ -17,7 +17,13 @@ public:
   std::vector<MidiEvent> take();         // events since the last call (main thread)
   std::vector<std::string> devices();    // names of connected devices
   std::string lastMessage;
+  // Pad lights on controllers that take them (Akai MPK mini IV): 16 pads (notes 36-51),
+  // each (brightness << 8) | palette colour, 0 = off. Sent from the reader thread on change.
+  void setPads(const int (&state)[16]);
 };
+
+// Main loop: works out what the controller's pads should show (MPC style).
+void updatePadLights(App &a, Midi &m);
 
 // Main loop: plays notes, moves knobs.
 void handleMidi(App &a, Midi &m);
