@@ -12,6 +12,7 @@
 #include <cstdlib>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <fstream>
 #include <map>
 #include <mutex>
@@ -84,19 +85,24 @@ int openDawOut(int card, int dev) {
   const std::string ctl = "/dev/snd/controlC" + std::to_string(card);
   const int cfd = open(ctl.c_str(), O_RDWR | O_NONBLOCK);
   if (cfd < 0) return -1;
-  int sub = -1;
+  int sub = -1, outputs = 0;
   for (int s = 0; s < 8; s++) {
     snd_rawmidi_info info{};
     info.device = dev, info.subdevice = s, info.stream = SNDRV_RAWMIDI_STREAM_OUTPUT;
     if (ioctl(cfd, SNDRV_CTL_IOCTL_RAWMIDI_INFO, &info) < 0) break;
+    outputs++;
     const std::string name = (const char *)info.subname;
     std::fprintf(stderr, "[midi] card %d out %d: %s\n", card, s, name.c_str());
     if (name.find("DAW") != std::string::npos) { sub = s; break; }
   }
+  // Ports without names (some kernels): the MPK mini IV's DAW port is its second one.
+  if (sub < 0 && outputs >= 2) sub = 1;
+  std::fprintf(stderr, "[midi] card %d: %d output port(s), pad lights on port %d\n", card, outputs, sub + 1);
   int fd = -1;
   if (sub >= 0 && ioctl(cfd, SNDRV_CTL_IOCTL_RAWMIDI_PREFER_SUBDEVICE, &sub) == 0) {
     const std::string path = "/dev/snd/midiC" + std::to_string(card) + "D" + std::to_string(dev);
     fd = open(path.c_str(), O_WRONLY | O_NONBLOCK);
+    if (fd < 0) std::fprintf(stderr, "[midi] can't open %s for output: %s\n", path.c_str(), std::strerror(errno));
     int none = -1;
     ioctl(cfd, SNDRV_CTL_IOCTL_RAWMIDI_PREFER_SUBDEVICE, &none);
   }
