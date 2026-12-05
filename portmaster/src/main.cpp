@@ -465,8 +465,13 @@ static void release(Btn b) {
 static unsigned downAt[BTN_COUNT], lastRepeat[BTN_COUNT];
 static void setButton(Btn b, bool down) {
   App &a = app;
-  if (b == A && a.swapAB) b = B;
-  else if (b == B && a.swapAB) b = A;
+  // Swapped (the default): the CubeXX's labelled A / B / X / Y do what the hints say.
+  if (a.swapAB) {
+    if (b == A) b = B;
+    else if (b == B) b = A;
+    else if (b == X) b = Y;
+    else if (b == Y) b = X;
+  }
   if (a.held[b] == down) return;
   a.held[b] = down;
   if (down) {
@@ -601,7 +606,10 @@ int main(int argc, char **argv) {
   for (int i = 0; i < SDL_NumJoysticks(); i++)
     if (SDL_IsGameController(i)) SDL_GameControllerOpen(i);
 
-  app.swapAB = readFile(app.root + "/conf/swap_ab").rfind("1", 0) == 0;
+  {
+    const std::string s = readFile(app.root + "/conf/swap_abxy");
+    app.swapAB = s.empty() || s.rfind("1", 0) == 0;  // on unless turned off
+  }
   {
     std::stringstream ls(readFile(app.root + "/conf/lights.txt"));
     int on = 1;
@@ -706,7 +714,7 @@ int main(int argc, char **argv) {
     }
     if (app.swapAB != wasSwap) {
       wasSwap = app.swapAB;
-      std::ofstream(app.root + "/conf/swap_ab") << (app.swapAB ? "1" : "0");
+      std::ofstream(app.root + "/conf/swap_abxy") << (app.swapAB ? "1" : "0");
     }
     // Saved 2 s after the last change.
     if (app.dirty && SDL_GetTicks() - app.lastEditMs > 2000) app.save();

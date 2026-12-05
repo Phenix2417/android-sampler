@@ -63,8 +63,9 @@ recording), the right ring flashes on every hit of the selected track and shows 
 filter. Turn them off or change their brightness on the Project page. Knulli's own light
 settings come back when you quit.
 
-The bar at the bottom of the screen shows what the buttons do on each page. If A and B are
-the wrong way round on your device, turn on **Swap A and B** on the Project page.
+The bar at the bottom of the screen shows what the buttons do on each page. A/B and X/Y are
+swapped by default so the CubeXX's printed letters match; if they're the wrong way round on
+your device, turn off **Swap A/B and X/Y** on the Project page.
 
 ## Credits
 

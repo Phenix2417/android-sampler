@@ -662,9 +662,9 @@ std::vector<Row> projectRows(App &a) {
   rows.push_back(up);
 
   rows.push_back({"Controls", "", 2});
-  Row sw{"Swap A and B", a.swapAB ? "On" : "Off", 3};
+  Row sw{"Swap A/B and X/Y", a.swapAB ? "On" : "Off", 3};
   sw.icon = "swap-horizontal";
-  sw.adjust = [&a](int) { a.swapAB = !a.swapAB; a.say(a.swapAB ? "A and B swapped" : "A and B normal"); };
+  sw.adjust = [&a](int) { a.swapAB = !a.swapAB; a.say(a.swapAB ? "A/B and X/Y swapped" : "A/B and X/Y not swapped"); };
   rows.push_back(sw);
   rows.push_back({"Stick lights", "", 2});
   Row lo{a.ledsFound ? "Lights follow the music" : "Lights (not found on this device)", a.ledsOn ? "On" : "Off", 3};
