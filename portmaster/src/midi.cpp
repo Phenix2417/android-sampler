@@ -539,7 +539,9 @@ bool mpkFn = false;     // the data wheel held down: Groovebox's function key (w
 bool fnUsed = false;    // a pad was used while it was held (so its release isn't a click)
 bool tapHeld = false;   // TAP TEMPO held: the wheel sets the tempo
 const char *BUTTON_KEYS[5] = {"ARP", "LATCH", "NOTE REPEAT", "TAP TEMPO", "BANK A/B"};
-const char *BUTTON_NAMES[5] = {"Arp on/off", "Arp latch", "Quantize", "Track menu", "Bank A/B"};
+// Only TAP TEMPO gets a new job; the others keep the MPK's own (greyed out).
+const char *BUTTON_NAMES[5] = {"Arpeggiator", "Latch", "Note repeat", "Track menu", "Bank A/B"};
+const bool BUTTON_OURS[5] = {false, false, false, true, false};
 int padBank = 0;        // the MPK's pad bank: 0 A (pads 1-8), 1 B (9-16), from BANK A/B and pad notes
 int panel = 0;          // on screen: 1 pad shortcuts (SHIFT + BANK <), 2 knobs (SHIFT + BANK >)
 std::set<int> shiftNotes;  // pads pressed as shortcuts (their release is ignored)
@@ -697,9 +699,10 @@ void drawShiftHelp(const App &a, int W, int H) {
   const int by = y0 + head + ch * 2 + 8, bw = cw * 4 / 5;
   for (int i = 0; i < 5; i++) {
     const int bx = x0 + i * bw;
-    gfx::round(bx + 4, by, bw - 8, bh, 8, C::panel);
+    const bool ours = BUTTON_OURS[i];
+    gfx::round(bx + 4, by, bw - 8, bh, 8, ours ? C::panel : mix(C::panel, C::raised, 0.6f));
     gfx::text(bx + bw / 2, by + 15, BUTTON_KEYS[i], 11, C::dim, TCenter, true, bw - 14);
-    gfx::text(bx + bw / 2, by + 34, BUTTON_NAMES[i], 14, C::text, TCenter, true, bw - 14);
+    gfx::text(bx + bw / 2, by + 34, BUTTON_NAMES[i], 14, ours ? C::text : C::dim, TCenter, !ours ? false : true, bw - 14);
   }
 }
 
