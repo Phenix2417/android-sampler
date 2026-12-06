@@ -220,8 +220,8 @@ void inputRoll(App &a, Btn b) {
 //  1 move the note left / right (up / down), 2 its length (velocity), 3 scroll a page left / right
 //  (up / down an octave), 4 zoom vertically (horizontally), 5 cursor step, 6 cursor row.
 void rollKnobNames(bool shift, const char *out[8]) {
-  static const char *plain[8] = {"Playhead (beat)", "Move note", "Length", "Velocity", "Scroll left/right", "Zoom rows", "Step", "Row"};
-  static const char *shifted[8] = {"Playhead (step)", "Note pitch", "Fine length", "Pan", "Scroll up/down", "Zoom steps", "Step", "Row"};
+  static const char *plain[8] = {"Playhead (beat)", "Move note", "Length", "Velocity", "Scroll left/right", "Zoom steps", "Step", "Row"};
+  static const char *shifted[8] = {"Playhead (step)", "Note pitch", "Fine length", "Pan", "Scroll up/down", "Zoom rows", "Step", "Row"};
   for (int i = 0; i < 8; i++) out[i] = shift ? shifted[i] : plain[i];
 }
 
@@ -255,7 +255,7 @@ void rollKnob(App &a, int k, int delta, bool shift) {
   k -= 1;  // the note knobs start at knob 2
   // Knob (and SHIFT) -> job: 1 move / pitch, 2 length / fine, 3 velocity / pan, 4 scroll x / y,
   // 5 zoom rows / steps, 6 step, 7 row.
-  static const int JOB[7][2] = {{0, 1}, {2, 3}, {12, 14}, {4, 5}, {6, 7}, {8, 8}, {10, 10}};
+  static const int JOB[7][2] = {{0, 1}, {2, 3}, {12, 14}, {4, 5}, {7, 6}, {8, 8}, {10, 10}};  // zoom: steps (SHIFT: rows)
   const int job = JOB[k][shift ? 1 : 0];
   static int acc[16] = {0};
   int d = delta;
@@ -356,7 +356,7 @@ void rollKnobValues(App &a, bool shift, std::string out[8]) {
   }
   out[3] = shift ? (hasPads(t->type) ? padName(a.rTop - PAD_BASE) : noteName(a.rTop)) + " at top"
                  : "From step " + std::to_string(a.rScrollX + 1) + " / " + std::to_string(cells);
-  out[4] = shift ? std::to_string(a.rCols) + " steps" : std::to_string(a.rRowH) + " px rows";
+  out[4] = shift ? std::to_string(a.rRowH) + " px rows" : std::to_string(a.rCols) + " steps";
   out[5] = std::to_string(a.rStep + 1) + " / " + std::to_string(cells);
   out[6] = hasPads(t->type) ? padName(a.rRow - PAD_BASE) : noteName(a.rRow);
   for (int i = 7; i > 0; i--) out[i] = out[i - 1];  // knob 1 is the playhead
