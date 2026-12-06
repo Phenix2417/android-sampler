@@ -810,7 +810,7 @@ void handleMidi(App &a, Midi &m) {
       }
       // BANK - held: TAP TEMPO = the track menu.
       if (panel == 1 && e.d1 == 82) {
-        if (e.d2) a.quickMenu();
+        if (e.d2) a.quickMenu(), panel = 0;  // the menu takes over: the panel goes
         continue;
       }
       if (e.d1 == 82 && e.d2 == 0) { tapHeld = false; continue; }
