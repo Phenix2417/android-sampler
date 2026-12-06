@@ -779,8 +779,9 @@ static void drawKnobHelp(const App &a, int W, int H) {
   const int ph = head + ch * 2 + bh + 22;
   const int x0 = (W - cw * 4) / 2, y0 = H - ph;
   panelTop = y0;
-  gfx::round(0, y0, W, ph, 18, C::raised);
-  gfx::rect(0, y0 + 18, W, ph - 18, C::raised);
+  // Only as wide as the panel itself (no grey band across the whole screen).
+  gfx::round(x0 - 14, y0, cw * 4 + 28, ph, 18, C::raised);
+  gfx::rect(x0 - 14, y0 + 18, cw * 4 + 28, ph - 18, C::raised);
   gfx::text(x0 + 4, y0 + 26, "Knobs", 18, C::text, TLeft, true);
   const char *tabs[4] = {a.page == PRoll ? "Piano roll" : KNOB_BANKS[0], KNOB_BANKS[1], KNOB_BANKS[2], KNOB_BANKS[3]};
   drawBankTabs(x0 + 70, y0 + 12, cw * 4 - 74, tabs, bank, false);
@@ -824,8 +825,9 @@ void drawShiftHelp(const App &a, int W, int H) {
   const int head = 46, ph = head + ch * 2 + 8 + bh + 12;
   const int x0 = (W - cw * 4) / 2, y0 = H - ph;
   panelTop = y0;
-  gfx::round(0, y0, W, ph, 18, C::raised);
-  gfx::rect(0, y0 + 18, W, ph - 18, C::raised);
+  // Only as wide as the panel itself (no grey band across the whole screen).
+  gfx::round(x0 - 14, y0, cw * 4 + 28, ph, 18, C::raised);
+  gfx::rect(x0 - 14, y0 + 18, cw * 4 + 28, ph - 18, C::raised);
   gfx::text(x0 + 4, y0 + 26, "Pads", 18, C::text, TLeft, true);
   drawBankTabs(x0 + 70, y0 + 12, cw * 4 - 74, BANK_NAMES, padPage, true);
   // The MPK's 8 pads (1-4 bottom row, 5-8 top, as on the MPK) in the bank picked with the wheel.
