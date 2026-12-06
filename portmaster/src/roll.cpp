@@ -242,16 +242,25 @@ static void sayNote(App &a, bool vel) {
 // Clicks of an MPK knob per step, for all the piano roll knobs.
 constexpr int KNOB_CLICKS = 3;
 
+// Turns clicks into whole steps the same way at any speed: a fast turn (one message of +6)
+// gives as many steps as six slow clicks, leftover clicks carry over, and turning back starts
+// afresh.
+static int knobSteps(int &acc, int delta) {
+  if ((acc > 0 && delta < 0) || (acc < 0 && delta > 0)) acc = 0;
+  acc += delta;
+  const int steps = acc / KNOB_CLICKS;
+  acc -= steps * KNOB_CLICKS;
+  return steps;
+}
+
 void rollKnob(App &a, int k, int delta, bool shift) {
   Track *t = a.cur();
   Pattern *pat = a.pat();
   if (!t || !pat || !delta || k > 7) return;
   if (k == 0) {  // knob 1: the playhead (white line), a beat per click (SHIFT: a grid step)
-    static int accHead = 0;  // one move per KNOB_CLICKS, like every piano roll knob
-    accHead += delta;
-    if (std::abs(accHead) < KNOB_CLICKS) return;
-    const int dd = accHead > 0 ? 1 : -1;
-    accHead = 0;
+    static int accHead = 0;
+    const int dd = knobSteps(accHead, delta);
+    if (!dd) return;
     const double unit = shift ? GRIDS[a.gridIdx] : PPQ;
     const double len = partLength(*pat, t->id);
     double pos = a.audio.position();
@@ -267,11 +276,8 @@ void rollKnob(App &a, int k, int delta, bool shift) {
   const int job = JOB[k][shift ? 1 : 0];
   static int acc[16] = {0};
   int d = delta;
-  {  // every knob: one step per KNOB_CLICKS clicks, so they all feel the same
-    acc[job] += delta;
-    if (std::abs(acc[job]) < KNOB_CLICKS) return;
-    d = acc[job] > 0 ? 1 : -1, acc[job] = 0;
-  }
+  d = knobSteps(acc[job], delta);  // every knob the same: one step per KNOB_CLICKS clicks
+  if (!d) return;
   const bool pads = hasPads(t->type);
   const int lo = pads ? PAD_BASE : 0, hi = pads ? PAD_BASE + 15 : 127;
   const double g = GRIDS[a.gridIdx];
