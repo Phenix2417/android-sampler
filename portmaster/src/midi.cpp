@@ -560,7 +560,8 @@ const char *BUTTON_KEYS[5] = {"ARP", "LATCH", "NOTE REPEAT", "TAP TEMPO", "BANK 
 const char *BUTTON_NAMES[5] = {"Arpeggiator", "Latch", "Note repeat", "Track menu", "Bank A/B"};
 const bool BUTTON_OURS[5] = {false, false, false, true, false};
 int padBank = 0;        // the MPK's pad bank: 0 A (pads 1-8), 1 B (9-16), from BANK A/B and pad notes
-int panel = 0;          // on screen: 1 pad shortcuts (SHIFT + BANK <), 2 knobs (SHIFT + BANK >)
+int panel = 0;
+int lastKnob = -1;      // knob panel: the knob turned last (highlighted; the wheel press resets it)          // on screen: 1 pad shortcuts (SHIFT + BANK <), 2 knobs (SHIFT + BANK >)
 std::set<int> shiftNotes;  // pads pressed as shortcuts (their release is ignored)
 const char *SHIFT_NAMES[16] = {"Update",    "Save", "Click", "Count-in",  "‹ Pattern", "Pattern ›",  "‹ Track", "Track ›",
                                "Show bars", "Mute", "Solo",  "Snap 1/16", "Tracks",    "Piano roll", "Pads",    "Mixer"};
@@ -660,12 +661,13 @@ static void drawKnobHelp(const App &a, int W, int H) {
   const int x0 = (W - cw * 4) / 2, y0 = H - ph;
   gfx::round(0, y0, W, ph, 18, C::raised);
   gfx::rect(0, y0 + 18, W, ph - 18, C::raised);
-  gfx::text(x0 + 4, y0 + 26, "Knobs  (hold BANK +)", 18, C::text, TLeft, true);
+  gfx::text(x0 + 4, y0 + 26, "Knobs  (hold BANK +, wheel press resets)", 18, C::text, TLeft, true);
   const std::string what = arp ? "Arpeggiator" : "Mix  (SHIFT: arpeggiator)";
   gfx::text(x0 + cw * 4 - 4, y0 + 26, t && arp ? what + ": " + t->name : t ? t->name + " - " + what : what, 13, C::dim, TRight, false, cw * 3);
   for (int i = 0; i < 8; i++) {  // as on the MPK: knobs 1-4 on top, 5-8 below
     const int x = x0 + (i % 4) * cw, y = y0 + head + (i / 4) * ch;
     gfx::round(x + 4, y + 4, cw - 8, ch - 8, 10, C::panel);
+    if (i == lastKnob) gfx::roundFrame(x + 4, y + 4, cw - 8, ch - 8, 10, C::accent, 3);  // turned last
     const int r = std::min(16, ch / 4);
     gfx::round(x + 14, y + ch / 2 - r, r * 2, r * 2, r, hex("#2a2a30"));
     gfx::roundFrame(x + 14, y + ch / 2 - r, r * 2, r * 2, r, hex("#9a9aa2"), 1);
@@ -759,8 +761,49 @@ static void mixKnob(App &a, int k, float v, int delta) {
 }
 
 static void knob(App &a, int k, float v, int delta) {
+  if (panel == 2) lastKnob = k;
   if (mpkShift) arpKnob(a, k, v, delta);
   else mixKnob(a, k, v, delta);
+}
+
+// Knob panel open + wheel press: the knob turned last goes back to its default.
+static void resetKnob(App &a, int k) {
+  if (!a.cur() || k < 0) return;
+  const int ti = a.track;
+  const bool arp = mpkShift;
+  static const char *mixWhat[8] = {"Volume", "Pan", "Filter", "Resonance", "Delay", "Reverb", "Master", "Tempo"};
+  static const char *arpWhat[8] = {"Arp division", "Arp swing", "Arp mode", "Arp octaves", "Arp latch", "Arp sync", "Arp gate", "Tempo"};
+  a.edit([&](Project &q) {
+    Track &t = q.tracks[ti];
+    const Track dt;
+    const Project dp;
+    if (k == 7) { q.bpm = dp.bpm; return; }
+    if (arp) {
+      const Keys dk;
+      Keys &x = t.keys;
+      switch (k) {
+        case 0: x.arpRate = dk.arpRate; break;
+        case 1: x.arpSwing = dk.arpSwing; break;
+        case 2: x.arp = dk.arp; break;
+        case 3: x.arpOct = dk.arpOct; break;
+        case 4: x.arpLatch = dk.arpLatch; break;
+        case 5: x.arpSync = dk.arpSync; break;
+        case 6: x.arpGate = dk.arpGate; break;
+      }
+      return;
+    }
+    switch (k) {
+      case 0: t.volume = dt.volume; break;
+      case 1: t.pan = dt.pan; break;
+      case 2: t.fx.filterOn = dt.fx.filterOn, t.fx.cutoff = dt.fx.cutoff; break;
+      case 3: t.fx.resonance = dt.fx.resonance; break;
+      case 4: t.fx.delayOn = dt.fx.delayOn, t.fx.delayMix = dt.fx.delayMix; break;
+      case 5: t.fx.reverbOn = dt.fx.reverbOn, t.fx.reverbMix = dt.fx.reverbMix; break;
+      case 6: q.masterVolume = dp.masterVolume; break;
+    }
+  }, "midireset" + std::to_string(k));
+  if (arp && k < 7) a.audio.arpSettings(a.p.tracks[ti]);
+  a.say(std::string(arp ? arpWhat[k] : mixWhat[k]) + " reset");
 }
 
 unsigned midiActivity = 0;
@@ -803,6 +846,10 @@ void handleMidi(App &a, Midi &m) {
         if (e.d2) padBank ^= 1;
         continue;
       }
+      if (e.d1 == 13 && panel == 2) {  // knob panel: the wheel resets the knob turned last
+        if (e.d2 > 0) resetKnob(a, lastKnob), fnUsed = true;  // (its release is not a click)
+        continue;
+      }
       if (e.d1 == 13) {
         if (e.d2 > 0) fnUsed = false;
         else {
@@ -824,7 +871,7 @@ void handleMidi(App &a, Midi &m) {
         if (e.d2 && mpkShift) {
           panel = 0;
           if (a.virtualButton) a.virtualButton(e.d1 == 80 ? L1 : R1, true), a.virtualButton(e.d1 == 80 ? L1 : R1, false);
-        } else if (e.d2) panel = want;  // held: its panel, and the pads / knobs do what it shows
+        } else if (e.d2) panel = want, lastKnob = want == 2 ? -1 : lastKnob;  // held: its panel, and the pads / knobs do what it shows
         else if (panel == want) panel = 0;  // let go: gone
         continue;
       }
