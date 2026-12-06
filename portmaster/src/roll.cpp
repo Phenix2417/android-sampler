@@ -146,6 +146,8 @@ static void rollMenu(App &a) {
   a.openMenu("Piano roll", items);
 }
 
+static void sayNote(App &a, bool vel);
+
 void inputRoll(App &a, Btn b) {
   Track *t = a.cur();
   Pattern *pat = a.pat();
@@ -163,8 +165,7 @@ void inputRoll(App &a, Btn b) {
       if (b == Left || b == Right) n->length = std::max(g / 2, n->length + (b == Right ? g : -g));
       else n->vel = std::clamp(n->vel + (b == Up ? 0.05f : -0.05f), 0.05f, 1.0f);
     }, b == Left || b == Right ? "len" : "vel");
-    Note *n = noteAt(a.pat()->notes[a.cur()->id], a.rRow, t0, t0 + g);
-    if (n && (b == Up || b == Down)) a.say("Velocity " + std::to_string(int(std::round(n->vel * 100))) + "%");
+    sayNote(a, b == Up || b == Down);
     return;
   }
   switch (b) {
@@ -223,6 +224,20 @@ void rollKnobNames(bool shift, const char *out[8]) {
   for (int i = 0; i < 8; i++) out[i] = shift ? shifted[i] : plain[i];
 }
 
+// Says a note's length / velocity (on the app's screen and the MPK's).
+static void sayNote(App &a, bool vel) {
+  Track *t = a.cur();
+  Pattern *pat = a.pat();
+  if (!t || !pat) return;
+  const double g = GRIDS[a.gridIdx];
+  Note *n = noteAt(pat->notes[t->id], a.rRow, a.rStep * g, a.rStep * g + g);
+  if (!n) return;
+  char b[48];
+  if (vel) std::snprintf(b, sizeof b, "Velocity %d (%d%%)", (int)std::lround(n->vel * 127), (int)std::lround(n->vel * 100));
+  else std::snprintf(b, sizeof b, "Length %g step%s (%s)", n->length / g, n->length / g == 1 ? "" : "s", GRID_NAMES[a.gridIdx]);
+  a.say(b);
+}
+
 void rollKnob(App &a, int k, int delta, bool shift) {
   Track *t = a.cur();
   Pattern *pat = a.pat();
@@ -261,10 +276,12 @@ void rollKnob(App &a, int k, int delta, bool shift) {
     case 2:
       if (!has) return a.say("No note here");
       a.edit([&](Project &q) { Note *n = under(q); n->length = std::max(g / 2, n->length + d * g); }, "len");
+      sayNote(a, false);
       break;
     case 3:
       if (!has) return a.say("No note here");
       a.edit([&](Project &q) { Note *n = under(q); n->vel = std::clamp(n->vel + d * 0.01f, 0.05f, 1.0f); }, "vel");
+      sayNote(a, true);
       break;
     case 4: a.rScrollX += d; break;  // scroll the view one step per click (the cursor stays put)
     case 5: a.rTop -= d; break;      // turn right: scroll down one row per click
