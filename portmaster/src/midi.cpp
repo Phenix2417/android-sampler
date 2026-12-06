@@ -615,17 +615,35 @@ static void shiftPad(App &a, int k) {
 static void drawKnobHelp(const App &a, int W, int H) {
   const Track *t = a.p.tracks.empty() ? nullptr : &a.p.tracks[std::clamp(a.track, 0, (int)a.p.tracks.size() - 1)];
   const Keys k = t ? t->keys : Keys{};
-  const std::string vals[8] = {ARP_RATES[std::clamp(k.arpRate, 0, 4)], std::to_string(k.arpSwing) + "%", ARP_NAMES[std::clamp(k.arp, 0, 4)],
+  const bool arp = mpkShift;  // SHIFT: what's printed under the knobs (the arpeggiator)
+  auto pct = [](float v) { return std::to_string((int)std::round(v * 100)) + "%"; };
+  std::string mixVals[8];
+  if (t) {
+    const int pan = (int)std::round(t->pan * 100);
+    mixVals[0] = pct(t->volume);
+    mixVals[1] = pan == 0 ? "C" : (pan < 0 ? "L" : "R") + std::to_string(std::abs(pan));
+    mixVals[2] = t->fx.filterOn ? std::to_string((int)t->fx.cutoff) + " Hz" : "Off";
+    mixVals[3] = pct(t->fx.resonance);
+    mixVals[4] = t->fx.delayOn ? pct(t->fx.delayMix) : "Off";
+    mixVals[5] = t->fx.reverbOn ? pct(t->fx.reverbMix) : "Off";
+  }
+  mixVals[6] = pct(a.p.masterVolume);
+  mixVals[7] = std::to_string((int)std::round(a.p.bpm));
+  static const char *mixNames[8] = {"Volume", "Pan", "Filter", "Resonance", "Delay", "Reverb", "Master", "BPM"};
+  const std::string arpVals[8] = {ARP_RATES[std::clamp(k.arpRate, 0, 4)], std::to_string(k.arpSwing) + "%", ARP_NAMES[std::clamp(k.arp, 0, 4)],
                                std::to_string(k.arpOct) + (k.arpOct > 1 ? " oct" : " oct"), k.arpLatch ? "On" : "Off", k.arpSync ? "On" : "Off",
                                std::to_string(k.arpGate) + "%", std::to_string((int)std::round(a.p.bpm))};
-  static const char *names[8] = {"Division", "Swing", "Mode", "Oct", "Latch", "Sync", "Gate", "BPM"};
+  static const char *arpNames[8] = {"Division", "Swing", "Mode", "Oct", "Latch", "Sync", "Gate", "BPM"};
+  const char *const *names = arp ? arpNames : mixNames;
+  const std::string *vals = arp ? arpVals : mixVals;
   const int cw = std::min(170, (W - 60) / 4), ch = std::min(78, (H - 260) / 2), head = 46, bh = 44;
   const int ph = head + ch * 2 + bh + 22;
   const int x0 = (W - cw * 4) / 2, y0 = H - ph;
   gfx::round(0, y0, W, ph, 18, C::raised);
   gfx::rect(0, y0 + 18, W, ph - 18, C::raised);
   gfx::text(x0 + 4, y0 + 26, "Knobs  (hold BANK +)", 18, C::text, TLeft, true);
-  gfx::text(x0 + cw * 4 - 4, y0 + 26, t ? "Arpeggiator: " + t->name : "Arpeggiator", 13, C::dim, TRight, false, cw * 2);
+  const std::string what = arp ? "Arpeggiator" : "Mix  (SHIFT: arpeggiator)";
+  gfx::text(x0 + cw * 4 - 4, y0 + 26, t && arp ? what + ": " + t->name : t ? t->name + " - " + what : what, 13, C::dim, TRight, false, cw * 3);
   for (int i = 0; i < 8; i++) {  // as on the MPK: knobs 1-4 on top, 5-8 below
     const int x = x0 + (i % 4) * cw, y = y0 + head + (i / 4) * ch;
     gfx::round(x + 4, y + 4, cw - 8, ch - 8, 10, C::panel);
@@ -636,15 +654,19 @@ static void drawKnobHelp(const App &a, int W, int H) {
     gfx::text(x + 22 + r * 2, y + ch / 2 - 11, names[i], 13, C::dim, TLeft, true, cw - r * 2 - 30);
     gfx::text(x + 22 + r * 2, y + ch / 2 + 11, vals[i], 17, C::text, TLeft, true, cw - r * 2 - 30);
   }
-  // The buttons' SHIFT functions (dim: not used by Groovebox yet).
-  static const char *btn[5] = {"Redo", "Global", "Continue", "Quantize", "Automation"};
-  static const bool used[5] = {true, false, false, true, false};
+  // The buttons: what they do, or with SHIFT their SHIFT functions (dim: not used by Groovebox yet).
+  static const char *plain[5] = {"Undo", "Loop", "Play / stop", "Record", "Overdub"};
+  static const char *shifted[5] = {"Redo", "Global", "Continue", "Quantize", "Automation"};
+  static const bool usedPlain[5] = {true, true, true, true, true}, usedShift[5] = {true, false, false, true, false};
+  const char *const *btn = arp ? shifted : plain;
+  const bool *used = arp ? usedShift : usedPlain;
   const int bw = cw * 4 / 5, by = y0 + head + ch * 2 + 6;
   for (int i = 0; i < 5; i++) {
     const int x = x0 + i * bw;
     gfx::round(x + 4, by, bw - 8, bh - 8, 8, used[i] ? C::panel : mix(C::panel, C::raised, 0.6f));
     std::string label = btn[i];
-    if (i == 3) label += a.p.quantizeRecording ? ": on" : ": off";
+    if (arp && i == 3) label += a.p.quantizeRecording ? ": on" : ": off";
+    if (!arp && i == 1) label += a.p.loopOn ? ": on" : ": off";
     gfx::text(x + bw / 2, by + (bh - 8) / 2, label, 13, used[i] ? C::text : C::dim, TCenter, true, bw - 14);
   }
 }
@@ -717,7 +739,7 @@ static void mixKnob(App &a, int k, float v, int delta) {
 }
 
 static void knob(App &a, int k, float v, int delta) {
-  if (mpkShift || panel == 2) arpKnob(a, k, v, delta);
+  if (mpkShift) arpKnob(a, k, v, delta);
   else mixKnob(a, k, v, delta);
 }
 
@@ -725,7 +747,7 @@ unsigned midiActivity = 0;
 
 void handleMidi(App &a, Midi &m) {
   if (std::getenv("GB_TEST_SHIFT")) panel = 1;  // tests
-  if (std::getenv("GB_TEST_KNOBS")) mpkShift = true, panel = 2;
+  if (const char *k = std::getenv("GB_TEST_KNOBS")) mpkShift = std::string(k) == "arp", panel = 2;
   static std::map<int, std::pair<int, int>> playing;  // (channel<<8 | note) -> (slot, pitch)
   static bool sustain = false;
   static std::vector<std::pair<int, int>> sustained;
