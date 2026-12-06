@@ -538,6 +538,9 @@ bool mpkShift = false;  // the MPK's SHIFT (its own SHIFT + pad functions stay o
 bool mpkFn = false;     // the data wheel held down: Groovebox's function key (wheel + pad)
 bool fnUsed = false;    // a pad was used while it was held (so its release isn't a click)
 bool tapHeld = false;   // TAP TEMPO held: the wheel sets the tempo
+const char *BUTTON_KEYS[5] = {"ARP", "LATCH", "NOTE REPEAT", "TAP TEMPO", "BANK A/B"};
+const char *BUTTON_NAMES[5] = {"Arp on/off", "Arp latch", "Quantize", "Track menu", "Bank A/B"};
+int padBank = 0;        // the MPK's pad bank: 0 A (pads 1-8), 1 B (9-16), from BANK A/B and pad notes
 int panel = 0;          // on screen: 1 pad shortcuts (SHIFT + BANK <), 2 knobs (SHIFT + BANK >)
 std::set<int> shiftNotes;  // pads pressed as shortcuts (their release is ignored)
 const char *SHIFT_NAMES[16] = {"Update",    "Save", "Click", "Count-in",  "‹ Pattern", "Pattern ›",  "‹ Track", "Track ›",
@@ -652,18 +655,29 @@ void drawShiftHelp(const App &a, int W, int H) {
   // Like an MPC's 4 x 4 pads: 1-4 on the bottom row up to 13-16 on top (MPK bank A = 1-8,
   // bank B = 9-16), in a sheet across the bottom of the screen.
   const int cw = std::min(170, (W - 60) / 4), ch = std::min(70, (H - 200) / 4), fs = 16;
-  const int head = 46, ph = head + ch * 4 + 16;
+  const int bh = 50;  // the row of the MPK's 5 buttons under its pads
+  const int head = 46, ph = head + ch * 2 + 8 + bh + 12;
   const int x0 = (W - cw * 4) / 2, y0 = H - ph;
   gfx::round(0, y0, W, ph, 18, C::raised);
   gfx::rect(0, y0 + 18, W, ph - 18, C::raised);
   gfx::text(x0 + 4, y0 + 26, "Pad shortcuts  (hold BANK -)", 18, C::text, TLeft, true);
-  gfx::text(x0 + cw * 4 - 4, y0 + 26, "Bank B = 9-16", 13, C::dim, TRight);
-  for (int pad = 0; pad < 16; pad++) {
-    const int x = x0 + (pad % 4) * cw, y = y0 + head + (3 - pad / 4) * ch;
+  gfx::text(x0 + cw * 4 - 4, y0 + 26, padBank ? "Bank B  (A/B switches)" : "Bank A  (A/B switches)", 13, C::dim, TRight);
+  // The MPK's 8 pads: the bank it's on (1-4 bottom row, 5-8 top, as on the MPK).
+  for (int pad = padBank * 8; pad < padBank * 8 + 8; pad++) {
+    const int i = pad % 8;
+    const int x = x0 + (i % 4) * cw, y = y0 + head + (1 - i / 4) * ch;
     const Color pc = mix(C::panel, hex(shortcutColor(pad)), 0.22f);
     gfx::round(x + 4, y + 4, cw - 8, ch - 8, 10, pc);
     gfx::text(x + 14, y + 18, std::to_string(pad + 1), 12, C::dim, TLeft, true);
     gfx::text(x + cw / 2, y + ch / 2 + 6, SHIFT_NAMES[pad], fs, C::text, TCenter, true, cw - 16);
+  }
+  // The 5 buttons under the pads, with their functions while BANK - is held.
+  const int by = y0 + head + ch * 2 + 8, bw = cw * 4 / 5;
+  for (int i = 0; i < 5; i++) {
+    const int bx = x0 + i * bw;
+    gfx::round(bx + 4, by, bw - 8, bh, 8, C::panel);
+    gfx::text(bx + bw / 2, by + 15, BUTTON_KEYS[i], 11, C::dim, TCenter, true, bw - 14);
+    gfx::text(bx + bw / 2, by + 34, BUTTON_NAMES[i], 14, C::text, TCenter, true, bw - 14);
   }
 }
 
@@ -743,6 +757,10 @@ void handleMidi(App &a, Midi &m) {
       }
       // The data wheel: turn = move (up / down in menus, left / right on pages); click = A;
       // hold + pad = a shortcut.
+      if (e.d1 == 12) {  // BANK A/B
+        if (e.d2) padBank ^= 1;
+        continue;
+      }
       if (e.d1 == 13) {
         if (e.d2 > 0) fnUsed = false;
         else {
@@ -760,6 +778,11 @@ void handleMidi(App &a, Midi &m) {
           if (a.virtualButton) a.virtualButton(e.d1 == 80 ? L1 : R1, true), a.virtualButton(e.d1 == 80 ? L1 : R1, false);
         } else if (e.d2) panel = want;  // held: its panel, and the pads / knobs do what it shows
         else if (panel == want) panel = 0;  // let go: gone
+        continue;
+      }
+      // BANK - held: TAP TEMPO = the track menu.
+      if (panel == 1 && e.d1 == 82) {
+        if (e.d2) a.quickMenu();
         continue;
       }
       if (e.d1 == 82 && e.d2 == 0) { tapHeld = false; continue; }
@@ -811,6 +834,7 @@ void handleMidi(App &a, Midi &m) {
       }
       continue;
     }
+    if (hi == 0x90 && e.d2 > 0 && ch == 9 && e.d1 >= 36 && e.d1 <= 51) padBank = e.d1 >= 44;  // a pad tells its bank
     if (hi == 0x90 && e.d2 > 0 && panel == 1 && ch == 9 && e.d1 >= 36 && e.d1 <= 51) {
       shiftPad(a, e.d1 - 36);  // the shortcut panel open + pad: a shortcut, not a note
       fnUsed = true;
