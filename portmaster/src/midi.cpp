@@ -546,6 +546,13 @@ const char *SHIFT_NAMES[16] = {"Update",    "Save", "Click", "Count-in",  "‹ P
 
 bool midiShift() { return panel == 1; }
 
+// Shortcut colours by row, unlike the drum pads' rainbow: 1-4 app (amber), 5-8 move (cyan),
+// 9-12 track (violet), 13-16 pages (green).
+static std::string shortcutColor(int pad) {
+  static const char *rows[4] = {"#F5A524", "#22C3E6", "#A66BFF", "#3DDC84"};
+  return rows[std::clamp(pad / 4, 0, 3)];
+}
+
 static void shiftPad(App &a, int k) {
   const int n = (int)a.p.tracks.size(), np = (int)a.p.patterns.size();
   switch (k) {
@@ -653,7 +660,7 @@ void drawShiftHelp(const App &a, int W, int H) {
   gfx::text(x0 + cw * 4 - 4, y0 + 26, "Bank B = 9-16", 13, C::dim, TRight);
   for (int pad = 0; pad < 16; pad++) {
     const int x = x0 + (pad % 4) * cw, y = y0 + head + (3 - pad / 4) * ch;
-    const Color pc = mix(C::panel, hex(padColor(pad)), 0.22f);
+    const Color pc = mix(C::panel, hex(shortcutColor(pad)), 0.22f);
     gfx::round(x + 4, y + 4, cw - 8, ch - 8, 10, pc);
     gfx::text(x + 14, y + 18, std::to_string(pad + 1), 12, C::dim, TLeft, true);
     gfx::text(x + cw / 2, y + ch / 2 + 6, SHIFT_NAMES[pad], fs, C::text, TCenter, true, cw - 16);
@@ -915,8 +922,8 @@ void updatePadLights(App &a, Midi &m) {
   int state[16] = {0};
   if (panel == 1) {  // wheel held or panel open: every pad is a shortcut (Update green when one is waiting)
     // Each pad in its colour on the on-screen panel; Update at full brightness when one is waiting.
-    for (int i = 0; i < 16; i++) state[i] = 3 << 8 | paletteIndex(padColor(i));
-    if (a.upd.available > buildNumber()) state[0] = 6 << 8 | paletteIndex(padColor(0));
+    for (int i = 0; i < 16; i++) state[i] = 3 << 8 | paletteIndex(shortcutColor(i));
+    if (a.upd.available > buildNumber()) state[0] = 6 << 8 | paletteIndex(shortcutColor(0));
     m.setPads(state);
     return;
   }
