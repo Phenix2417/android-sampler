@@ -68,6 +68,7 @@ struct App {
   bool quit = false;
   bool swapAB = false;
   bool ledsOn = true, ledsFound = false;  // stick lights
+  int uiH = 720;  // layout height: smaller = everything bigger (Project page: Screen size)
   float ledBright = 0.7f;
   bool ledTest = false;
   unsigned ledTestStart = 0;

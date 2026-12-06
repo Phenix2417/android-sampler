@@ -656,10 +656,19 @@ int main(int argc, char **argv) {
   if (!ren) ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE);
   int ow, oh;
   SDL_GetRendererOutputSize(ren, &ow, &oh);
-  // Laid out for 720 pixels of height; wider screens get more width.
-  H = 720;
-  W = std::max(720, ow * 720 / std::max(1, oh));
+  // Laid out for a height of 720 (the CubeXX); wider screens get more width. On phones that's
+  // too small, so Android uses a smaller layout height = bigger everything (Project page: Size).
+#ifdef __ANDROID__
+  int uiH = 540;
+#else
+  int uiH = 720;
+#endif
+  if (const int s = std::atoi(readFile(app.root + "/conf/ui_height.txt").c_str()); s >= 400 && s <= 900) uiH = s;
+  if (const char *e = std::getenv("GB_UI_H")) uiH = std::atoi(e);
+  H = app.uiH = uiH;
+  W = std::max(H, ow * H / std::max(1, oh));
   SDL_RenderSetLogicalSize(ren, W, H);
+  gfx::setPixelScale((float)oh / H);
   SDL_ShowCursor(SDL_DISABLE);
   if (!gfx::init(ren, app.root + "/assets")) {
     std::fprintf(stderr, "fonts missing in %s/assets\n", app.root.c_str());
@@ -708,6 +717,13 @@ int main(int argc, char **argv) {
 
   bool wasSwap = app.swapAB;
   while (!app.quit && !gotSignal) {
+    if (app.uiH != H) {  // Screen size changed (Project page)
+      SDL_GetRendererOutputSize(ren, &ow, &oh);
+      H = app.uiH;
+      W = std::max(H, ow * H / std::max(1, oh));
+      SDL_RenderSetLogicalSize(ren, W, H);
+      gfx::setPixelScale((float)oh / H);
+    }
     SDL_Event e;
     while (SDL_PollEvent(&e)) {
       switch (e.type) {

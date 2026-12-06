@@ -1,5 +1,6 @@
 // List pages: Song, Mixer, Sound (instrument), Project.
 #include <algorithm>
+#include <fstream>
 #include <cmath>
 #include <cstdio>
 
@@ -681,6 +682,19 @@ std::vector<Row> projectRows(App &a) {
   up.press = [&a] { checkUpdate(a, false); };
   rows.push_back(up);
 
+  rows.push_back({"Display", "", 2});
+  static const int SIZES[] = {720, 600, 540, 480};
+  static const char *SIZE_NAMES[] = {"Small", "Medium", "Large", "Extra large"};
+  int si = 0;
+  for (int i = 0; i < 4; i++)
+    if (a.uiH == SIZES[i]) si = i;
+  Row sz{"Screen size", SIZE_NAMES[si], 3};
+  sz.icon = "magnify-plus-outline";
+  sz.adjust = [&a, si](int d) {
+    a.uiH = SIZES[(si + (d < 0 ? 3 : 1)) % 4];
+    std::ofstream(a.root + "/conf/ui_height.txt") << a.uiH;
+  };
+  rows.push_back(sz);
   rows.push_back({"Controls", "", 2});
   Row sw{"Swap A/B and X/Y", a.swapAB ? "On" : "Off", 3};
   sw.icon = "swap-horizontal";

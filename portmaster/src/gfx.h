@@ -28,6 +28,7 @@ void line(int x1, int y1, int x2, int y2, Color c);
 int text(int x, int y, const std::string &s, int size, Color c, Align a = TLeft, bool bold = false, int maxW = 0);
 int textWidth(const std::string &s, int size, bool bold = false);
 void icon(const std::string &name, int cx, int cy, int size, Color c);
+void setPixelScale(float screenPixelsPerLayoutPixel);  // sharp text on big screens
 void clip(int x, int y, int w, int h);
 void noClip();
 }  // namespace gfx

@@ -114,7 +114,9 @@ SDL_Surface *render(const Sized &s, const std::vector<int> &cps) {
 }
 std::unordered_map<std::string, int> glyphs;
 
-struct Tex { SDL_Texture *t; int w, h; };
+struct Tex { SDL_Texture *t; float w, h; };  // w, h in layout pixels
+// Screen pixels per layout pixel: text is drawn at the screen's real resolution (sharp on phones).
+float pixelScale = 1;
 // Text textures are cached: re-rendering text every frame is slow on handheld GPUs.
 std::list<std::pair<std::string, Tex>> lru;
 std::unordered_map<std::string, std::list<std::pair<std::string, Tex>>::iterator> cache;
@@ -127,10 +129,10 @@ Tex get(const std::string &key, Font &font, int px, const std::string &utf8) {
   }
   Tex t{nullptr, 0, 0};
   if (font.ok && !utf8.empty()) {
-    SDL_Surface *s = render(sized(font, px), codepoints(utf8));
+    SDL_Surface *s = render(sized(font, (int)std::lround(px * pixelScale)), codepoints(utf8));
     if (s) {
       t.t = SDL_CreateTextureFromSurface(R, s);
-      t.w = s->w, t.h = s->h;
+      t.w = s->w / pixelScale, t.h = s->h / pixelScale;
       SDL_FreeSurface(s);
     }
   }
@@ -252,12 +254,12 @@ int text(int x, int y, const std::string &s0, int size, Color c, Align a, bool b
   }
   Tex t = get("t" + std::to_string(size) + (bold ? "b" : "") + s, bold ? gfx::bold : regular, size, s);
   if (!t.t) return 0;
-  int dx = a == TCenter ? x - t.w / 2 : a == TRight ? x - t.w : x;
+  const float dx = a == TCenter ? x - t.w / 2 : a == TRight ? x - t.w : x;
   SDL_SetTextureColorMod(t.t, c.r, c.g, c.b);
   SDL_SetTextureAlphaMod(t.t, c.a);
-  SDL_Rect dst{dx, y - t.h / 2, t.w, t.h};  // y = vertical centre
-  SDL_RenderCopy(R, t.t, nullptr, &dst);
-  return t.w;
+  SDL_FRect dst{dx, y - t.h / 2, t.w, t.h};  // y = vertical centre
+  SDL_RenderCopyF(R, t.t, nullptr, &dst);
+  return (int)std::ceil(t.w);
 }
 
 void icon(const std::string &name, int cx, int cy, int size, Color c) {
@@ -267,8 +269,14 @@ void icon(const std::string &name, int cx, int cy, int size, Color c) {
   if (!t.t) return;
   SDL_SetTextureColorMod(t.t, c.r, c.g, c.b);
   SDL_SetTextureAlphaMod(t.t, c.a);
-  SDL_Rect dst{cx - t.w / 2, cy - t.h / 2, t.w, t.h};
-  SDL_RenderCopy(R, t.t, nullptr, &dst);
+  SDL_FRect dst{cx - t.w / 2, cy - t.h / 2, t.w, t.h};
+  SDL_RenderCopyF(R, t.t, nullptr, &dst);
+}
+
+void setPixelScale(float s) {
+  if (s <= 0 || std::fabs(s - pixelScale) < 0.01f) return;
+  pixelScale = s;
+  quit();  // re-render text at the new size
 }
 
 void clip(int x, int y, int w, int h) {
