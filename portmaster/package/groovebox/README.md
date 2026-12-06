@@ -33,9 +33,9 @@ marked BY need that credit when you release music, BY-NC ones can't be used comm
 | SELECT + B | Stop and go back to the start |
 | SELECT + X | Record (play the Pads page) |
 | SELECT + L1 / R1 | Undo / redo |
-| SELECT + ← / → | Previous / next track |
-| SELECT + ↑ / ↓ | Tempo |
-| SELECT + L2 / R2 | Previous / next pattern |
+| SELECT + ← / → | Previous / next track (any page) |
+| SELECT + ↑ / ↓ | Previous / next pattern (any page) |
+| SELECT + L2 / R2 | Tempo down / up |
 | SELECT + Y | Metronome |
 | Left stick | Big moves (a beat, an octave, 5 rows); on Pads: velocity and track |
 | Right stick | DJ filter on the selected track (springs back) |

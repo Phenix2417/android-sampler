@@ -81,7 +81,7 @@ static std::vector<std::pair<Btn, std::string>> hints() {
     return {{A, "Type"}, {B, "Delete"}, {X, "Space"}, {Y, "Shift"}, {Start, a.cloud.keyMode ? "Save" : "Search"}, {R2, "Results"}};
   }
   if (a.held[Select])
-    return {{A, "Update"}, {B, "To start"}, {X, "Rec"}, {L1, "Undo"}, {R1, "Redo"}, {Left, "Track"}, {Up, "Tempo"}, {R2, "Pattern"}, {Y, "Metronome"}};
+    return {{A, "Update"}, {B, "To start"}, {X, "Rec"}, {L1, "Undo"}, {R1, "Redo"}, {Left, "Track"}, {Up, "Pattern"}, {R2, "Tempo"}, {Y, "Metronome"}};
   Track *t = a.cur();
   switch (a.page) {
     case PTracks: return {{A, "Step on/off"}, {B, "Clear"}, {X, "Mute"}, {Y, "Track menu"}, {R2, t && hasPads(t->type) ? "Sound" : "Note"}, {Guide, "Menu"}};
@@ -392,15 +392,16 @@ static void press(Btn b) {
         a.say("Track " + std::to_string(a.track + 1) + ": " + a.p.tracks[a.track].name);
         break;
       }
-      case Up: a.edit([](Project &q) { q.bpm = std::min(300.0, std::round(q.bpm) + 1); }, "bpm"); break;
-      case Down: a.edit([](Project &q) { q.bpm = std::max(40.0, std::round(q.bpm) - 1); }, "bpm"); break;
-      case L2:
-      case R2: {
+      case L2: a.edit([](Project &q) { q.bpm = std::max(40.0, std::round(q.bpm) - 1); }, "bpm"); break;
+      case R2: a.edit([](Project &q) { q.bpm = std::min(300.0, std::round(q.bpm) + 1); }, "bpm"); break;
+      case Up:
+      case Down: {
+        // Any page: previous / next pattern.
         const int n = (int)a.p.patterns.size();
         int i = 0;
         for (int k = 0; k < n; k++)
           if (a.p.patterns[k].id == a.p.activePattern) i = k;
-        i = (i + (b == R2 ? 1 : n - 1)) % n;
+        i = (i + (b == Down ? 1 : n - 1)) % n;
         a.edit([&](Project &q) { q.activePattern = q.patterns[i].id; });
         a.say("Editing " + a.pat()->name);
         break;
