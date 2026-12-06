@@ -562,6 +562,8 @@ const bool BUTTON_OURS[5] = {false, false, false, true, false};
 int padBank = 0;        // the MPK's pad bank: 0 A (pads 1-8), 1 B (9-16), from BANK A/B and pad notes
 int panel = 0;
 int lastKnob = -1;
+std::string lastPlayed;   // the MPK screen: the pad / note played last ("A01 Kick", "C4 E4 G4")
+std::vector<int> heldNotes;  // keys held now, for chords
 int panelTop = 1 << 20;  // where the panel drawn last starts on screen      // knob panel: the knob turned last (highlighted; the wheel press resets it)          // on screen: 1 pad shortcuts (SHIFT + BANK <), 2 knobs (SHIFT + BANK >)
 std::set<int> shiftNotes;  // pads pressed as shortcuts (their release is ignored)
 // The pad panel's 4 banks of 8 (turn the wheel while BANK - is held), and the knob panel's 4 banks.
@@ -1174,11 +1176,21 @@ void handleMidi(App &a, Midi &m) {
         playing[(ch << 8) | e.d1] = {t.slot, pitch};
       }
       if (hasPads(t.type)) a.padSel[t.id] = pitch - PAD_BASE;
+      if (hasPads(t.type)) {
+        const Pad &d = t.pads[std::clamp(pitch - PAD_BASE, 0, 15)];
+        lastPlayed = padName(pitch - PAD_BASE) + (d.label.empty() ? "" : " " + d.label);
+      } else {
+        if (std::find(heldNotes.begin(), heldNotes.end(), pitch) == heldNotes.end()) heldNotes.push_back(pitch);
+        std::sort(heldNotes.begin(), heldNotes.end());
+        lastPlayed.clear();
+        for (int n : heldNotes) lastPlayed += (lastPlayed.empty() ? "" : " ") + noteName(n);
+      }
       std::snprintf(msg, sizeof msg, "Note %s vel %d ch %d", noteName(e.d1).c_str(), e.d2, ch + 1);
       m.lastMessage = msg;
     } else if (hi == 0x80 || (hi == 0x90 && e.d2 == 0)) {
       auto it = playing.find((ch << 8) | e.d1);
       if (it == playing.end()) continue;
+      heldNotes.erase(std::remove(heldNotes.begin(), heldNotes.end(), it->second.second), heldNotes.end());
       if (it->second.first < 0) {
         const int ti = -1 - it->second.first;
         if (ti < (int)a.p.tracks.size()) a.audio.arpMidiUp(a.p.tracks[ti], it->second.second);
@@ -1252,12 +1264,22 @@ void updatePadLights(App &a, Midi &m) {
   {  // a new page: the knobs go back to its first bank (on the piano roll: notes, zoom, scroll)
     static int lastPage = -1;
     if (a.page != lastPage) lastPage = a.page, knobPage = 0;
+    static int lastTrack = -1;
+    if (a.track != lastTrack) lastTrack = a.track, lastPlayed.clear();
   }
   m.setTempo(a.p.bpm);
   m.setTransport(a.audio.playing(), a.audio.recording() || a.countLeft > 0, a.recArmed);
   {
-    char bpm[32];
-    std::snprintf(bpm, sizeof bpm, "BPM: %d%s", (int)std::round(a.p.bpm), a.audio.recording() ? "  REC" : a.audio.playing() ? "  PLAY" : "");
+    // Line 2: the pad / note(s) played last on the MPK (the step sound until something is played).
+    std::string bpm = lastPlayed;
+    if (bpm.empty() && a.cur()) {
+      const Track &t = *a.cur();
+      if (hasPads(t.type)) {
+        const int p = a.padSel.count(t.id) ? a.padSel.at(t.id) : 0;
+        bpm = padName(p) + (t.pads[std::clamp(p, 0, 15)].label.empty() ? "" : " " + t.pads[std::clamp(p, 0, 15)].label);
+      }
+    }
+    if (bpm.empty()) bpm = " ";
     const std::string track = a.track >= 0 && a.track < (int)a.p.tracks.size() ? a.p.tracks[a.track].name : "";
     const std::string msg = SDL_GetTicks() < a.toastUntil ? a.toast : "";
     const int colour = a.track >= 0 && a.track < (int)a.p.tracks.size() ? paletteIndex(trackColor(a.track)) & 0x7F : 0;
