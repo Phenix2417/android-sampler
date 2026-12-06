@@ -113,7 +113,8 @@ struct App {
   Updater upd;
   bool restart = false;
   std::function<std::vector<std::string>()> midiDevices;
-  std::function<std::string()> midiLast;  // quit, then start the (updated) program again
+  std::function<std::string()> midiLast;
+  std::function<void(int, bool)> virtualButton;  // (Btn, down): MIDI controllers pressing app buttons  // quit, then start the (updated) program again
   // Message shown for a moment
   std::string toast;
   unsigned toastUntil = 0;

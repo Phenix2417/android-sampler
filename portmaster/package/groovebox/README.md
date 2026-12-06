@@ -57,6 +57,8 @@ track's colour, the selected pad brighter, and each pad flashes while its sound 
 during pattern playback). Empty pads stay dark. Lights need the MPK in DAW mode (press DAW).
 MPK buttons: Play, Rec / Overdub, Loop (song loop), Undo (SHIFT + Undo = redo),
 Tap tempo (SHIFT + Tap = metronome).
+MPK data wheel: turn to move, click = A, hold + pad = shortcut (1 update, 2 save, 3 click,
+4 count-in, 5/6 pattern, 7/8 track, 9 show bars, 10 mute, 11 solo, 12 snap, 13-16 pages).
 
 ## Stick lights
 

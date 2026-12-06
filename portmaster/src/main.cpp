@@ -323,6 +323,7 @@ static void draw(int W, int H) {
     gfx::text((W - tw) / 2 + 42, 136, b, 16, C::text, TLeft, true);
   }
   if (!a.menu.empty()) drawMenu(W, H);
+  drawShiftHelp(W, H);
   if (!a.toast.empty() && !SDL_TICKS_PASSED(SDL_GetTicks(), a.toastUntil)) {
     const int tw = gfx::textWidth(a.toast, 17, true) + 40;
     gfx::round((W - tw) / 2, H - 100, tw, 44, 22, C::text);
@@ -691,6 +692,7 @@ int main(int argc, char **argv) {
   midi.start();
   app.midiDevices = [] { return midi.devices(); };
   app.midiLast = [] { return midi.lastMessage; };
+  app.virtualButton = [](int b, bool down) { setButton((Btn)b, down); };
   Leds leds;
   app.ledsFound = leds.open();
   std::string last = readFile(app.root + "/conf/last.txt");

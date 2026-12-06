@@ -20,6 +20,8 @@
 
 #include "app.h"
 #include "android.h"
+#include "gfx.h"
+#include <set>
 
 namespace {
 std::mutex mu;
@@ -434,7 +436,94 @@ static void knob(App &a, int k, float v, int delta) {
   a.say(msg);
 }
 
+// ---------------------------------------------------------------------------------------------
+// MPK data wheel held + pad: shortcuts (pads 1-8 = bank A, 9-16 = bank B). Holding the wheel
+// lights the pads and shows what each one does. (The MPK keeps SHIFT + pad for its own functions.)
+namespace {
+bool mpkShift = false;  // the MPK's SHIFT (its own SHIFT + pad functions stay on the MPK)
+bool mpkFn = false;     // the data wheel held down: Groovebox's function key (wheel + pad)
+bool fnUsed = false;    // a pad was used while it was held (so its release isn't a click)
+std::set<int> shiftNotes;  // pads pressed as shortcuts (their release is ignored)
+const char *SHIFT_NAMES[16] = {"Update",    "Save", "Click", "Count-in",  "‹ Pattern", "Pattern ›",  "‹ Track", "Track ›",
+                               "Show bars", "Mute", "Solo",  "Snap 1/16", "Tracks",    "Piano roll", "Pads",    "Mixer"};
+}  // namespace
+
+bool midiShift() { return mpkFn; }
+
+static void shiftPad(App &a, int k) {
+  const int n = (int)a.p.tracks.size(), np = (int)a.p.patterns.size();
+  switch (k) {
+    case 0:
+      if (a.upd.available > buildNumber()) installUpdate(a);
+      else checkUpdate(a, false);
+      break;
+    case 1: a.save(); a.say("Saved"); break;
+    case 2:
+      a.edit([](Project &q) { q.metronome = !q.metronome; });
+      a.say(std::string("Metronome ") + (a.p.metronome ? "on" : "off"));
+      break;
+    case 3: {
+      a.edit([](Project &q) { q.countIn = (std::clamp(q.countIn, 0, 2) + 1) % 3; });
+      static const char *CI[3] = {"Count-in off", "Count-in 1 bar", "Count-in 2 bars"};
+      a.say(CI[a.p.countIn]);
+      break;
+    }
+    case 4: case 5: {
+      if (!np) break;
+      int i = 0;
+      for (int j = 0; j < np; j++)
+        if (a.p.patterns[j].id == a.p.activePattern) i = j;
+      i = (i + (k == 5 ? 1 : np - 1)) % np;
+      a.edit([&](Project &q) { q.activePattern = q.patterns[i].id; });
+      a.say("Editing " + a.pat()->name);
+      break;
+    }
+    case 6: case 7:
+      if (!n) break;
+      a.selectTrack(((a.track + (k == 7 ? 1 : -1)) % n + n) % n);
+      a.say("Track " + std::to_string(a.track + 1) + ": " + a.p.tracks[a.track].name);
+      break;
+    case 8: a.page = PTracks; a.toggleExpand(); break;
+    case 9: case 10:
+      if (!a.cur()) break;
+      a.edit([&](Project &q) {
+        Track &t = q.tracks[a.track];
+        if (k == 9) t.mute = !t.mute;
+        else t.solo = !t.solo;
+      });
+      a.say(a.cur()->name + (k == 9 ? (a.cur()->mute ? " muted" : " unmuted") : (a.cur()->solo ? " solo" : " solo off")));
+      break;
+    case 11:
+      a.edit([](Project &q) { q.quantizeRecording = !q.quantizeRecording; });
+      a.say(a.p.quantizeRecording ? "Recording snaps to 1/16" : "Recording not snapped");
+      break;
+    case 12: a.page = PTracks; break;
+    case 13: a.page = PRoll; break;
+    case 14: a.page = PPads; break;
+    case 15: a.page = PMixer; break;
+  }
+}
+
+void drawShiftHelp(int W, int H) {
+  if (!mpkFn) return;
+  const int cw = std::min(150, (W - 80) / 8), ch = 54, pw = cw * 8 + 60, ph = ch * 2 + 96;
+  const int x0 = (W - pw) / 2, y0 = (H - ph) / 2;
+  gfx::round(x0, y0, pw, ph, 18, C::raised);
+  gfx::text(x0 + 24, y0 + 28, "Hold the MPK's wheel + pad", 18, C::text, TLeft, true);
+  gfx::text(x0 + pw - 24, y0 + 28, "Bank A: pads 1-8 · Bank B: 9-16", 13, C::dim, TRight);
+  for (int bank = 0; bank < 2; bank++)
+    for (int i = 0; i < 8; i++) {
+      const int pad = bank * 8 + i;                       // pads 1-4 bottom row, 5-8 top row
+      const int col = bank * 4 + i % 4, row = i < 4 ? 1 : 0;
+      const int x = x0 + 24 + col * cw + (bank ? 12 : 0), y = y0 + 52 + row * ch;
+      gfx::round(x + 3, y + 3, cw - 6, ch - 6, 8, C::panel);
+      gfx::text(x + 12, y + 17, std::to_string(pad + 1), 12, C::dim, TLeft, true);
+      gfx::text(x + cw / 2, y + 35, SHIFT_NAMES[pad], 13, C::text, TCenter, true, cw - 12);
+    }
+}
+
 void handleMidi(App &a, Midi &m) {
+  if (std::getenv("GB_TEST_SHIFT")) mpkFn = true;  // tests
   static std::map<int, std::pair<int, int>> playing;  // (channel<<8 | note) -> (slot, pitch)
   static bool sustain = false;
   static std::vector<std::pair<int, int>> sustained;
@@ -456,10 +545,29 @@ void handleMidi(App &a, Midi &m) {
       // The MPK mini IV's buttons on its DAW port (CC numbers from Bitwig's MPK mini IV script):
       // 76 play/stop, 77 record, 78 overdub, 74 loop, 73 undo (SHIFT + undo = redo),
       // 82 tap tempo (SHIFT + tap = metronome), 17 = SHIFT held.
-      static bool shift = false;
       std::snprintf(msg, sizeof msg, "Button CC %d = %d ch %d port %d", e.d1, e.d2, ch + 1, e.port + 1);
       m.lastMessage = msg;
-      if (e.d1 == 17) { shift = e.d2 > 0; continue; }
+      if (e.d1 == 17) { mpkShift = e.d2 > 0; continue; }
+      // The data wheel: turn = move (up / down in menus, left / right on pages); click = A;
+      // hold + pad = a shortcut.
+      if (e.d1 == 13) {
+        if (e.d2 > 0) mpkFn = true, fnUsed = false;
+        else {
+          mpkFn = false;
+          if (!fnUsed && a.virtualButton) a.virtualButton(A, true), a.virtualButton(A, false);
+        }
+        continue;
+      }
+      if (e.d1 == 14) {
+        if (!e.d2 || !a.virtualButton) continue;
+        const bool up = e.d2 < 64;
+        const bool list = !a.menu.empty() || a.browsing || a.page == PSound || a.page == PProject || a.page == PSong;
+        const Btn b = list ? (up ? Down : Up) : (up ? Right : Left);
+        const int steps = std::min(8, up ? (int)e.d2 : 128 - (int)e.d2);
+        for (int s = 0; s < steps; s++) a.virtualButton(b, true), a.virtualButton(b, false);
+        if (mpkFn) fnUsed = true;
+        continue;
+      }
       // DAW-mode knobs 1-8: CC 24-31, relative (1-63 up, 65-127 down).
       if (e.d1 >= 24 && e.d1 <= 31) {
         if (e.d2) knob(a, e.d1 - 24, 0, e.d2 < 64 ? e.d2 : e.d2 - 128);
@@ -473,9 +581,9 @@ void handleMidi(App &a, Midi &m) {
           a.edit([](Project &q) { q.loopOn = !q.loopOn; });
           a.say(std::string("Song loop ") + (a.p.loopOn ? "on" : "off") + (a.p.songMode ? "" : " (patterns always loop)"));
           break;
-        case 73: shift ? a.doRedo() : a.doUndo(); break;
+        case 73: mpkShift ? a.doRedo() : a.doUndo(); break;
         case 82:
-          if (shift) {
+          if (mpkShift) {
             a.edit([](Project &q) { q.metronome = !q.metronome; });
             a.say(std::string("Metronome ") + (a.p.metronome ? "on" : "off"));
           } else a.tapTempo();
@@ -484,6 +592,13 @@ void handleMidi(App &a, Midi &m) {
       }
       continue;
     }
+    if (hi == 0x90 && e.d2 > 0 && mpkFn && ch == 9 && e.d1 >= 36 && e.d1 <= 51) {
+      shiftPad(a, e.d1 - 36);  // wheel held + pad: a shortcut, not a note
+      fnUsed = true;
+      shiftNotes.insert((ch << 8) | e.d1);
+      continue;
+    }
+    if ((hi == 0x80 || (hi == 0x90 && e.d2 == 0)) && shiftNotes.erase((ch << 8) | e.d1)) continue;
     if (hi == 0x90 && e.d2 > 0) {
       int ti, pitch;
       noteTarget(a, e.status, e.d1, ti, pitch);
@@ -565,6 +680,12 @@ int paletteIndex(const std::string &hexColor) {
 
 void updatePadLights(App &a, Midi &m) {
   int state[16] = {0};
+  if (mpkFn) {  // wheel held: every pad is a shortcut (Update green when one is waiting)
+    for (int i = 0; i < 16; i++) state[i] = 3 << 8 | 3;
+    if (a.upd.available > buildNumber()) state[0] = 6 << 8 | 21;
+    m.setPads(state);
+    return;
+  }
   const int ti = padTrack(a);
   if (ti >= 0) {
     const Track &t = a.p.tracks[ti];

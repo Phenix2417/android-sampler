@@ -28,3 +28,7 @@ void updatePadLights(App &a, Midi &m);
 
 // Main loop: plays notes, moves knobs.
 void handleMidi(App &a, Midi &m);
+
+// MPK SHIFT held: the pads are shortcuts; draw what they do (main loop, over everything).
+bool midiShift();
+void drawShiftHelp(int W, int H);
