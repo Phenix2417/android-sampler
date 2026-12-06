@@ -31,7 +31,9 @@ std::atomic<bool> running{false};
 std::thread reader;
 int wantPads[16] = {0};
 bool padsChanged = true;
-double wantBpm = 120;  // the app's tempo, for the MPK's screen (under mu)
+double wantBpm = 120;  // the app's tempo, for MIDI clock (under mu)
+std::string wantScreen[3];  // the MPK's 3 screen lines (under mu)
+int screenGen = 0;          // bumped when they change
 
 // --- Akai MPK mini IV pad lights -------------------------------------------------------------
 // Protocol from Bitwig's open-source MPK mini IV extension: on the DAW port, a few SysEx messages
@@ -57,7 +59,10 @@ struct Out {
   double bpmSent = 0;      // tempo last shown on its screen
   unsigned bpmSeenAt = 0;  // when the app's tempo last changed (wait for the wheel to stop)
   double bpmSeen = 0;
+  unsigned ownedAt = 0;  // when we last claimed its screen
+  int screenSent = -1;   // screenGen last drawn
 };
+std::map<std::string, bool> screenLost;  // device path -> the MPK took its screen back (reader thread)
 std::map<std::string, int> mpkMode;  // device path -> mode reported on its input (reader thread)
 std::string padNote;                  // message for the screen (under mu)
 
@@ -267,6 +272,10 @@ void loop() {
           // Akai: F0 47 7F 5D 2D 00 01 <mode> F7 = the DAW / Plug-in switch (answer or change).
           if (it->inSysex && it->sysex.size() >= 7 && it->sysex[0] == 0x47 && it->sysex[2] == MPK_PID && it->sysex[3] == 0x2D)
             mpkMode[it->path] = it->sysex[6] ? 1 : 0;
+          // F0 47 7F 5D 19 00 00 F7: its own firmware drew on the screen; claim it back.
+          if (it->inSysex && it->sysex.size() >= 6 && it->sysex[0] == 0x47 && it->sysex[2] == MPK_PID && it->sysex[3] == 0x19 &&
+              it->sysex[4] == 0 && it->sysex[5] == 0)
+            screenLost[it->path] = true;
           // MIDI Machine Control: F0 7F <id> 06 <command> F7 (1 stop, 2 play, 3 deferred play, 6 record).
           if (it->inSysex && it->sysex.size() >= 4 && it->sysex[0] == 0x7F && it->sysex[2] == 0x06) {
             std::lock_guard<std::mutex> l(mu);
@@ -340,9 +349,36 @@ void loop() {
           std::fill(o.sent, o.sent + 16, -1);  // in case the MPK starts its DAW session over
           changed = true;
         }
+        // Its screen: ours in DAW mode (as Bitwig does), claimed again every 6 s or when it takes it back.
+        if (o.ready) {
+          std::string lines[3];
+          int gen;
+          {
+            std::lock_guard<std::mutex> l(mu);
+            gen = screenGen;
+            for (int k = 0; k < 3; k++) lines[k] = wantScreen[k];
+          }
+          const bool lost = screenLost[o.path];
+          if (lost || SDL_GetTicks() - o.ownedAt > 5800) {
+            screenLost[o.path] = false;
+            o.ownedAt = SDL_GetTicks();
+            put(o.fd, akai(0x1C, {0x02}));
+            if (lost) o.screenSent = -1;
+          }
+          if (o.screenSent != gen) {
+            o.screenSent = gen;
+            for (int k = 0; k < 3; k++) {
+              std::vector<unsigned char> pl = {0x02, (unsigned char)k};  // 24 pt font, line k
+              for (char c : lines[k].substr(0, 31)) pl.push_back((unsigned char)c & 0x7F);
+              pl.push_back(0);
+              put(o.fd, akai(0x10, pl));
+            }
+          }
+        }
         if (!o.ready) {
           if (SDL_GetTicks() - o.startedAt < 400) continue;
           o.ready = true;
+          o.ownedAt = 0, o.screenSent = -1;
           o.bpmSent = 0;  // padsHello already sent it; send once more now it listens
           std::fill(o.sent, o.sent + 16, -1);
         } else if (!changed) continue;
@@ -373,7 +409,7 @@ void loop() {
     }
     if (!any) SDL_Delay(1);
   }
-  for (auto &o : outs) padsGoodbye(o.fd), close(o.fd);
+  for (auto &o : outs) put(o.fd, akai(0x1C, {0x00})), padsGoodbye(o.fd), close(o.fd);  // screen back to its firmware
   for (auto &p : ports) close(p.fd);
 }
 }  // namespace
@@ -396,6 +432,13 @@ std::string Midi::takePadNote() {
 void Midi::setTempo(double bpm) {
   std::lock_guard<std::mutex> l(mu);
   wantBpm = bpm;
+}
+
+void Midi::setScreen(const std::string &a, const std::string &b, const std::string &c) {
+  std::lock_guard<std::mutex> l(mu);
+  if (wantScreen[0] == a && wantScreen[1] == b && wantScreen[2] == c) return;
+  wantScreen[0] = a, wantScreen[1] = b, wantScreen[2] = c;
+  screenGen++;
 }
 
 void Midi::setPads(const int (&state)[16]) {
@@ -827,8 +870,22 @@ int paletteIndex(const std::string &hexColor) {
 }
 }  // namespace
 
+// 7-bit ASCII for the MPK's screen.
+static std::string ascii(const std::string &s) {
+  std::string o;
+  for (unsigned char c : s) if (c >= 32 && c < 127) o += (char)c;
+  return o;
+}
+
 void updatePadLights(App &a, Midi &m) {
   m.setTempo(a.p.bpm);
+  {
+    char bpm[32];
+    std::snprintf(bpm, sizeof bpm, "BPM: %d%s", (int)std::round(a.p.bpm), a.audio.recording() ? "  REC" : a.audio.playing() ? "  PLAY" : "");
+    const std::string track = a.track >= 0 && a.track < (int)a.p.tracks.size() ? a.p.tracks[a.track].name : "";
+    const std::string msg = SDL_GetTicks() < a.toastUntil ? a.toast : "";
+    m.setScreen(ascii(track.empty() ? "Groovebox" : track), bpm, ascii(msg));
+  }
   int state[16] = {0};
   if (mpkFn) {  // wheel held: every pad is a shortcut (Update green when one is waiting)
     for (int i = 0; i < 16; i++) state[i] = 3 << 8 | 3;
