@@ -30,9 +30,82 @@ static std::string stepLabel(App &a, const Track &t) {
   return noteName(pitch);
 }
 
+// Expanded (SELECT + R3): only the selected track, every bar of its part as a row of 16 steps,
+// bar 1 on top and each next bar below it.
+static void drawExpanded(App &a, Pattern *pat, Track &t, int x, int y, int w, int h) {
+  const double step = BAR / 16.0;
+  const int nameW = 110, headH = 44;
+  const double part = partLength(*pat, t.id);
+  const int bars = std::max(1, (int)std::ceil(part / BAR));
+  const int steps = bars * 16;
+  a.tStep = std::clamp(a.tStep, 0, steps - 1);
+  const int curBar = a.tStep / 16;
+  const int maxRows = std::max(1, (h - headH - 64) / 44);
+  const int rowH = std::clamp((h - headH - 64) / std::min(bars, maxRows), 34, 58);
+  const int rows = std::min(bars, (h - headH - 64) / rowH);
+  const int first = std::clamp(curBar - rows / 2, 0, std::max(0, bars - rows));
+  const int gx = x + nameW + 8, gw = w - nameW - 20, cw = gw / 16;
+  const Color tc = hex(trackColor(a.track));
+
+  gfx::round(x + 16, y + headH / 2 - 8, 6, 16, 3, tc);
+  gfx::text(x + 30, y + headH / 2, t.name + " · " + pat->name, 18, C::text, TLeft, true, w / 2);
+  char info[64];
+  std::snprintf(info, sizeof info, "%d bar%s · bar %d", bars, bars > 1 ? "s" : "", curBar + 1);
+  gfx::text(x + w - 16, y + headH / 2, info, 15, C::dim, TRight);
+  for (int i = 0; i < 16; i++)
+    gfx::text(gx + i * cw + cw / 2, y + headH - 8, i % 4 == 0 ? std::to_string(i / 4 + 1) : "·", 12, i % 4 == 0 ? C::dim : C::line, TCenter);
+
+  const Pattern *playing = nullptr;
+  double off = 0;
+  const bool showHead = a.audio.playing() && patternAt(a.p, a.audio.position(), playing, off) && playing && playing->id == pat->id;
+  const int playStep = showHead ? int(std::fmod(off, part) / step) : -1;
+  const auto it = pat->notes.find(t.id);
+  int mine = PAD_BASE;
+  {
+    int &v = a.padSel[t.id];
+    mine = hasPads(t.type) ? PAD_BASE + std::clamp(v, 0, 15) : std::clamp(v < 16 ? 12 * (t.keys.octave + 1) + t.keys.root : v, 0, 127);
+  }
+  for (int r = first; r < bars && r - first < rows; r++) {
+    const int ry = y + headH + (r - first) * rowH;
+    gfx::round(x + 8, ry + 3, nameW - 4, rowH - 6, 8, r == curBar ? C::raised : C::panel);
+    gfx::text(x + 22, ry + rowH / 2, "Bar " + std::to_string(r + 1), 16, r == curBar ? C::text : C::dim, TLeft, true);
+    for (int i = 0; i < 16; i++) {
+      const int s = r * 16 + i;
+      const int cx = gx + i * cw;
+      bool any = false, own = false;
+      float vel = 0;
+      if (it != pat->notes.end())
+        for (auto &n : it->second)
+          if (n.tick >= s * step && n.tick < (s + 1) * step) {
+            any = true;
+            if (n.pitch == mine) own = true, vel = std::max(vel, n.vel);
+          }
+      Color base = (i / 4) % 2 ? C::panel : mix(C::panel, C::raised, 0.5f);
+      if (s == playStep) base = mix(base, C::white, 0.18f);
+      gfx::round(cx + 2, ry + 5, cw - 4, rowH - 10, 5, base);
+      if (any) {
+        const Color nc = own ? tc : mix(tc, C::panel, 0.6f);
+        const int hh = own ? int((rowH - 14) * (0.45f + 0.55f * vel)) : (rowH - 14) / 3;
+        gfx::round(cx + 4, ry + rowH - 7 - hh, cw - 8, hh, 4, nc);
+      }
+      if (s == a.tStep) gfx::roundFrame(cx, ry + 3, cw, rowH - 6, 6, C::accent, 3);
+    }
+  }
+}
+
 void drawTracks(App &a, int x, int y, int w, int h) {
   Pattern *pat = a.pat();
   if (!pat) return;
+  if (a.tExpand && a.cur()) {
+    drawExpanded(a, pat, *a.cur(), x, y, w, h);
+    if (Track *t = a.cur()) {
+      const int fy = y + h - 40;
+      gfx::text(x + 16, fy, hasPads(t->type) ? "Step sound" : "Step note", 15, C::dim);
+      gfx::text(x + 120, fy, stepLabel(a, *t), 17, C::text, TLeft, true);
+      gfx::text(x + w - 16, fy, formatPosition(a.tStep * (BAR / 16.0)), 15, C::dim, TRight);
+    }
+    return;
+  }
   const double step = BAR / 16.0;
   const int nameW = 196, headH = 44, rowH = 58;
   const int steps = (int)std::ceil(pat->length / step);
@@ -179,6 +252,7 @@ static void trackMenu(App &a) {
                      },
                      "delete"});
   }
+  items.insert(items.begin(), {a.tExpand ? "Show all tracks (SELECT + R3)" : "Show all bars of this track (SELECT + R3)", [&a] { a.tExpand = !a.tExpand; }, a.tExpand ? "arrow-collapse-vertical" : "arrow-expand-vertical"});
   a.openMenu(t ? t->name : "Tracks", items);
 }
 
@@ -187,10 +261,16 @@ void inputTracks(App &a, Btn b) {
   Track *t = a.cur();
   if (!pat || !t) return trackMenu(a);
   const double step = BAR / 16.0;
-  const int steps = (int)std::ceil(pat->length / step);
+  const int steps = a.tExpand ? std::max(1, (int)std::ceil(partLength(*pat, t->id) / BAR)) * 16 : (int)std::ceil(pat->length / step);
   switch (b) {
-    case Up: a.selectTrack(a.track - 1); break;
-    case Down: a.selectTrack(a.track + 1); break;
+    case Up:  // expanded: the bar above (same step); otherwise the track above
+      if (a.tExpand) a.tStep = (a.tStep + steps - 16) % steps;
+      else a.selectTrack(a.track - 1);
+      break;
+    case Down:
+      if (a.tExpand) a.tStep = (a.tStep + 16) % steps;
+      else a.selectTrack(a.track + 1);
+      break;
     case Left: a.tStep = (a.tStep + steps - 1) % steps; break;
     case Right: a.tStep = (a.tStep + 1) % steps; break;
     case A: {

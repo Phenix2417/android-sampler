@@ -714,6 +714,7 @@ std::vector<Row> projectRows(App &a) {
                            {"SELECT + ↑/↓: previous / next pattern", [] {}, ""},
                            {"SELECT + L2 / R2: tempo down / up", [] {}, ""},
                            {"SELECT + Y: metronome", [] {}, ""},
+                           {"SELECT + R3: all bars of the track / all tracks", [] {}, ""},
                            {"SELECT + A: check for updates", [] {}, ""},
                            {"MENU: quick menu (save, undo, quit…)", [] {}, ""}});
   };

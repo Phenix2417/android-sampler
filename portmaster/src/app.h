@@ -78,6 +78,7 @@ struct App {
 
   // Tracks page
   int tRow = 0, tStep = 0, tScroll = 0;
+  bool tExpand = false;  // Tracks page: the selected track's bars as rows (SELECT + R3)
   // Piano roll
   int rRow = 72, rStep = 0, rScrollX = 0, rTop = 84, gridIdx = 2;
   // List pages
