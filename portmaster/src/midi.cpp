@@ -760,8 +760,11 @@ static void drawKnobHelp(const App &a, int W, int H) {
   for (int i = 0; i < 8; i++) synVals[i] = "-";
   if (t && t->type == TrackType::Synth && t->synth.size() >= SYNTH_PARAMS.size())
     for (int i = 0; i < 8; i++) synVals[i] = synthText(SYNTH_KNOBS[i], t->synth[SYNTH_KNOBS[i]]);
-  const char *const *allNames[4] = {mixNames, arpNames, fxNames, synNames};
-  const std::string *allVals[4] = {mixVals, arpVals, fxVals, synVals};
+  std::string rollVals[8];
+  const bool roll = a.page == PRoll;
+  if (roll) rollKnobValues(const_cast<App &>(a), rollVals);
+  const char *const *allNames[4] = {roll ? ROLL_KNOB_NAMES : mixNames, arpNames, fxNames, synNames};
+  const std::string *allVals[4] = {roll ? rollVals : mixVals, arpVals, fxVals, synVals};
   const char *const *names = allNames[bank];
   const std::string *vals = allVals[bank];
   const int cw = std::min(170, (W - 60) / 4), ch = std::min(78, (H - 260) / 2), head = 46, bh = 44;
@@ -770,7 +773,8 @@ static void drawKnobHelp(const App &a, int W, int H) {
   gfx::round(0, y0, W, ph, 18, C::raised);
   gfx::rect(0, y0 + 18, W, ph - 18, C::raised);
   gfx::text(x0 + 4, y0 + 26, "Knobs", 18, C::text, TLeft, true);
-  drawBankTabs(x0 + 70, y0 + 12, cw * 4 - 74, KNOB_BANKS, bank, false);
+  const char *tabs[4] = {a.page == PRoll ? "Piano roll" : KNOB_BANKS[0], KNOB_BANKS[1], KNOB_BANKS[2], KNOB_BANKS[3]};
+  drawBankTabs(x0 + 70, y0 + 12, cw * 4 - 74, tabs, bank, false);
   for (int i = 0; i < 8; i++) {  // as on the MPK: knobs 1-4 on top, 5-8 below
     const int x = x0 + (i % 4) * cw, y = y0 + head + (i / 4) * ch;
     gfx::round(x + 4, y + 4, cw - 8, ch - 8, 10, C::panel);
@@ -778,7 +782,7 @@ static void drawKnobHelp(const App &a, int W, int H) {
     const int r = std::min(16, ch / 4);
     gfx::round(x + 14, y + ch / 2 - r, r * 2, r * 2, r, hex("#2a2a30"));
     gfx::roundFrame(x + 14, y + ch / 2 - r, r * 2, r * 2, r, hex("#9a9aa2"), 1);
-    gfx::text(x + 14 + r, y + ch / 2, std::to_string(i + 1), 12, C::text, TCenter, true);
+    gfx::text(x + 14 + r, y + ch / 2, std::to_string(i + 1), 12, C::white, TCenter, true);  // on the dark knob
     gfx::text(x + 22 + r * 2, y + ch / 2 - 11, names[i], 13, C::dim, TLeft, true, cw - r * 2 - 30);
     gfx::text(x + 22 + r * 2, y + ch / 2 + 11, vals[i], 17, C::text, TLeft, true, cw - r * 2 - 30);
   }
@@ -931,7 +935,8 @@ static void synthKnob(App &a, int k, int delta) {
 static void knob(App &a, int k, float v, int delta) {
   if (panel == 2) lastKnob = k;
   const int bank = mpkShift ? 1 : knobPage;  // the bank picked on the knob panel (SHIFT: arpeggiator)
-  if (bank == 1) arpKnob(a, k, v, delta);
+  if (bank == 0 && a.page == PRoll) rollKnob(a, k, delta);  // piano roll: notes, zoom, scroll
+  else if (bank == 1) arpKnob(a, k, v, delta);
   else if (bank == 2) fxKnob(a, k, delta);
   else if (bank == 3) synthKnob(a, k, delta);
   else mixKnob(a, k, v, delta);
@@ -943,6 +948,7 @@ static void resetKnob(App &a, int k) {
   const int ti = a.track;
   const int bank = mpkShift ? 1 : knobPage;
   const bool arp = bank == 1;
+  if (bank == 0 && a.page == PRoll) return;  // piano roll knobs move the cursor and notes: nothing to reset
   if (bank == 2 || bank == 3) {
     if (bank == 3 && (a.p.tracks[ti].type != TrackType::Synth || a.p.tracks[ti].synth.size() < SYNTH_PARAMS.size())) return;
     a.edit([&](Project &q) {
@@ -1071,7 +1077,7 @@ void handleMidi(App &a, Midi &m) {
             lastPad = -1;
           } else {
             const Track *t = a.cur();
-            knobPage = a.page == PSound ? (t && t->type == TrackType::Synth ? 3 : 2) : a.page == PRoll ? 1 : 0;
+            knobPage = a.page == PSound ? (t && t->type == TrackType::Synth ? 3 : 2) : 0;
             lastKnob = -1;
           }
           panel = want;
@@ -1236,6 +1242,10 @@ static std::string ascii(const std::string &s) {
 }
 
 void updatePadLights(App &a, Midi &m) {
+  {  // a new page: the knobs go back to its first bank (on the piano roll: notes, zoom, scroll)
+    static int lastPage = -1;
+    if (a.page != lastPage) lastPage = a.page, knobPage = 0;
+  }
   m.setTempo(a.p.bpm);
   m.setTransport(a.audio.playing(), a.audio.recording() || a.countLeft > 0, a.recArmed);
   {
