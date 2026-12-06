@@ -266,6 +266,7 @@ std::string toJson(const Project &p) {
   j["masterVolume"] = p.masterVolume;
   j["metronome"] = p.metronome;
   j["quantizeRecording"] = p.quantizeRecording;
+  j["countIn"] = p.countIn;
   j["activePattern"] = p.activePattern;
   for (auto &t : p.tracks) {
     json pads = json::array();
@@ -305,6 +306,7 @@ bool fromJson(const std::string &s, Project &out) {
     get(j, "masterVolume", p.masterVolume);
     get(j, "metronome", p.metronome);
     get(j, "quantizeRecording", p.quantizeRecording);
+    get(j, "countIn", p.countIn);
     get(j, "activePattern", p.activePattern);
     for (auto &jt : j.value("tracks", json::array())) {
       Track t;

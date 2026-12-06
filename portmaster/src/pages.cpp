@@ -563,6 +563,11 @@ std::vector<Row> projectRows(App &a) {
   qz.icon = "magnet";
   qz.adjust = [&a](int) { a.edit([](Project &q) { q.quantizeRecording = !q.quantizeRecording; }); };
   rows.push_back(qz);
+  static const char *CI[3] = {"Off", "1 bar", "2 bars"};
+  Row ci{"Count-in before recording", CI[std::clamp(p.countIn, 0, 2)], 3};
+  ci.icon = "timer-outline";
+  ci.adjust = [&a](int d) { a.edit([&](Project &q) { q.countIn = (std::clamp(q.countIn, 0, 2) + (d < 0 ? 2 : 1)) % 3; }); };
+  rows.push_back(ci);
 
   rows.push_back({"Files (saved automatically)", "", 2});
   Row sv{"Save now", baseName(a.projectFile.empty() ? "not saved yet" : a.projectFile), 1};

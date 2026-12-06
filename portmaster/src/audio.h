@@ -35,6 +35,7 @@ public:
   void stop();
   void setPosition(double tick);
   void setMetronome(bool on);
+  void click(bool accent);  // one count-in click now
   bool playing() const;
   bool recording() const;
   double position() const;

@@ -135,6 +135,11 @@ struct App {
   std::vector<std::string> projectFiles();
   void togglePlay();
   void toggleRecord();
+  // Recording like an MPC: REC arms it, PLAY then starts it after the count-in.
+  bool recArmed = false;
+  int countLeft = 0;          // count-in clicks still to come (0 = not counting in)
+  unsigned nextClickMs = 0;
+  void tickCountIn();         // main loop
   void selectTrack(int i);
   void focusRoll();
   void quickMenu();

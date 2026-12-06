@@ -163,12 +163,27 @@ std::vector<std::string> App::projectFiles() {
 }
 
 void App::togglePlay() {
+  if (countLeft > 0) {  // stop during the count-in: cancel it (stays armed)
+    countLeft = 0;
+    say("Count-in cancelled");
+    return;
+  }
   if (audio.recording()) {
     audio.allOff();
     edit([&](Project &q) { audio.stopRecording(q); });
     say("Recorded");
   } else if (audio.playing()) {
     audio.stop();
+  } else if (recArmed) {
+    // Armed: count in (one or two bars of clicks), then record from here.
+    if (p.countIn <= 0) {
+      recArmed = false;
+      audio.startRecording();
+      say("Recording");
+    } else {
+      countLeft = 4 * p.countIn + 1;  // the clicks, then the start
+      nextClickMs = SDL_GetTicks();
+    }
   } else {
     audio.play();
   }
@@ -176,8 +191,34 @@ void App::togglePlay() {
 
 void App::toggleRecord() {
   if (audio.recording()) return togglePlay();
-  audio.startRecording();
-  say("Recording: play the pads or keys");
+  if (countLeft > 0) {  // REC during the count-in: cancel and disarm
+    countLeft = 0, recArmed = false;
+    return say("Record off");
+  }
+  if (audio.playing()) {  // already playing: punch in now
+    audio.startRecording();
+    return say("Recording: play the pads or keys");
+  }
+  recArmed = !recArmed;
+  say(recArmed ? "Record armed: press Play to start" : "Record off");
+}
+
+void App::tickCountIn() {
+  if (countLeft <= 0) return;
+  if (!SDL_TICKS_PASSED(SDL_GetTicks(), nextClickMs)) return;
+  if (countLeft == 1) {
+    // The beat after the last click: recording starts on it.
+    countLeft = 0, recArmed = false;
+    audio.startRecording();
+    say("Recording");
+    return;
+  }
+  const int clicks = 4 * std::max(1, p.countIn);
+  const int beat = clicks - (countLeft - 1);  // 0-based click number
+  audio.click(beat % 4 == 0);
+  say("Count-in  " + std::to_string(4 - beat % 4));
+  countLeft--;
+  nextClickMs += (unsigned)std::lround(60000.0 / std::max(20.0, p.bpm));
 }
 
 void App::selectTrack(int i) {

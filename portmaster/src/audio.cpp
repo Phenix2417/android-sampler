@@ -422,6 +422,7 @@ void Audio::play() { DawEngine::instance().play(); }
 void Audio::stop() { DawEngine::instance().stop(); }
 void Audio::setPosition(double t) { DawEngine::instance().setPosition(t); }
 void Audio::setMetronome(bool on) { DawEngine::instance().setMetronome(on); }
+void Audio::click(bool accent) { DawEngine::instance().click(accent); }
 bool Audio::playing() const { return DawEngine::instance().transport().playing; }
 bool Audio::recording() const { return DawEngine::instance().transport().recording; }
 double Audio::position() const { return DawEngine::instance().transport().tick; }

@@ -31,7 +31,7 @@ marked BY need that credit when you release music, BY-NC ones can't be used comm
 | L1 / R1 | Previous / next page |
 | START | Play / stop |
 | SELECT + B | Stop and go back to the start |
-| SELECT + X | Record (play the Pads page) |
+| SELECT + X | Arm recording (then Play: count-in, then it records) |
 | SELECT + L1 / R1 | Undo / redo |
 | SELECT + ← / → | Previous / next track (any page) |
 | SELECT + ↑ / ↓ | Previous / next pattern (any page) |

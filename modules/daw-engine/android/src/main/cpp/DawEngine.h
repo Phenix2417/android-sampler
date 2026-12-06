@@ -125,6 +125,8 @@ public:
     void stop();
     void setPosition(double tick);
     void setMetronome(bool on);
+    // One metronome click right now (count-in before recording), accent = the bar's first beat.
+    void click(bool accent);
     TransportState transport() const;
     // Notes the sequencer holds on a slot now (bits 0-63 in lo, 64-127 in hi).
     void sequencedNotes(int slot, uint64_t &lo, uint64_t &hi) const;
@@ -248,6 +250,7 @@ private:
     std::atomic<bool> playing_{false};
     std::atomic<bool> recording_{false};
     std::atomic<bool> metronome_{false};
+    std::atomic<int> pendingClick_{0};  // 1 click, 2 accented click
     std::atomic<double> tick_{0};
     std::atomic<double> recordStartTick_{0};
     std::atomic<int> activeVoices_{0};

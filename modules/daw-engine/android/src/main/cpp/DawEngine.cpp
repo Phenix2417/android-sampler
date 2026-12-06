@@ -335,6 +335,7 @@ void DawEngine::play() { push(make(Cmd::Play)); }
 void DawEngine::stop() { push(make(Cmd::Stop)); }
 void DawEngine::setPosition(double tick) { push(make(Cmd::SetPosition, 0, 0, 0, std::max(0.0, tick))); }
 void DawEngine::setMetronome(bool on) { metronome_ = on; }
+void DawEngine::click(bool accent) { pendingClick_ = accent ? 2 : 1; }
 
 TransportState DawEngine::transport() const {
     return {playing_.load(), recording_.load(), tick_.load()};
@@ -695,6 +696,10 @@ void DawEngine::processChunk(float *out, int n) {
     std::fill(mixR_, mixR_ + n, 0.0f);
     for (int &c : evCount_) c = 0;
     clickStart_ = -1;
+    if (const int pc = pendingClick_.exchange(0)) {
+        clickStart_ = 0;
+        clickFreq_ = pc == 2 ? 1600.0f : 1000.0f;
+    }
 
     Song *song = song_;
     const int sr = sampleRateAudio_;

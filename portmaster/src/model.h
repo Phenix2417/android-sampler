@@ -90,6 +90,7 @@ struct Project {
   double masterVolume = 0.9;
   bool metronome = false;
   bool quantizeRecording = true;
+  int countIn = 1;  // bars of clicks before recording starts (0 = off)
   std::vector<Track> tracks;
 };
 

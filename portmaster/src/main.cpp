@@ -35,8 +35,11 @@ static void drawTop(int W) {
   App &a = app;
   gfx::rect(0, 0, W, 56, C::panel);
   const bool rec = a.audio.recording(), play = a.audio.playing();
-  gfx::round(12, 10, 44, 36, 10, rec ? C::rec : play ? C::good : C::raised);
-  gfx::icon(rec ? "record" : play ? "play" : "stop", 34, 28, 24, rec || play ? C::black : C::text);
+  const bool armed = !rec && a.recArmed, blink = (SDL_GetTicks() / 400) % 2 == 0;
+  // Armed: a blinking red record button until Play (then the count-in, then recording).
+  const Color bg = rec ? C::rec : armed ? (blink || a.countLeft > 0 ? C::rec : C::raised) : play ? C::good : C::raised;
+  gfx::round(12, 10, 44, 36, 10, bg);
+  gfx::icon(rec || armed ? "record" : play ? "play" : "stop", 34, 28, 24, rec || play || (armed && (blink || a.countLeft > 0)) ? C::black : C::rec);
   gfx::text(70, 28, formatPosition(a.audio.position()), 24, C::text, TLeft, true);
   gfx::text(206, 28, std::to_string((int)std::round(a.p.bpm)), 22, C::text, TLeft, true);
   gfx::text(206 + gfx::textWidth(std::to_string((int)std::round(a.p.bpm)), 22, true) + 6, 30, "BPM", 13, C::dim, TLeft, true);
@@ -741,6 +744,7 @@ int main(int argc, char **argv) {
     if (std::string n = midi.takePadNote(); !n.empty()) app.say(n);
     // Checks again every 30 minutes while Groovebox is open.
     if (!std::getenv("GB_SCRIPT") && !app.upd.busy && SDL_GetTicks() - app.upd.lastCheck > 30u * 60 * 1000) checkUpdate(app, true);
+    app.tickCountIn();
     app.audio.tick();
     draw(W, H);
     SDL_RenderPresent(ren);
