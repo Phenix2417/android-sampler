@@ -719,7 +719,8 @@ static void drawBankTabs(int x, int y, int w, const char *const *names, int cur,
 static void drawKnobHelp(const App &a, int W, int H) {
   const Track *t = a.p.tracks.empty() ? nullptr : &a.p.tracks[std::clamp(a.track, 0, (int)a.p.tracks.size() - 1)];
   const Keys k = t ? t->keys : Keys{};
-  const bool arp = mpkShift;  // SHIFT: what's printed under the knobs (the arpeggiator)
+  const bool roll = a.page == PRoll && knobPage == 0;  // piano roll: SHIFT gives its knobs' second jobs
+  const bool arp = mpkShift && !roll;  // SHIFT: what's printed under the knobs (the arpeggiator)
   const int bank = arp ? 1 : knobPage;
   auto pct = [](float v) { return std::to_string((int)std::round(v * 100)) + "%"; };
   std::string mixVals[8];
@@ -761,9 +762,10 @@ static void drawKnobHelp(const App &a, int W, int H) {
   if (t && t->type == TrackType::Synth && t->synth.size() >= SYNTH_PARAMS.size())
     for (int i = 0; i < 8; i++) synVals[i] = synthText(SYNTH_KNOBS[i], t->synth[SYNTH_KNOBS[i]]);
   std::string rollVals[8];
-  const bool roll = a.page == PRoll;
-  if (roll) rollKnobValues(const_cast<App &>(a), rollVals);
-  const char *const *allNames[4] = {roll ? ROLL_KNOB_NAMES : mixNames, arpNames, fxNames, synNames};
+  const char *rollNames[8];
+  rollKnobNames(mpkShift, rollNames);
+  if (roll) rollKnobValues(const_cast<App &>(a), mpkShift, rollVals);
+  const char *const *allNames[4] = {roll ? rollNames : mixNames, arpNames, fxNames, synNames};
   const std::string *allVals[4] = {roll ? rollVals : mixVals, arpVals, fxVals, synVals};
   const char *const *names = allNames[bank];
   const std::string *vals = allVals[bank];
@@ -790,15 +792,15 @@ static void drawKnobHelp(const App &a, int W, int H) {
   static const char *plain[5] = {"Undo", "Loop", "Play / stop", "Record", "Overdub"};
   static const char *shifted[5] = {"Redo", "Global", "Continue", "Quantize", "Automation"};
   static const bool usedPlain[5] = {true, true, true, true, true}, usedShift[5] = {true, false, false, true, false};
-  const char *const *btn = arp ? shifted : plain;
-  const bool *used = arp ? usedShift : usedPlain;
+  const char *const *btn = mpkShift ? shifted : plain;
+  const bool *used = mpkShift ? usedShift : usedPlain;
   const int bw = cw * 4 / 5, by = y0 + head + ch * 2 + 6;
   for (int i = 0; i < 5; i++) {
     const int x = x0 + i * bw;
     gfx::round(x + 4, by, bw - 8, bh - 8, 8, used[i] ? C::panel : mix(C::panel, C::raised, 0.6f));
     std::string label = btn[i];
-    if (arp && i == 3) label += a.p.quantizeRecording ? ": on" : ": off";
-    if (!arp && i == 1) label += a.p.loopOn ? ": on" : ": off";
+    if (mpkShift && i == 3) label += a.p.quantizeRecording ? ": on" : ": off";
+    if (!mpkShift && i == 1) label += a.p.loopOn ? ": on" : ": off";
     gfx::text(x + bw / 2, by + (bh - 8) / 2, label, 13, used[i] ? C::text : C::dim, TCenter, true, bw - 14);
   }
 }
@@ -934,9 +936,9 @@ static void synthKnob(App &a, int k, int delta) {
 
 static void knob(App &a, int k, float v, int delta) {
   if (panel == 2) lastKnob = k;
+  if (knobPage == 0 && a.page == PRoll) return rollKnob(a, k, delta, mpkShift);  // piano roll (SHIFT: second jobs)
   const int bank = mpkShift ? 1 : knobPage;  // the bank picked on the knob panel (SHIFT: arpeggiator)
-  if (bank == 0 && a.page == PRoll) rollKnob(a, k, delta);  // piano roll: notes, zoom, scroll
-  else if (bank == 1) arpKnob(a, k, v, delta);
+  if (bank == 1) arpKnob(a, k, v, delta);
   else if (bank == 2) fxKnob(a, k, delta);
   else if (bank == 3) synthKnob(a, k, delta);
   else mixKnob(a, k, v, delta);

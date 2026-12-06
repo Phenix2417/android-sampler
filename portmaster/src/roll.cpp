@@ -18,11 +18,11 @@ void drawRoll(App &a, int x, int y, int w, int h) {
   if (!t || !pat) return;
   const bool pads = hasPads(t->type);
   const double g = GRIDS[a.gridIdx];
-  const int cols = 16;
+  const int cols = std::clamp(a.rCols, 4, 64);
   const int cells = std::max(1, (int)std::ceil(partLength(*pat, t->id) / g));
   a.rStep = std::clamp(a.rStep, 0, cells - 1);
   a.rScrollX = (a.rStep / cols) * cols;
-  const int headH = 44, keyW = pads ? 112 : 70, rowH = 26;
+  const int headH = 44, keyW = pads ? 112 : 70, rowH = std::clamp(a.rRowH, 14, 48);
   const int rows = (h - headH) / rowH;
   if (pads) a.rRow = std::clamp(a.rRow, PAD_BASE, PAD_BASE + 15), a.rTop = PAD_BASE + 15;
   else {
@@ -198,21 +198,26 @@ void inputRoll(App &a, Btn b) {
   }
 }
 
-// MPK knobs on the piano roll: 1 step, 2 note row, 3 move the note in time, 4 move it in pitch,
-// 5 its length, 6 its velocity, 7 zoom (grid), 8 scroll a page.
-const char *ROLL_KNOB_NAMES[8] = {"Step", "Row", "Move time", "Move pitch", "Length", "Velocity", "Zoom", "Scroll"};
+// MPK knobs on the piano roll (SHIFT: the second job):
+//  1 move the note left / right (up / down), 2 its length (velocity), 3 scroll a page left / right
+//  (up / down an octave), 4 zoom vertically (horizontally), 5 cursor step, 6 cursor row.
+void rollKnobNames(bool shift, const char *out[8]) {
+  static const char *plain[8] = {"Move note", "Length", "Scroll", "Zoom rows", "Step", "Row", "", ""};
+  static const char *shifted[8] = {"Note pitch", "Velocity", "Scroll up/down", "Zoom steps", "Step", "Row", "", ""};
+  for (int i = 0; i < 8; i++) out[i] = shift ? shifted[i] : plain[i];
+}
 
-void rollKnob(App &a, int k, int delta) {
+void rollKnob(App &a, int k, int delta, bool shift) {
   Track *t = a.cur();
   Pattern *pat = a.pat();
-  if (!t || !pat || !delta) return;
-  static int acc[8] = {0};
-  // Most knobs move one step per 2 clicks; velocity is smooth.
+  if (!t || !pat || !delta || k > 5) return;
+  const int job = k * 2 + (shift ? 1 : 0);
+  static int acc[16] = {0};
   int d = delta;
-  if (k != 5) {
-    acc[k] += delta;
-    if (std::abs(acc[k]) < 2) return;
-    d = acc[k] > 0 ? 1 : -1, acc[k] = 0;
+  if (job != 3) {  // one step per 2 clicks; velocity is smooth
+    acc[job] += delta;
+    if (std::abs(acc[job]) < 2) return;
+    d = acc[job] > 0 ? 1 : -1, acc[job] = 0;
   }
   const bool pads = hasPads(t->type);
   const int lo = pads ? PAD_BASE : 0, hi = pads ? PAD_BASE + 15 : 127;
@@ -222,63 +227,65 @@ void rollKnob(App &a, int k, int delta) {
   const double t0 = a.rStep * g;
   auto under = [&](Project &q) { return noteAt(activePattern(q)->notes[q.tracks[a.track].id], a.rRow, t0, t0 + g); };
   const bool has = noteAt(pat->notes[t->id], a.rRow, t0, t0 + g) != nullptr;
-  switch (k) {
-    case 0: a.rStep = (a.rStep + cells + d) % cells; break;
-    case 1:
-      a.rRow = std::clamp(a.rRow + d, lo, hi);
-      if (!a.audio.playing()) a.audio.preview(*t, a.rRow, 0.6f);
-      break;
-    case 2:
+  auto preview = [&] { if (!a.audio.playing()) a.audio.preview(*t, a.rRow, 0.6f); };
+  switch (job) {
+    case 0:  // move the note left / right
       if (!has) return a.say("No note here");
       a.edit([&](Project &q) { Note *n = under(q); n->tick = std::clamp(n->tick + d * g, 0.0, len - g); }, "rollmove");
       a.rStep = std::clamp(a.rStep + d, 0, cells - 1);
       break;
-    case 3: {
+    case 1: {  // up / down
       if (!has) return a.say("No note here");
       const int to = std::clamp(a.rRow + d, lo, hi);
       a.edit([&](Project &q) { under(q)->pitch = to; }, "rollpitch");
       a.rRow = to;
-      if (!a.audio.playing()) a.audio.preview(*t, a.rRow, 0.6f);
+      preview();
       break;
     }
-    case 4:
+    case 2:
       if (!has) return a.say("No note here");
       a.edit([&](Project &q) { Note *n = under(q); n->length = std::max(g / 2, n->length + d * g); }, "len");
       break;
-    case 5:
+    case 3:
       if (!has) return a.say("No note here");
       a.edit([&](Project &q) { Note *n = under(q); n->vel = std::clamp(n->vel + d * 0.01f, 0.05f, 1.0f); }, "vel");
       break;
-    case 6: {
-      const double tick = a.rStep * g;
-      a.gridIdx = std::clamp(a.gridIdx - d, 0, 3);  // turn right: zoom in (finer grid)
-      a.rStep = (int)std::floor(tick / GRIDS[a.gridIdx]);
-      a.say(std::string("Grid ") + GRID_NAMES[a.gridIdx]);
+    case 4: a.rStep = std::clamp((a.rStep / a.rCols + d) * a.rCols, 0, cells - 1); break;  // a page
+    case 5:
+      if (pads) return;
+      a.rRow = std::clamp(a.rRow + d * 12, 0, 127), a.rTop = std::clamp(a.rTop + d * 12, 0, 127);  // an octave
+      break;
+    case 6: a.rRowH = std::clamp(a.rRowH + d * 4, 14, 46); a.say("Row height " + std::to_string(a.rRowH)); break;
+    case 7: {
+      static const int COLS[4] = {8, 16, 32, 64};
+      int i = 1;
+      for (int j = 0; j < 4; j++) if (COLS[j] == a.rCols) i = j;
+      a.rCols = COLS[std::clamp(i - d, 0, 3)];  // turn right: zoom in (fewer steps across)
+      a.say(std::to_string(a.rCols) + " steps across");
       break;
     }
-    case 7: a.rStep = std::clamp(a.rStep + d * 16, 0, cells - 1); break;
+    case 8: case 9: a.rStep = (a.rStep + cells + d) % cells; break;
+    case 10: case 11: a.rRow = std::clamp(a.rRow + d, lo, hi); preview(); break;
   }
 }
 
-void rollKnobValues(App &a, std::string out[8]) {
+void rollKnobValues(App &a, bool shift, std::string out[8]) {
   Track *t = a.cur();
   Pattern *pat = a.pat();
-  for (int i = 0; i < 8; i++) out[i] = "-";
+  for (int i = 0; i < 8; i++) out[i] = "";
   if (!t || !pat) return;
   const double g = GRIDS[a.gridIdx];
   const double t0 = a.rStep * g;
   const int cells = std::max(1, (int)std::ceil(partLength(*pat, t->id) / g));
   Note *n = noteAt(pat->notes[t->id], a.rRow, t0, t0 + g);
-  out[0] = std::to_string(a.rStep + 1) + " / " + std::to_string(cells);
-  out[1] = noteName(a.rRow);
-  out[2] = n ? "Note here" : "No note";
-  out[3] = n ? noteName(n->pitch) : "No note";
-  if (n) {
-    char b[24];
-    std::snprintf(b, sizeof b, "%g steps", n->length / g);
-    out[4] = b;
-    out[5] = std::to_string((int)std::round(n->vel * 100)) + "%";
-  } else out[4] = out[5] = "No note";
-  out[6] = GRID_NAMES[a.gridIdx];
-  out[7] = "Page " + std::to_string(a.rStep / 16 + 1) + " / " + std::to_string((cells + 15) / 16);
+  char b[32];
+  if (shift) out[0] = n ? noteName(n->pitch) : "No note";
+  else out[0] = n ? formatPosition(n->tick) : "No note";
+  if (shift) out[1] = n ? std::to_string((int)std::round(n->vel * 100)) + "%" : "No note";
+  else if (n) std::snprintf(b, sizeof b, "%g steps", n->length / g), out[1] = b;
+  else out[1] = "No note";
+  out[2] = shift ? noteName(a.rTop) + " at top" : "Page " + std::to_string(a.rStep / a.rCols + 1) + " / " + std::to_string((cells + a.rCols - 1) / a.rCols);
+  out[3] = shift ? std::to_string(a.rCols) + " steps" : std::to_string(a.rRowH) + " px rows";
+  out[4] = std::to_string(a.rStep + 1) + " / " + std::to_string(cells);
+  out[5] = hasPads(t->type) ? padName(a.rRow - PAD_BASE) : noteName(a.rRow);
 }

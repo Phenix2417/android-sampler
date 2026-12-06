@@ -86,6 +86,7 @@ struct App {
   void toggleExpand();
   // Piano roll
   int rRow = 72, rStep = 0, rScrollX = 0, rTop = 84, gridIdx = 2;
+  int rRowH = 26, rCols = 16;  // piano roll zoom: row height, steps across
   // List pages
   std::map<int, int> listSel, listScroll;
   // Pads page
@@ -162,9 +163,9 @@ void drawTracks(App &a, int x, int y, int w, int h);
 void inputTracks(App &a, Btn b);
 void drawRoll(App &a, int x, int y, int w, int h);
 void inputRoll(App &a, Btn b);
-extern const char *ROLL_KNOB_NAMES[8];
-void rollKnob(App &a, int k, int delta);             // the MPK's knobs on the piano roll
-void rollKnobValues(App &a, std::string out[8]);     // what they show on the knob panel
+void rollKnobNames(bool shift, const char *out[8]);
+void rollKnob(App &a, int k, int delta, bool shift);      // the MPK's knobs on the piano roll
+void rollKnobValues(App &a, bool shift, std::string out[8]);  // what they show on the knob panel
 void drawPads(App &a, int x, int y, int w, int h);
 void inputPads(App &a, Btn b, bool down);
 std::vector<Row> songRows(App &a);
