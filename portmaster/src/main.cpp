@@ -486,7 +486,7 @@ static void fast(App &a, Btn b) {
       Pattern *pt = a.pat();
       if (!pt) return;
       const int steps = std::max(1, (int)std::ceil(pt->length / (BAR / 16.0)));
-      if (b == SLeft || b == SRight) a.tStep = ((a.tStep / 4 + (b == SRight ? 1 : -1)) * 4 % steps + steps) % steps;
+      if (b == SLeft || b == SRight) a.tStep = std::clamp((a.tStep / 4 + (b == SRight ? 1 : -1)) * 4, 0, steps - 1);  // stops at the ends
       else a.selectTrack(a.track + (b == SDown ? 1 : -1));
       return;
     }

@@ -319,8 +319,8 @@ void inputTracks(App &a, Btn b) {
       if (a.expanded(a.p.tracks[a.track].id)) a.tStep = col;
       break;
     }
-    case Left: a.tStep = (a.tStep + steps - 1) % steps; break;
-    case Right: a.tStep = (a.tStep + 1) % steps; break;
+    case Left: a.tStep = std::max(0, a.tStep - 1); break;  // stops at the ends (no wrapping)
+    case Right: a.tStep = std::min(steps - 1, a.tStep + 1); break;
     case A: {
       const int pitch = stepPitch(a, *t);
       const double t0 = a.tStep * step;

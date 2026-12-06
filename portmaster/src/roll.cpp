@@ -177,8 +177,8 @@ void inputRoll(App &a, Btn b) {
       a.rRow = std::max(pads ? PAD_BASE : 0, a.rRow - 1);
       if (!a.audio.playing()) a.audio.preview(*t, a.rRow, 0.6f);
       break;
-    case Left: a.rStep = (a.rStep + cells - 1) % cells; break;
-    case Right: a.rStep = (a.rStep + 1) % cells; break;
+    case Left: a.rStep = std::max(0, a.rStep - 1); break;  // stops at the ends (no wrapping)
+    case Right: a.rStep = std::min(cells - 1, a.rStep + 1); break;
     case A: {
       bool removed = false;
       a.edit([&](Project &q) {
@@ -302,7 +302,7 @@ void rollKnob(App &a, int k, int delta, bool shift) {
       a.say(std::to_string(a.rCols) + " steps across");
       break;
     }
-    case 8: case 9: a.rStep = (a.rStep + cells + d) % cells; break;
+    case 8: case 9: a.rStep = std::clamp(a.rStep + d, 0, cells - 1); break;
     case 10: case 11: a.rRow = std::clamp(a.rRow - d, lo, hi); preview(); break;  // clockwise: down
   }
 }
