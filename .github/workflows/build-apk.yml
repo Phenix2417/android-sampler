@@ -34,11 +34,38 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
+      # ccache: C++ (the sound engine, React Native / Expo native code) compiles once, then comes
+      # from the cache on later builds. CMake picks the launcher up from these variables.
+      - name: Set up ccache
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ccache
+          echo "CMAKE_C_COMPILER_LAUNCHER=ccache" >> $GITHUB_ENV
+          echo "CMAKE_CXX_COMPILER_LAUNCHER=ccache" >> $GITHUB_ENV
+          echo "CCACHE_DIR=$HOME/.ccache" >> $GITHUB_ENV
+          echo "CCACHE_BASEDIR=$GITHUB_WORKSPACE" >> $GITHUB_ENV
+          echo "CCACHE_NOHASHDIR=true" >> $GITHUB_ENV
+          echo "CCACHE_COMPRESS=true" >> $GITHUB_ENV
+          echo "CCACHE_MAXSIZE=2G" >> $GITHUB_ENV
+          echo "CCACHE_SLOPPINESS=pch_defines,time_macros,include_file_mtime,include_file_ctime" >> $GITHUB_ENV
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.ccache
+          key: ccache-apk-${{ github.run_id }}
+          restore-keys: ccache-apk-
+
       - name: Install JS dependencies
         run: npm ci
 
       - name: Generate native Android project
-        run: npx expo prebuild --platform android --no-install
+        run: |
+          npx expo prebuild --platform android --no-install
+          # Faster Gradle: reuse task outputs from earlier builds, build modules in parallel.
+          {
+            echo "org.gradle.caching=true"
+            echo "org.gradle.parallel=true"
+            echo "org.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1g"
+          } >> android/gradle.properties
         env:
           CI: 1
 
@@ -47,10 +74,11 @@ jobs:
         # arm64 only: every modern phone (incl. Pixel) and roughly halves build time
         run: |
           if [ "${{ inputs.variant }}" = "debug" ]; then
-            ./gradlew assembleDebug --no-daemon -PreactNativeArchitectures=arm64-v8a
+            ./gradlew assembleDebug --build-cache --parallel -PreactNativeArchitectures=arm64-v8a
           else
-            ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a
+            ./gradlew assembleRelease --build-cache --parallel -PreactNativeArchitectures=arm64-v8a
           fi
+          ccache -s || true
 
       - name: Rename APK
         run: cp android/app/build/outputs/apk/*/app-*.apk sampler-${{ github.run_number }}.apk
