@@ -126,6 +126,40 @@ void drawTracks(App &a, int x, int y, int w, int h) {
     const int partSteps = (int)std::ceil(part / step);
     const auto it = pat->notes.find(t.id);
     const int mine = stepPitch(a, t);
+    if (!hasPads(t.type)) {
+      // Synth tracks: a clip with its notes (as in FL Studio's playlist), not steps.
+      const int end = std::min(visible, partSteps - base);
+      if (end > 0) {
+        const int cx0 = gx + 2, cxw = end * cw - 4;
+        gfx::round(cx0, ry + 5, cxw, rh - 10, 6, mix(C::panel, tc, 0.22f));
+        gfx::round(cx0, ry + 5, cxw, 4, 2, mix(C::panel, tc, 0.6f));  // clip top edge
+        for (int b = 4; b < end; b += 4) gfx::rect(gx + b * cw, ry + 11, 1, rh - 18, alpha(C::bg, 110));  // beats
+        if (it != pat->notes.end() && !it->second.empty()) {
+          int lo = 127, hi = 0;
+          for (auto &n : it->second) lo = std::min(lo, n.pitch), hi = std::max(hi, n.pitch);
+          lo -= 2, hi += 2;
+          const int top = ry + 12, span = rh - 20;
+          const int nh = std::clamp(span / std::max(1, hi - lo + 1), 5, 8);
+          for (auto &n : it->second) {
+            const double st = n.tick / step - base;
+            if (st >= end || st + n.length / step <= 0) continue;
+            const int nx = gx + int(std::max(0.0, st) * cw) + 2;
+            const int nw = std::max(4, int(std::min<double>(end, st + n.length / step) * cw) - (nx - gx) - 2);
+            const int ny = top + int((hi - n.pitch) / double(hi - lo) * (span - nh));
+            gfx::round(nx, ny, nw, nh, 2, mix(tc, C::white, 0.25f));
+          }
+        }
+        // Playhead line through the clip.
+        if (showHead) {
+          const double pos = (exp ? std::fmod(off, part) : off) / step - base;
+          if (pos >= 0 && pos < end) gfx::rect(gx + int(pos * cw) - 1, ry + 5, 2, rh - 10, alpha(C::white, 220));
+        }
+      }
+      if (sel && a.tStep >= base && a.tStep < base + visible)  // cursor: the step A adds a note at
+        gfx::roundFrame(gx + (a.tStep - base) * cw, ry + 3, cw, rh - 6, 6, C::accent, 3);
+      ry += rh;
+      continue;
+    }
     for (int i = 0; i < visible; i++) {
       const int s = base + i;
       if (!exp && s >= steps) break;
@@ -160,14 +194,13 @@ void drawTracks(App &a, int x, int y, int w, int h) {
     }
     ry += rh;
   }
-  // Playhead: a white marker on the measure scale, with a thin line down through the steps.
+  // Playhead: a white marker on the measure scale (synth clips draw their own line).
   if (showHead) {
     const double pos = off / step - a.tScroll;
     if (pos >= 0 && pos < visible) {
       const int px = gx + int(pos * cw);
       const int ty = y + headH - 20;
       for (int k = 0; k < 8; k++) gfx::rect(px - 7 + k, ty + k, 15 - 2 * k, 1, C::white);  // ▼
-      gfx::rect(px - 1, ty + 8, 2, ry - ty - 8, alpha(C::white, 200));
     }
   }
   // Footer: what A adds on the selected track.
