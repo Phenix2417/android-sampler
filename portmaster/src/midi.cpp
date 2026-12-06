@@ -893,8 +893,9 @@ void updatePadLights(App &a, Midi &m) {
   }
   int state[16] = {0};
   if (mpkFn) {  // wheel held: every pad is a shortcut (Update green when one is waiting)
-    for (int i = 0; i < 16; i++) state[i] = 3 << 8 | 3;
-    if (a.upd.available > buildNumber()) state[0] = 6 << 8 | 21;
+    // Each pad in its colour on the on-screen panel; Update at full brightness when one is waiting.
+    for (int i = 0; i < 16; i++) state[i] = 3 << 8 | paletteIndex(padColor(i));
+    if (a.upd.available > buildNumber()) state[0] = 6 << 8 | paletteIndex(padColor(0));
     m.setPads(state);
     return;
   }
