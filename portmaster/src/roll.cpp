@@ -3,6 +3,7 @@
 #include <cmath>
 
 #include "app.h"
+#include "midi.h"
 
 static bool isBlack(int p) { int k = p % 12; return k == 1 || k == 3 || k == 6 || k == 8 || k == 10; }
 
@@ -23,8 +24,8 @@ void drawRoll(App &a, int x, int y, int w, int h) {
   a.rStep = std::clamp(a.rStep, 0, cells - 1);
   // Scrolling like a web page: the view stays where it was scrolled to (knob 3), and moves only
   // as far as needed to show the cursor when the cursor itself moves.
-  static int lastStep = -1, lastRow = -1, lastCols = -1;
-  const bool stepMoved = a.rStep != lastStep || cols != lastCols, rowMoved = a.rRow != lastRow;
+  static int lastStep = -1, lastRow = -1, lastCols = -1, lastRowH = -1;
+  const bool stepMoved = a.rStep != lastStep || cols != lastCols;
   if (stepMoved) {
     if (a.rStep < a.rScrollX) a.rScrollX = a.rStep;
     if (a.rStep >= a.rScrollX + cols) a.rScrollX = a.rStep - cols + 1;
@@ -32,15 +33,19 @@ void drawRoll(App &a, int x, int y, int w, int h) {
   a.rScrollX = std::clamp(a.rScrollX, 0, std::max(0, cells - cols));
   const int headH = 44, keyW = pads ? 112 : 70, rowH = std::clamp(a.rRowH, 14, 48);
   const int rows = (h - headH) / rowH;
+  const bool rowMoved = a.rRow != lastRow || rowH != lastRowH;
+  // Rows hidden under the MPK panel (shown while BANK - / + is held) don't count as on screen.
+  const int cover = std::max(0, y + h - midiPanelTop());
+  const int seen = std::max(1, rows - (cover + rowH - 1) / rowH);
   // The view follows the cursor up and down (pads too, when big rows don't fit all 16).
   const int lo = pads ? PAD_BASE : 0, hi = pads ? PAD_BASE + 15 : 127;
   a.rRow = std::clamp(a.rRow, lo, hi);
   if (rowMoved) {
     if (a.rRow > a.rTop) a.rTop = a.rRow;
-    if (a.rRow < a.rTop - rows + 1) a.rTop = a.rRow + rows - 1;
+    if (a.rRow < a.rTop - seen + 1) a.rTop = a.rRow + seen - 1;
   }
   a.rTop = std::clamp(a.rTop, std::min(hi, lo + rows - 1), hi);
-  lastStep = a.rStep, lastRow = a.rRow, lastCols = cols;
+  lastStep = a.rStep, lastRow = a.rRow, lastCols = cols, lastRowH = rowH;
   const int gx = x + keyW, cw = (w - keyW - 8) / cols, gw = cw * cols;
   const double t0 = a.rScrollX * g;
 

@@ -561,7 +561,8 @@ const char *BUTTON_NAMES[5] = {"Arpeggiator", "Latch", "Note repeat", "Track men
 const bool BUTTON_OURS[5] = {false, false, false, true, false};
 int padBank = 0;        // the MPK's pad bank: 0 A (pads 1-8), 1 B (9-16), from BANK A/B and pad notes
 int panel = 0;
-int lastKnob = -1;      // knob panel: the knob turned last (highlighted; the wheel press resets it)          // on screen: 1 pad shortcuts (SHIFT + BANK <), 2 knobs (SHIFT + BANK >)
+int lastKnob = -1;
+int panelTop = 1 << 20;  // where the panel drawn last starts on screen      // knob panel: the knob turned last (highlighted; the wheel press resets it)          // on screen: 1 pad shortcuts (SHIFT + BANK <), 2 knobs (SHIFT + BANK >)
 std::set<int> shiftNotes;  // pads pressed as shortcuts (their release is ignored)
 // The pad panel's 4 banks of 8 (turn the wheel while BANK - is held), and the knob panel's 4 banks.
 const char *BANK_NAMES[4] = {"Project", "Track", "Edit", "Go"};
@@ -772,6 +773,7 @@ static void drawKnobHelp(const App &a, int W, int H) {
   const int cw = std::min(170, (W - 60) / 4), ch = std::min(78, (H - 260) / 2), head = 46, bh = 44;
   const int ph = head + ch * 2 + bh + 22;
   const int x0 = (W - cw * 4) / 2, y0 = H - ph;
+  panelTop = y0;
   gfx::round(0, y0, W, ph, 18, C::raised);
   gfx::rect(0, y0 + 18, W, ph - 18, C::raised);
   gfx::text(x0 + 4, y0 + 26, "Knobs", 18, C::text, TLeft, true);
@@ -805,6 +807,8 @@ static void drawKnobHelp(const App &a, int W, int H) {
   }
 }
 
+int midiPanelTop() { return panel ? panelTop : 1 << 20; }
+
 void drawShiftHelp(const App &a, int W, int H) {
   if (panel == 2) return drawKnobHelp(a, W, H);
   if (panel != 1) return;
@@ -814,6 +818,7 @@ void drawShiftHelp(const App &a, int W, int H) {
   const int bh = 50;  // the row of the MPK's 5 buttons under its pads
   const int head = 46, ph = head + ch * 2 + 8 + bh + 12;
   const int x0 = (W - cw * 4) / 2, y0 = H - ph;
+  panelTop = y0;
   gfx::round(0, y0, W, ph, 18, C::raised);
   gfx::rect(0, y0 + 18, W, ph - 18, C::raised);
   gfx::text(x0 + 4, y0 + 26, "Pads", 18, C::text, TLeft, true);

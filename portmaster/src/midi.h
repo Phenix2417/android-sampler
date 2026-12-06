@@ -35,4 +35,5 @@ extern unsigned midiActivity;  // SDL_GetTicks() of the last MIDI message (keys,
 
 // MPK SHIFT held: the pads are shortcuts; draw what they do (main loop, over everything).
 bool midiShift();
-void drawShiftHelp(const App &a, int W, int H);  // also SHIFT held: the knobs' labelled functions
+void drawShiftHelp(const App &a, int W, int H);
+int midiPanelTop();  // top edge of the MPK panel on screen (a large number when none is shown)  // also SHIFT held: the knobs' labelled functions
