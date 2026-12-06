@@ -230,9 +230,9 @@ void rollKnob(App &a, int k, int delta, bool shift) {
   const int job = k * 2 + (shift ? 1 : 0);
   static int acc[16] = {0};
   int d = delta;
-  if (job != 3 && job != 4 && job != 5) {  // one step per 2 clicks; velocity and scrolling are smooth
+  if (job != 3 && job != 4 && job != 5) {  // one step per 2 clicks (moving a note sideways: 4); velocity and scrolling are smooth
     acc[job] += delta;
-    if (std::abs(acc[job]) < 2) return;
+    if (std::abs(acc[job]) < (job == 0 ? 4 : 2)) return;
     d = acc[job] > 0 ? 1 : -1, acc[job] = 0;
   }
   const bool pads = hasPads(t->type);
