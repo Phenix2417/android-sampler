@@ -773,6 +773,12 @@ void handleMidi(App &a, Midi &m) {
       // SHIFT + BANK < / >: the previous / next tab (Tracks, Piano roll, Pads...), like L1 / R1.
       if (e.d1 == 80 || e.d1 == 81) {
         const int want = e.d1 == 80 ? 1 : 2;
+        const bool modal = !a.menu.empty() || a.browsing || a.cloud.open;
+        if (e.d1 == 80 && modal) {  // BANK - in a menu: back / close (B)
+          if (e.d2 && a.virtualButton) a.virtualButton(B, true), a.virtualButton(B, false);
+          panel = 0;
+          continue;
+        }
         if (e.d2 && mpkShift) {
           panel = 0;
           if (a.virtualButton) a.virtualButton(e.d1 == 80 ? L1 : R1, true), a.virtualButton(e.d1 == 80 ? L1 : R1, false);
