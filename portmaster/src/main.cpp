@@ -840,8 +840,8 @@ int main(int argc, char **argv) {
     updatePadLights(app, midi);
     keepAwake(midiActivity, app.audio.playing() || app.audio.recording());
     if (std::string n = midi.takePadNote(); !n.empty()) app.say(n);
-    // Checks again every 30 minutes while Groovebox is open.
-    if (!std::getenv("GB_SCRIPT") && !app.upd.busy && SDL_GetTicks() - app.upd.lastCheck > 30u * 60 * 1000) checkUpdate(app, true);
+    // Checks again every 2 minutes while Groovebox is open (a new build shows up soon after it is published).
+    if (!std::getenv("GB_SCRIPT") && !app.upd.busy && SDL_GetTicks() - app.upd.lastCheck > 2u * 60 * 1000) checkUpdate(app, true);
     app.tickCountIn();
     app.pollRecording();
     app.audio.tick();
