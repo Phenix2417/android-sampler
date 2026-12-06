@@ -31,4 +31,4 @@ void handleMidi(App &a, Midi &m);
 
 // MPK SHIFT held: the pads are shortcuts; draw what they do (main loop, over everything).
 bool midiShift();
-void drawShiftHelp(int W, int H);
+void drawShiftHelp(const App &a, int W, int H);  // also SHIFT held: the knobs' labelled functions

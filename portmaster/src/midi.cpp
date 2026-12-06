@@ -505,8 +505,48 @@ static void shiftPad(App &a, int k) {
   }
 }
 
-void drawShiftHelp(int W, int H) {
-  if (!mpkFn) return;
+// SHIFT held on the MPK: what the knobs and buttons do now (as printed on the MPK), with the
+// selected track's arpeggiator values, in a sheet across the bottom like the pad shortcuts.
+static void drawKnobHelp(const App &a, int W, int H) {
+  if (!mpkShift) return;
+  const Track *t = a.p.tracks.empty() ? nullptr : &a.p.tracks[std::clamp(a.track, 0, (int)a.p.tracks.size() - 1)];
+  const Keys k = t ? t->keys : Keys{};
+  const std::string vals[8] = {ARP_RATES[std::clamp(k.arpRate, 0, 4)], std::to_string(k.arpSwing) + "%", ARP_NAMES[std::clamp(k.arp, 0, 4)],
+                               std::to_string(k.arpOct) + (k.arpOct > 1 ? " oct" : " oct"), k.arpLatch ? "On" : "Off", k.arpSync ? "On" : "Off",
+                               std::to_string(k.arpGate) + "%", std::to_string((int)std::round(a.p.bpm))};
+  static const char *names[8] = {"Division", "Swing", "Mode", "Oct", "Latch", "Sync", "Gate", "BPM"};
+  const int cw = std::min(170, (W - 60) / 4), ch = std::min(78, (H - 260) / 2), head = 46, bh = 44;
+  const int ph = head + ch * 2 + bh + 22;
+  const int x0 = (W - cw * 4) / 2, y0 = H - ph;
+  gfx::round(0, y0, W, ph, 18, C::raised);
+  gfx::rect(0, y0 + 18, W, ph - 18, C::raised);
+  gfx::text(x0 + 4, y0 + 26, "SHIFT + knob", 18, C::text, TLeft, true);
+  gfx::text(x0 + cw * 4 - 4, y0 + 26, t ? "Arpeggiator: " + t->name : "Arpeggiator", 13, C::dim, TRight, false, cw * 2);
+  for (int i = 0; i < 8; i++) {  // as on the MPK: knobs 1-4 on top, 5-8 below
+    const int x = x0 + (i % 4) * cw, y = y0 + head + (i / 4) * ch;
+    gfx::round(x + 4, y + 4, cw - 8, ch - 8, 10, C::panel);
+    const int r = std::min(16, ch / 4);
+    gfx::round(x + 14, y + ch / 2 - r, r * 2, r * 2, r, hex("#2a2a30"));
+    gfx::roundFrame(x + 14, y + ch / 2 - r, r * 2, r * 2, r, hex("#9a9aa2"), 1);
+    gfx::text(x + 14 + r, y + ch / 2, std::to_string(i + 1), 12, C::text, TCenter, true);
+    gfx::text(x + 22 + r * 2, y + ch / 2 - 11, names[i], 13, C::dim, TLeft, true, cw - r * 2 - 30);
+    gfx::text(x + 22 + r * 2, y + ch / 2 + 11, vals[i], 17, C::text, TLeft, true, cw - r * 2 - 30);
+  }
+  // The buttons' SHIFT functions (dim: not used by Groovebox yet).
+  static const char *btn[5] = {"Redo", "Global", "Continue", "Quantize", "Automation"};
+  static const bool used[5] = {true, false, false, true, false};
+  const int bw = cw * 4 / 5, by = y0 + head + ch * 2 + 6;
+  for (int i = 0; i < 5; i++) {
+    const int x = x0 + i * bw;
+    gfx::round(x + 4, by, bw - 8, bh - 8, 8, used[i] ? C::panel : mix(C::panel, C::raised, 0.6f));
+    std::string label = btn[i];
+    if (i == 3) label += a.p.quantizeRecording ? ": on" : ": off";
+    gfx::text(x + bw / 2, by + (bh - 8) / 2, label, 13, used[i] ? C::text : C::dim, TCenter, true, bw - 14);
+  }
+}
+
+void drawShiftHelp(const App &a, int W, int H) {
+  if (!mpkFn) return drawKnobHelp(a, W, H);
   // Like an MPC's 4 x 4 pads: 1-4 on the bottom row up to 13-16 on top (MPK bank A = 1-8,
   // bank B = 9-16), in a sheet across the bottom of the screen.
   const int cw = std::min(170, (W - 60) / 4), ch = std::min(70, (H - 200) / 4), fs = 16;
@@ -567,6 +607,7 @@ static void knob(App &a, int k, float v, int delta) {
 
 void handleMidi(App &a, Midi &m) {
   if (std::getenv("GB_TEST_SHIFT")) mpkFn = true;  // tests
+  if (std::getenv("GB_TEST_KNOBS")) mpkShift = true;
   static std::map<int, std::pair<int, int>> playing;  // (channel<<8 | note) -> (slot, pitch)
   static bool sustain = false;
   static std::vector<std::pair<int, int>> sustained;
