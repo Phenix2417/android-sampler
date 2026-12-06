@@ -747,7 +747,13 @@ int main(int argc, char **argv) {
   midi.start();
   app.midiDevices = [] { return midi.devices(); };
   app.midiLast = [] { return midi.lastMessage; };
-  app.virtualButton = [](int b, bool down) { setButton((Btn)b, down); };
+  // MIDI controls mean the app's own A / B / X / Y (what the hints say), so undo the CubeXX's
+  // physical button swap that setButton applies.
+  app.virtualButton = [](int b, bool down) {
+    Btn v = (Btn)b;
+    if (!app.swapAB) v = v == A ? B : v == B ? A : v == X ? Y : v == Y ? X : v;
+    setButton(v, down);
+  };
   Leds leds;
   app.ledsFound = leds.open();
   std::string last = readFile(app.root + "/conf/last.txt");
