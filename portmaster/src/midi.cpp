@@ -746,9 +746,13 @@ void handleMidi(App &a, Midi &m) {
       }
       // BANK < (-): the pad shortcuts on screen, BANK > (+): the knobs. Press again to close; while
       // one is open the pads / knobs do what it shows. Any other button closes it.
+      // SHIFT + BANK < / >: the previous / next tab (Tracks, Piano roll, Pads...), like L1 / R1.
       if (e.d1 == 80 || e.d1 == 81) {
         const int want = e.d1 == 80 ? 1 : 2;
-        if (e.d2) panel = panel == want ? 0 : want;
+        if (e.d2 && mpkShift) {
+          panel = 0;
+          if (a.virtualButton) a.virtualButton(e.d1 == 80 ? L1 : R1, true), a.virtualButton(e.d1 == 80 ? L1 : R1, false);
+        } else if (e.d2) panel = panel == want ? 0 : want;
         continue;
       }
       const bool knobCc = e.d1 >= 24 && e.d1 <= 31;
