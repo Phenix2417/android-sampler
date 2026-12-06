@@ -67,29 +67,39 @@ jobs:
           key: ccache-android-${{ github.run_id }}
           restore-keys: ccache-android-
 
-      # Until the GB_KEYSTORE secrets exist: keep Gradle's debug key between builds, so updates
-      # still install over each other.
+      # One fixed signing key, so each new build installs over the last: the GB_KEYSTORE secrets if
+      # set, otherwise a key made once here and kept in the Actions cache (Gradle's own debug key
+      # was never saved, so every build had a new one).
       - uses: actions/cache@v4
         with:
-          path: ~/.android/debug.keystore
-          key: android-debug-keystore
+          path: ~/gb-key
+          key: groovebox-signing-key-v1
 
       - name: Signing key
         env:
           KEY: ${{ secrets.GB_KEYSTORE_B64 }}
+          PASS: ${{ secrets.GB_KEYSTORE_PASS }}
         run: |
           if [ -n "$KEY" ]; then
             echo "$KEY" | base64 -d > "$RUNNER_TEMP/groovebox.keystore"
             echo "GB_KEYSTORE=$RUNNER_TEMP/groovebox.keystore" >> $GITHUB_ENV
+            echo "GB_KEYSTORE_PASS=$PASS" >> $GITHUB_ENV
           else
-            echo "::warning::No GB_KEYSTORE_B64 secret: signed with a throwaway debug key (updates won't install over it)"
+            mkdir -p ~/gb-key
+            if [ ! -f ~/gb-key/groovebox.keystore ]; then
+              keytool -genkeypair -keystore ~/gb-key/groovebox.keystore -alias groovebox -keyalg RSA -keysize 2048 \
+                -validity 10000 -storepass groovebox -keypass groovebox -dname "CN=Groovebox"
+              echo "::warning::Made a new signing key: installed copies need one uninstall + reinstall"
+            fi
+            echo "GB_KEYSTORE=$HOME/gb-key/groovebox.keystore" >> $GITHUB_ENV
+            echo "GB_KEYSTORE_PASS=groovebox" >> $GITHUB_ENV
           fi
+          keytool -list -keystore "$(grep GB_KEYSTORE= $GITHUB_ENV | tail -1 | cut -d= -f2)" -storepass "$(grep GB_KEYSTORE_PASS= $GITHUB_ENV | tail -1 | cut -d= -f2-)" | grep -i "fingerprint" || true
 
       - name: Build APK
         working-directory: android-native
         env:
           GB_BUILD: ${{ github.run_number }}
-          GB_KEYSTORE_PASS: ${{ secrets.GB_KEYSTORE_PASS }}
         run: |
           gradle assembleRelease --build-cache --parallel
           ccache -s || true
