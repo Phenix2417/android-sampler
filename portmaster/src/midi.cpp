@@ -1285,7 +1285,9 @@ void updatePadLights(App &a, Midi &m) {
     }
     if (bpm.empty()) bpm = " ";
     const std::string track = a.track >= 0 && a.track < (int)a.p.tracks.size() ? a.p.tracks[a.track].name : "";
-    const std::string msg = SDL_GetTicks() < a.toastUntil ? a.toast : "";
+    // Line 3: messages; while playing, the time position (bar.beat.step) when there's none.
+    std::string msg = SDL_GetTicks() < a.toastUntil ? a.toast : "";
+    if (msg.empty() && a.audio.playing()) msg = (a.audio.recording() ? "REC  " : "") + formatPosition(a.audio.position());
     const int colour = a.track >= 0 && a.track < (int)a.p.tracks.size() ? paletteIndex(trackColor(a.track)) & 0x7F : 0;
     m.setScreen(ascii(track.empty() ? "Groovebox" : track), bpm, ascii(msg.empty() ? " " : msg), colour);
   }
