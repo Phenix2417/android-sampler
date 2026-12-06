@@ -24,13 +24,12 @@ void drawRoll(App &a, int x, int y, int w, int h) {
   a.rScrollX = (a.rStep / cols) * cols;
   const int headH = 44, keyW = pads ? 112 : 70, rowH = std::clamp(a.rRowH, 14, 48);
   const int rows = (h - headH) / rowH;
-  if (pads) a.rRow = std::clamp(a.rRow, PAD_BASE, PAD_BASE + 15), a.rTop = PAD_BASE + 15;
-  else {
-    a.rRow = std::clamp(a.rRow, 0, 127);
-    if (a.rRow > a.rTop) a.rTop = a.rRow;
-    if (a.rRow < a.rTop - rows + 1) a.rTop = a.rRow + rows - 1;
-    a.rTop = std::clamp(a.rTop, rows - 1, 127);
-  }
+  // The view follows the cursor up and down (pads too, when big rows don't fit all 16).
+  const int lo = pads ? PAD_BASE : 0, hi = pads ? PAD_BASE + 15 : 127;
+  a.rRow = std::clamp(a.rRow, lo, hi);
+  if (a.rRow > a.rTop) a.rTop = a.rRow;
+  if (a.rRow < a.rTop - rows + 1) a.rTop = a.rRow + rows - 1;
+  a.rTop = std::clamp(a.rTop, std::min(hi, lo + rows - 1), hi);
   const int gx = x + keyW, cw = (w - keyW - 8) / cols, gw = cw * cols;
   const double t0 = a.rScrollX * g;
 

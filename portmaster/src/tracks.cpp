@@ -46,11 +46,17 @@ void drawTracks(App &a, int x, int y, int w, int h) {
   const int playStep = showHead ? int(off / step) : -1;
   // While playing, the grid follows the playhead to each new bar (the cursor keeps its place in
   // the bar); in between you can still move to another bar.
+  // Once you move the cursor yourself, the grid follows the cursor instead (until play starts again).
   {
-    static int lastBar = -1;
+    static int lastBar = -1, lastSet = -1;
+    static bool follow = true, wasPlaying = false;
+    if (showHead && !wasPlaying) follow = true, lastSet = -1;
+    wasPlaying = showHead;
+    if (lastSet >= 0 && a.tStep != lastSet) follow = false;  // moved by hand
     const int bar = playStep >= 0 ? playStep / visible : -1;
-    if (bar >= 0 && bar != lastBar) a.tStep = std::min(bar * visible + a.tStep % visible, steps - 1);
+    if (follow && bar >= 0 && bar != lastBar) a.tStep = std::min(bar * visible + a.tStep % visible, steps - 1);
     lastBar = bar;
+    lastSet = showHead ? a.tStep : -1;
   }
   a.tScroll = (a.tStep / visible) * visible;
   const int gx = x + nameW + 8, gw = w - nameW - 20;
