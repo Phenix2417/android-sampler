@@ -208,7 +208,8 @@ void inputRoll(App &a, Btn b) {
   }
 }
 
-// MPK knobs on the piano roll (SHIFT: the second job):
+// MPK knobs on the piano roll (SHIFT: the second job). Clockwise moves right / down, anticlockwise
+// left / up, everywhere:
 //  1 move the note left / right (up / down), 2 its length (velocity), 3 scroll a page left / right
 //  (up / down an octave), 4 zoom vertically (horizontally), 5 cursor step, 6 cursor row.
 void rollKnobNames(bool shift, const char *out[8]) {
@@ -246,7 +247,7 @@ void rollKnob(App &a, int k, int delta, bool shift) {
       break;
     case 1: {  // up / down
       if (!has) return a.say("No note here");
-      const int to = std::clamp(a.rRow + d, lo, hi);
+      const int to = std::clamp(a.rRow - d, lo, hi);  // clockwise: down, as on the screen
       a.edit([&](Project &q) { under(q)->pitch = to; }, "rollpitch");
       a.rRow = to;
       preview();
@@ -272,7 +273,7 @@ void rollKnob(App &a, int k, int delta, bool shift) {
       break;
     }
     case 8: case 9: a.rStep = (a.rStep + cells + d) % cells; break;
-    case 10: case 11: a.rRow = std::clamp(a.rRow + d, lo, hi); preview(); break;
+    case 10: case 11: a.rRow = std::clamp(a.rRow - d, lo, hi); preview(); break;  // clockwise: down
   }
 }
 
