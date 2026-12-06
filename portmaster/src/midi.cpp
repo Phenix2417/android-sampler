@@ -31,6 +31,7 @@ std::atomic<bool> running{false};
 std::thread reader;
 int wantPads[16] = {0};
 bool padsChanged = true;
+double wantBpm = 120;  // the app's tempo, for the MPK's screen (under mu)
 
 // --- Akai MPK mini IV pad lights -------------------------------------------------------------
 // Protocol from Bitwig's open-source MPK mini IV extension: on the DAW port, a few SysEx messages
@@ -53,6 +54,9 @@ struct Out {
   bool ready = false;
   int mode = -1;          // the MPK's own DAW / Plug-in switch: 0 DAW, 1 Plug-in, -1 not told yet
   bool askedDaw = false;
+  double bpmSent = 0;      // tempo last shown on its screen
+  unsigned bpmSeenAt = 0;  // when the app's tempo last changed (wait for the wheel to stop)
+  double bpmSeen = 0;
 };
 std::map<std::string, int> mpkMode;  // device path -> mode reported on its input (reader thread)
 std::string padNote;                  // message for the screen (under mu)
@@ -70,10 +74,22 @@ void put(int fd, const std::vector<unsigned char> &m) {
   }
 }
 
+// "Hello" with the tempo as text ("120.00"), as Bitwig sends it: the MPK shows it as BPM.
+void sendTempo(int fd, double bpm) {
+  char t[16];
+  std::snprintf(t, sizeof t, "%.2f", std::clamp(bpm, 20.0, 300.0));
+  const size_t n = std::strlen(t) + 1;  // with the ending 0
+  std::vector<unsigned char> m = {0xF0, 0x47, 0x00, 0x03, 0x49, 0x00, (unsigned char)n};
+  m.insert(m.end(), t, t + n);
+  m.push_back(0xF7);
+  put(fd, m);
+}
+
 void padsHello(int fd) {
-  put(fd, {0xF0, 0x7E, 0x7F, 0x06, 0x01, 0xF7});                    // who are you
-  // "Hello" (with the tempo as text, "120.00"), as Bitwig sends it.
-  put(fd, {0xF0, 0x47, 0x00, 0x03, 0x49, 0x00, 0x07, 0x31, 0x32, 0x30, 0x2E, 0x30, 0x30, 0x00, 0xF7});
+  put(fd, {0xF0, 0x7E, 0x7F, 0x06, 0x01, 0xF7});  // who are you
+  double bpm;
+  { std::lock_guard<std::mutex> l(mu); bpm = wantBpm; }
+  sendTempo(fd, bpm);
   put(fd, akai(0x2A, {0x01}));  // pad mode
   put(fd, akai(0x2B));          // pads: lights are ours
   put(fd, akai(0x2D));          // ask DAW / plug-in mode
@@ -285,8 +301,10 @@ void loop() {
     {
       int want[16];
       bool changed;
+      double bpm;
       {
         std::lock_guard<std::mutex> l(mu);
+        bpm = wantBpm;
         std::copy(wantPads, wantPads + 16, want);
         changed = padsChanged;
         padsChanged = false;
@@ -314,9 +332,18 @@ void loop() {
           }
         }
         if (o.mode == 1) continue;
+        // Tempo on the MPK's screen: once the app's tempo has held still for a moment.
+        if (bpm != o.bpmSeen) o.bpmSeen = bpm, o.bpmSeenAt = SDL_GetTicks();
+        if (o.ready && bpm != o.bpmSent && SDL_GetTicks() - o.bpmSeenAt > 150) {
+          o.bpmSent = bpm;
+          sendTempo(o.fd, bpm);
+          std::fill(o.sent, o.sent + 16, -1);  // in case the MPK starts its DAW session over
+          changed = true;
+        }
         if (!o.ready) {
           if (SDL_GetTicks() - o.startedAt < 400) continue;
           o.ready = true;
+          o.bpmSent = 0;  // padsHello already sent it; send once more now it listens
           std::fill(o.sent, o.sent + 16, -1);
         } else if (!changed) continue;
         for (int i = 0; i < 16; i++) {
@@ -328,6 +355,20 @@ void loop() {
       if (std::any_of(outs.begin(), outs.end(), [](const Out &o) { return !o.ready; })) {
         std::lock_guard<std::mutex> l(mu);
         padsChanged = true;
+      }
+    }
+    // MIDI clock (24 per beat) on the DAW port: the MPK's arpeggiator and tempo follow the app
+    // when its clock is set to External.
+    {
+      static Uint64 next = 0;
+      const Uint64 now = SDL_GetPerformanceCounter(), freq = SDL_GetPerformanceFrequency();
+      double bpm;
+      { std::lock_guard<std::mutex> l(mu); bpm = wantBpm; }
+      const Uint64 step = (Uint64)(freq * 60.0 / (std::clamp(bpm, 20.0, 300.0) * 24));
+      if (!next || (now > next && now - next > freq / 4)) next = now;  // first time, or fell far behind
+      if (now >= next) {
+        for (Out &o : outs) if (o.ready && o.mode != 1) put(o.fd, {0xF8});
+        next += step;
       }
     }
     if (!any) SDL_Delay(1);
@@ -350,6 +391,11 @@ std::string Midi::takePadNote() {
   std::string s;
   s.swap(padNote);
   return s;
+}
+
+void Midi::setTempo(double bpm) {
+  std::lock_guard<std::mutex> l(mu);
+  wantBpm = bpm;
 }
 
 void Midi::setPads(const int (&state)[16]) {
@@ -778,6 +824,7 @@ int paletteIndex(const std::string &hexColor) {
 }  // namespace
 
 void updatePadLights(App &a, Midi &m) {
+  m.setTempo(a.p.bpm);
   int state[16] = {0};
   if (mpkFn) {  // wheel held: every pad is a shortcut (Update green when one is waiting)
     for (int i = 0; i < 16; i++) state[i] = 3 << 8 | 3;
