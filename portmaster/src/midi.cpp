@@ -444,6 +444,7 @@ namespace {
 bool mpkShift = false;  // the MPK's SHIFT (its own SHIFT + pad functions stay on the MPK)
 bool mpkFn = false;     // the data wheel held down: Groovebox's function key (wheel + pad)
 bool fnUsed = false;    // a pad was used while it was held (so its release isn't a click)
+bool tapHeld = false;   // TAP TEMPO held: the wheel sets the tempo
 std::set<int> shiftNotes;  // pads pressed as shortcuts (their release is ignored)
 const char *SHIFT_NAMES[16] = {"Update",    "Save", "Click", "Count-in",  "‹ Pattern", "Pattern ›",  "‹ Track", "Track ›",
                                "Show bars", "Mute", "Solo",  "Snap 1/16", "Tracks",    "Piano roll", "Pads",    "Mixer"};
@@ -642,6 +643,13 @@ void handleMidi(App &a, Midi &m) {
         }
         continue;
       }
+      if (e.d1 == 82 && e.d2 == 0) { tapHeld = false; continue; }
+      if (e.d1 == 14 && e.d2 && tapHeld) {  // TAP TEMPO held + wheel: tempo up / down by 1
+        const int d = e.d2 < 64 ? e.d2 : e.d2 - 128;
+        a.edit([d](Project &q) { q.bpm = std::clamp(std::round(q.bpm) + d, 30.0, 300.0); }, "bpm");
+        a.say("Tempo " + std::to_string((int)std::round(a.p.bpm)) + " BPM");
+        continue;
+      }
       if (e.d1 == 14) {
         if (!e.d2 || !a.virtualButton) continue;
         const bool up = e.d2 < 64;
@@ -673,6 +681,7 @@ void handleMidi(App &a, Midi &m) {
           break;
         case 73: mpkShift ? a.doRedo() : a.doUndo(); break;
         case 82:
+          tapHeld = true;
           if (mpkShift) {
             a.edit([](Project &q) { q.metronome = !q.metronome; });
             a.say(std::string("Metronome ") + (a.p.metronome ? "on" : "off"));
