@@ -33,6 +33,7 @@ int wantPads[16] = {0};
 bool padsChanged = true;
 double wantBpm = 120;  // the app's tempo, for MIDI clock (under mu)
 std::string wantScreen[3];  // the MPK's 3 screen lines (under mu)
+int wantScreenColour = 0;   // palette colour of its first line (the track's)
 int screenGen = 0;          // bumped when they change
 
 // --- Akai MPK mini IV pad lights -------------------------------------------------------------
@@ -363,11 +364,14 @@ void loop() {
             screenLost[o.path] = false;
             o.ownedAt = SDL_GetTicks();
             put(o.fd, akai(0x1C, {0x02}));
-            if (lost) o.screenSent = -1;
+            o.screenSent = -1;  // draw everything again, as Bitwig does on taking the screen
           }
           if (o.screenSent != gen) {
             o.screenSent = gen;
+            int colour;
+            { std::lock_guard<std::mutex> l(mu); colour = wantScreenColour; }
             for (int k = 0; k < 3; k++) {
+              put(o.fd, akai(0x11, {(unsigned char)k, (unsigned char)(k == 0 ? colour : 0)}));  // line colour first
               std::vector<unsigned char> pl = {0x02, (unsigned char)k};  // 24 pt font, line k
               for (char c : lines[k].substr(0, 31)) pl.push_back((unsigned char)c & 0x7F);
               pl.push_back(0);
@@ -434,10 +438,10 @@ void Midi::setTempo(double bpm) {
   wantBpm = bpm;
 }
 
-void Midi::setScreen(const std::string &a, const std::string &b, const std::string &c) {
+void Midi::setScreen(const std::string &a, const std::string &b, const std::string &c, int colour) {
   std::lock_guard<std::mutex> l(mu);
-  if (wantScreen[0] == a && wantScreen[1] == b && wantScreen[2] == c) return;
-  wantScreen[0] = a, wantScreen[1] = b, wantScreen[2] = c;
+  if (wantScreen[0] == a && wantScreen[1] == b && wantScreen[2] == c && wantScreenColour == colour) return;
+  wantScreen[0] = a, wantScreen[1] = b, wantScreen[2] = c, wantScreenColour = colour;
   screenGen++;
 }
 
@@ -884,7 +888,8 @@ void updatePadLights(App &a, Midi &m) {
     std::snprintf(bpm, sizeof bpm, "BPM: %d%s", (int)std::round(a.p.bpm), a.audio.recording() ? "  REC" : a.audio.playing() ? "  PLAY" : "");
     const std::string track = a.track >= 0 && a.track < (int)a.p.tracks.size() ? a.p.tracks[a.track].name : "";
     const std::string msg = SDL_GetTicks() < a.toastUntil ? a.toast : "";
-    m.setScreen(ascii(track.empty() ? "Groovebox" : track), bpm, ascii(msg));
+    const int colour = a.track >= 0 && a.track < (int)a.p.tracks.size() ? paletteIndex(trackColor(a.track)) & 0x7F : 0;
+    m.setScreen(ascii(track.empty() ? "Groovebox" : track), bpm, ascii(msg.empty() ? " " : msg), colour);
   }
   int state[16] = {0};
   if (mpkFn) {  // wheel held: every pad is a shortcut (Update green when one is waiting)
