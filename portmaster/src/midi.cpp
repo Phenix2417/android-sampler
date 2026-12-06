@@ -817,7 +817,7 @@ void drawShiftHelp(const App &a, int W, int H) {
   // Like an MPC's 4 x 4 pads: 1-4 on the bottom row up to 13-16 on top (MPK bank A = 1-8,
   // bank B = 9-16), in a sheet across the bottom of the screen.
   const int cw = std::min(170, (W - 60) / 4), ch = std::min(70, (H - 200) / 4), fs = 16;
-  const int bh = 50;  // the row of the MPK's 5 buttons under its pads
+  const int bh = 36;  // the row of the MPK's 5 buttons under its pads (one line, as on the knob panel)
   const int head = 46, ph = head + ch * 2 + 8 + bh + 12;
   const int x0 = (W - cw * 4) / 2, y0 = H - ph;
   panelTop = y0;
@@ -841,8 +841,7 @@ void drawShiftHelp(const App &a, int W, int H) {
     const int bx = x0 + i * bw;
     const bool ours = BUTTON_OURS[i];
     gfx::round(bx + 4, by, bw - 8, bh, 8, ours ? C::panel : mix(C::panel, C::raised, 0.6f));
-    gfx::text(bx + bw / 2, by + 15, BUTTON_KEYS[i], 11, C::dim, TCenter, true, bw - 14);
-    gfx::text(bx + bw / 2, by + 34, BUTTON_NAMES[i], 14, ours ? C::text : C::dim, TCenter, !ours ? false : true, bw - 14);
+    gfx::text(bx + bw / 2, by + bh / 2, BUTTON_NAMES[i], 13, ours ? C::text : C::dim, TCenter, true, bw - 14);
   }
 }
 
