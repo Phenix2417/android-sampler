@@ -47,9 +47,9 @@ marked BY need that credit when you release music, BY-NC ones can't be used comm
 
 Plug a USB MIDI keyboard or pad controller (Akai MPK mini and others) into the USB-C port.
 Keys play the selected track; pads on MIDI channel 10 play the selected drum track (notes 36–51 =
-A01–A16); the mod wheel is the DJ filter; the 8 knobs do what the MPK mini IV's labels
-say: arpeggiator division, swing, mode, octaves, latch, sync and gate for the selected synth
-track, and BPM; a sustain pedal holds notes. Record with
+A01–A16); the mod wheel is the DJ filter; the 8 knobs set the mix (volume, pan, filter,
+resonance, delay, reverb, master, tempo); with SHIFT held they do what the MPK's labels say:
+arpeggiator division, swing, mode, octaves, latch, sync and gate, and BPM. SHIFT + Rec = quantize; a sustain pedal holds notes. Record with
 SELECT + X or L3. Project page → MIDI keyboard shows what's connected and the last message.
 
 On an Akai MPK mini IV the pads light up like an MPC: pads with a sound glow softly in the

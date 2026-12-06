@@ -380,8 +380,9 @@ std::vector<std::string> Midi::devices() {
 //    first one when a synth is selected): notes
 //    36-51 = pads A01-A16;
 //  - mod wheel (CC 1): the DJ filter, like the right stick;
-//  - knobs (CC 70-77, Akai's default; CC 24-31 relative in the MPK's DAW mode): as labelled on
-//    the MPK mini IV, the arpeggiator (division, swing, mode, octaves, latch, sync, gate) and BPM;
+//  - knobs (CC 70-77, Akai's default; CC 24-31 relative in the MPK's DAW mode): the mix (volume,
+//    pan, filter, resonance, delay, reverb, master, tempo); with the MPK's SHIFT held, what's
+//    printed under them (arpeggiator division, swing, mode, octaves, latch, sync, gate; BPM);
 //  - sustain pedal (CC 64) holds notes.
 
 // The track the controller's pads play: the selected one if it has pads, else the first that does.
@@ -407,7 +408,7 @@ static void noteTarget(App &a, int status, int note, int &trackIndex, int &pitch
 // up / down / up-down / random), 4 OCT (arp octaves), 5 LATCH, 6 SYNC, 7 GATE, 8 BPM. They set the
 // selected track's arpeggiator, which plays the keys you hold. Absolute (v 0-1, CC 70-77) or, when
 // delta != 0, relative steps (the MPK's DAW-mode knobs).
-static void knob(App &a, int k, float v, int delta) {
+static void arpKnob(App &a, int k, float v, int delta) {
   if (!a.cur()) return;
   const int ti = a.track;
   static int acc[8] = {0};
@@ -524,6 +525,46 @@ void drawShiftHelp(int W, int H) {
   }
 }
 
+// Knobs without SHIFT: the mix (1 volume, 2 pan, 3 filter, 4 resonance, 5 delay, 6 reverb,
+// 7 master, 8 tempo). With SHIFT held: what's printed under them (the arpeggiator and BPM).
+static void mixKnob(App &a, int k, float v, int delta) {
+  if (!a.cur()) return;
+  const int ti = a.track;
+  const Track &cur = a.p.tracks[ti];
+  float now = 0;
+  switch (k) {
+    case 0: now = cur.volume; break;
+    case 1: now = (cur.pan + 1) / 2; break;
+    case 2: now = cur.fx.filterOn ? std::log(cur.fx.cutoff / 40.0f) / std::log(18000.0f / 40.0f) : 1.0f; break;
+    case 3: now = cur.fx.resonance; break;
+    case 4: now = cur.fx.delayOn ? cur.fx.delayMix : 0; break;
+    case 5: now = cur.fx.reverbOn ? cur.fx.reverbMix : 0; break;
+    case 6: now = a.p.masterVolume; break;
+    case 7: now = (a.p.bpm - 60) / 120.0f; break;
+  }
+  if (delta) v = std::clamp(now + delta * (k == 7 ? 1.0f / 120 : 0.01f), 0.0f, 1.0f);
+  a.edit([&](Project &q) {
+    Track &t = q.tracks[ti];
+    switch (k) {
+      case 0: t.volume = v; break;
+      case 1: t.pan = v * 2 - 1; break;
+      case 2: t.fx.filterOn = v < 0.98f, t.fx.filterType = 0, t.fx.cutoff = 40.0f * std::pow(18000.0f / 40.0f, v); break;
+      case 3: t.fx.resonance = v; break;
+      case 4: t.fx.delayOn = v > 0.02f, t.fx.delayMix = v; break;
+      case 5: t.fx.reverbOn = v > 0.02f, t.fx.reverbMix = v; break;
+      case 6: q.masterVolume = v; break;
+      case 7: q.bpm = std::round(60 + v * 120); break;
+    }
+  }, "midicc" + std::to_string(k));
+  static const char *what[8] = {"Volume", "Pan", "Filter", "Resonance", "Delay", "Reverb", "Master", "Tempo"};
+  a.say(k == 7 ? "Tempo " + std::to_string((int)std::round(a.p.bpm)) + " BPM" : std::string(what[k]) + " " + std::to_string(int(v * 100)) + "%");
+}
+
+static void knob(App &a, int k, float v, int delta) {
+  if (mpkShift) arpKnob(a, k, v, delta);
+  else mixKnob(a, k, v, delta);
+}
+
 void handleMidi(App &a, Midi &m) {
   if (std::getenv("GB_TEST_SHIFT")) mpkFn = true;  // tests
   static std::map<int, std::pair<int, int>> playing;  // (channel<<8 | note) -> (slot, pitch)
@@ -578,7 +619,13 @@ void handleMidi(App &a, Midi &m) {
       if (e.d2 == 0) continue;
       switch (e.d1) {
         case 76: a.togglePlay(); break;
-        case 77: case 78: a.toggleRecord(); break;
+        case 77:  // Rec; SHIFT + Rec = QUANTIZE (snap recorded notes)
+          if (mpkShift) {
+            a.edit([](Project &q) { q.quantizeRecording = !q.quantizeRecording; });
+            a.say(a.p.quantizeRecording ? "Quantize on: recording snaps to 1/16" : "Quantize off");
+          } else a.toggleRecord();
+          break;
+        case 78: a.toggleRecord(); break;
         case 74:
           a.edit([](Project &q) { q.loopOn = !q.loopOn; });
           a.say(std::string("Song loop ") + (a.p.loopOn ? "on" : "off") + (a.p.songMode ? "" : " (patterns always loop)"));
