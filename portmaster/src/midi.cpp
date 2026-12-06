@@ -621,7 +621,7 @@ static void drawKnobHelp(const App &a, int W, int H) {
   const int x0 = (W - cw * 4) / 2, y0 = H - ph;
   gfx::round(0, y0, W, ph, 18, C::raised);
   gfx::rect(0, y0 + 18, W, ph - 18, C::raised);
-  gfx::text(x0 + 4, y0 + 26, "Knobs  (BANK + closes)", 18, C::text, TLeft, true);
+  gfx::text(x0 + 4, y0 + 26, "Knobs  (hold BANK +)", 18, C::text, TLeft, true);
   gfx::text(x0 + cw * 4 - 4, y0 + 26, t ? "Arpeggiator: " + t->name : "Arpeggiator", 13, C::dim, TRight, false, cw * 2);
   for (int i = 0; i < 8; i++) {  // as on the MPK: knobs 1-4 on top, 5-8 below
     const int x = x0 + (i % 4) * cw, y = y0 + head + (i / 4) * ch;
@@ -656,7 +656,7 @@ void drawShiftHelp(const App &a, int W, int H) {
   const int x0 = (W - cw * 4) / 2, y0 = H - ph;
   gfx::round(0, y0, W, ph, 18, C::raised);
   gfx::rect(0, y0 + 18, W, ph - 18, C::raised);
-  gfx::text(x0 + 4, y0 + 26, "Pad shortcuts: tap a pad  (BANK - closes)", 18, C::text, TLeft, true);
+  gfx::text(x0 + 4, y0 + 26, "Pad shortcuts  (hold BANK -)", 18, C::text, TLeft, true);
   gfx::text(x0 + cw * 4 - 4, y0 + 26, "Bank B = 9-16", 13, C::dim, TRight);
   for (int pad = 0; pad < 16; pad++) {
     const int x = x0 + (pad % 4) * cw, y = y0 + head + (3 - pad / 4) * ch;
@@ -751,19 +751,17 @@ void handleMidi(App &a, Midi &m) {
         }
         continue;
       }
-      // BANK < (-): the pad shortcuts on screen, BANK > (+): the knobs. Press again to close; while
-      // one is open the pads / knobs do what it shows. Any other button closes it.
+      // Hold BANK < (-): the pad shortcuts on screen, hold BANK > (+): the knobs.
       // SHIFT + BANK < / >: the previous / next tab (Tracks, Piano roll, Pads...), like L1 / R1.
       if (e.d1 == 80 || e.d1 == 81) {
         const int want = e.d1 == 80 ? 1 : 2;
         if (e.d2 && mpkShift) {
           panel = 0;
           if (a.virtualButton) a.virtualButton(e.d1 == 80 ? L1 : R1, true), a.virtualButton(e.d1 == 80 ? L1 : R1, false);
-        } else if (e.d2) panel = panel == want ? 0 : want;
+        } else if (e.d2) panel = want;  // held: its panel, and the pads / knobs do what it shows
+        else if (panel == want) panel = 0;  // let go: gone
         continue;
       }
-      const bool knobCc = e.d1 >= 24 && e.d1 <= 31;
-      if (panel && e.d1 != 13 && e.d1 != 14 && !(knobCc && panel == 2)) panel = 0;
       if (e.d1 == 82 && e.d2 == 0) { tapHeld = false; continue; }
       if (e.d1 == 14 && e.d2 && tapHeld) {  // TAP TEMPO held + wheel: tempo up / down by 1
         const int d = e.d2 < 64 ? e.d2 : e.d2 - 128;
@@ -815,14 +813,11 @@ void handleMidi(App &a, Midi &m) {
     }
     if (hi == 0x90 && e.d2 > 0 && panel == 1 && ch == 9 && e.d1 >= 36 && e.d1 <= 51) {
       shiftPad(a, e.d1 - 36);  // the shortcut panel open + pad: a shortcut, not a note
-      // The panel closes after a shortcut, except moving between patterns and tracks (pads 5-8).
-      if (e.d1 - 36 < 4 || e.d1 - 36 > 7) panel = 0;
       fnUsed = true;
       shiftNotes.insert((ch << 8) | e.d1);
       continue;
     }
     if ((hi == 0x80 || (hi == 0x90 && e.d2 == 0)) && shiftNotes.erase((ch << 8) | e.d1)) continue;
-    if (hi == 0x90 && e.d2 > 0) panel = 0;  // a key or pad played: the panel goes
     if (hi == 0x90 && e.d2 > 0) {
       int ti, pitch;
       noteTarget(a, e.status, e.d1, ti, pitch);
