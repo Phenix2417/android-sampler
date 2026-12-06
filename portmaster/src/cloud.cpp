@@ -1,5 +1,5 @@
 // Freesound (freesound.org): search its library of Creative Commons sounds and put one on a
-// pad. Uses the system curl over Wi-Fi, on a background thread. Downloads the high-quality
+// pad. Downloads over Wi-Fi, on a background thread. Downloads the high-quality
 // OGG preview (no Freesound login needed), saved in samples/freesound with a CREDITS.txt line.
 #include <sys/stat.h>
 
@@ -12,6 +12,7 @@
 #include <thread>
 
 #include "app.h"
+#include "net.h"
 #include "third_party/json.hpp"
 
 using nlohmann::json;
@@ -49,23 +50,6 @@ std::string urlEncode(const std::string &s) {
   return o;
 }
 
-// Runs curl; returns its output (empty on failure).
-std::string run(const std::string &args, int &status) {
-  std::string cmd = "curl -sSL --max-time 25 " + args + " 2>&1";
-  FILE *p = popen(cmd.c_str(), "r");
-  std::string out;
-  if (!p) { status = -1; return out; }
-  char buf[8192];
-  size_t n;
-  while ((n = fread(buf, 1, sizeof buf, p)) > 0) out.append(buf, n);
-  status = pclose(p);
-  return out;
-}
-std::string quote(const std::string &s) {
-  std::string o = "'";
-  for (char c : s) o += c == '\'' ? std::string("'\\''") : std::string(1, c);
-  return o + "'";
-}
 
 std::string shortLicence(const std::string &l) {
   if (l.find("0") != std::string::npos || l.find("zero") != std::string::npos) return "CC0";
@@ -105,8 +89,8 @@ static void startSearch(App &a) {
   const std::string url = "https://freesound.org/apiv2/search/?query=" + urlEncode(c.query) + "&filter=" + urlEncode(filter) +
                           "&fields=id,name,username,license,duration,previews&page_size=40&page=" + std::to_string(c.page) + "&token=" + urlEncode(key);
   std::thread([url] {
-    int st = 0;
-    std::string out = run(quote(url), st);
+    std::string out;
+    httpGet(url, out);
     std::vector<CloudSound> list;
     std::string err;
     int count = 0;
@@ -147,13 +131,12 @@ static void download(App &a, const CloudSound &s) {
   const std::string ext = s.preview.find(".mp3") != std::string::npos ? ".mp3" : ".ogg";
   const std::string file = dir + "/" + std::to_string(s.id) + "_" + safe(base) + ext;
   std::thread([s, file, dir] {
-    int st = 0;
-    std::string out;
     struct stat info;
-    if (stat(file.c_str(), &info) != 0 || info.st_size == 0) out = run("-o " + quote(file) + " " + quote(s.preview), st);
+    bool ok = true;
+    if (stat(file.c_str(), &info) != 0 || info.st_size == 0) ok = httpDownload(s.preview, file);
     std::lock_guard<std::mutex> l(m);
-    if (st != 0 || stat(file.c_str(), &info) != 0 || info.st_size == 0) {
-      error = "Download failed" + (out.empty() ? std::string() : ": " + out.substr(0, 60));
+    if (!ok || stat(file.c_str(), &info) != 0 || info.st_size == 0) {
+      error = "Download failed: is Wi-Fi on?";
     } else {
       // Credit the creator (needed for BY licences).
       std::ofstream credits(dir + "/CREDITS.txt", std::ios::app);

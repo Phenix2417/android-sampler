@@ -21,6 +21,7 @@
 #include "app.h"
 #include "leds.h"
 #include "midi.h"
+#include "android.h"
 
 static App app;
 static volatile sig_atomic_t gotSignal = 0;
@@ -162,6 +163,12 @@ static Battery battery() {
     std::ifstream(now) >> n;
     std::ifstream(full) >> f;
     if (n >= 0 && f > 0) b.level = std::clamp((int)std::lround(n / f * 100), 0, 100);
+  }
+  if (b.level < 0) {  // no kernel figure (Android, a PC): ask SDL
+    int pct = -1;
+    const SDL_PowerState ps = SDL_GetPowerInfo(nullptr, &pct);
+    if (pct >= 0) b.level = std::clamp(pct, 0, 100), b.charging = ps == SDL_POWERSTATE_CHARGING || ps == SDL_POWERSTATE_CHARGED;
+    return b;
   }
   if (b.level >= 0) {
     b.charging = !st.empty() && st != "Not charging" && st != "Discharging";
@@ -565,6 +572,7 @@ static Btn fromKey(SDL_Keycode k) {
     case SDLK_DOWN: return Down;
     case SDLK_LEFT: return Left;
     case SDLK_RIGHT: return Right;
+    case SDLK_AC_BACK: return B;  // Android's Back
     case SDLK_x: return A;
     case SDLK_z: return B;
     case SDLK_a: return X;
@@ -621,6 +629,13 @@ int main(int argc, char **argv) {
   char cwd[1024] = ".";
   if (!home && getcwd(cwd, sizeof cwd)) home = cwd;
   app.root = home ? home : ".";
+#ifdef __ANDROID__
+  // Android: the app's own folder (Android/data/org.groovebox.app/files), reachable over USB.
+  SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1");
+  if (const char *ext = SDL_AndroidGetExternalStoragePath()) app.root = ext;
+  else if (const char *in = SDL_AndroidGetInternalStoragePath()) app.root = in;
+  androidCopyAssets(app.root, buildNumber());
+#endif
   for (auto d : {"/projects", "/samples", "/soundfonts", "/conf"}) mkdir((app.root + d).c_str(), 0755);
 
   if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMECONTROLLER) != 0) {
@@ -777,6 +792,9 @@ int main(int argc, char **argv) {
   SDL_DestroyRenderer(ren);
   SDL_DestroyWindow(win);
   SDL_Quit();
+#ifdef __ANDROID__
+  app.restart = false;  // Android restarts the app itself after an update
+#endif
   if (app.restart) {
     // The updated program, same arguments, same process (PortMaster keeps waiting for it).
     execv(argv[0], argv);

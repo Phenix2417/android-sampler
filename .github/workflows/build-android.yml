@@ -1,0 +1,112 @@
+name: Build Android (native)
+
+# The Android app, built natively: the handheld version's C++ with SDL2 and Oboe, no React
+# Native. Publishes groovebox.apk + version.txt to the groovebox-android-latest release, which the
+# app updates itself from.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-android-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  SDL_VERSION: 2.30.11
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
+
+      - name: SDL2 source (cached)
+        id: sdl
+        uses: actions/cache@v4
+        with:
+          path: android-native/SDL
+          key: sdl-${{ env.SDL_VERSION }}
+
+      - name: Download SDL2
+        if: steps.sdl.outputs.cache-hit != 'true'
+        run: |
+          curl -fsSL https://github.com/libsdl-org/SDL/releases/download/release-${SDL_VERSION}/SDL2-${SDL_VERSION}.tar.gz | tar xz
+          mv SDL2-${SDL_VERSION} android-native/SDL
+
+      # ccache: C++ compiles once, then comes from the cache.
+      - name: Set up ccache
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ccache
+          {
+            echo "CMAKE_C_COMPILER_LAUNCHER=ccache"
+            echo "CMAKE_CXX_COMPILER_LAUNCHER=ccache"
+            echo "CCACHE_DIR=$HOME/.ccache"
+            echo "CCACHE_BASEDIR=$GITHUB_WORKSPACE"
+            echo "CCACHE_NOHASHDIR=true"
+            echo "CCACHE_COMPRESS=true"
+            echo "CCACHE_MAXSIZE=1G"
+            echo "CCACHE_SLOPPINESS=pch_defines,time_macros,include_file_mtime,include_file_ctime"
+            echo "ANDROID_NDK_VERSION=$(basename "$ANDROID_NDK_LATEST_HOME")"
+          } >> $GITHUB_ENV
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.ccache
+          key: ccache-android-${{ github.run_id }}
+          restore-keys: ccache-android-
+
+      # Until the GB_KEYSTORE secrets exist: keep Gradle's debug key between builds, so updates
+      # still install over each other.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: android-debug-keystore
+
+      - name: Signing key
+        env:
+          KEY: ${{ secrets.GB_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KEY" ]; then
+            echo "$KEY" | base64 -d > "$RUNNER_TEMP/groovebox.keystore"
+            echo "GB_KEYSTORE=$RUNNER_TEMP/groovebox.keystore" >> $GITHUB_ENV
+          else
+            echo "::warning::No GB_KEYSTORE_B64 secret: signed with a throwaway debug key (updates won't install over it)"
+          fi
+
+      - name: Build APK
+        working-directory: android-native
+        env:
+          GB_BUILD: ${{ github.run_number }}
+          GB_KEYSTORE_PASS: ${{ secrets.GB_KEYSTORE_PASS }}
+        run: |
+          gradle assembleRelease --build-cache --parallel
+          ccache -s || true
+
+      - name: Publish (groovebox-android-latest)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir out
+          cp android-native/app/build/outputs/apk/release/app-release.apk out/groovebox.apk
+          echo "${{ github.run_number }}" > out/version.txt
+          gh release view groovebox-android-latest >/dev/null 2>&1 || \
+            gh release create groovebox-android-latest --title "Groovebox for Android (latest)" \
+              --notes "Native Android build. Install groovebox.apk; the app updates itself from here."
+          gh release upload groovebox-android-latest out/groovebox.apk out/version.txt --clobber
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: groovebox-android-${{ github.run_number }}
+          path: out/groovebox.apk

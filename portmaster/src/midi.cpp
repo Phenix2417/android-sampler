@@ -19,6 +19,7 @@
 #include <thread>
 
 #include "app.h"
+#include "android.h"
 
 namespace {
 std::mutex mu;
@@ -55,6 +56,9 @@ std::map<std::string, int> mpkMode;  // device path -> mode reported on its inpu
 std::string padNote;                  // message for the screen (under mu)
 
 void put(int fd, const std::vector<unsigned char> &m) {
+#ifdef __ANDROID__
+  if (fd <= -1000) return androidMidiSend(-1000 - fd, m.data(), (int)m.size());  // via Android's MIDI
+#endif
   size_t off = 0;
   for (int tries = 0; off < m.size() && tries < 50; tries++) {
     const ssize_t n = write(fd, m.data() + off, m.size() - off);
@@ -196,11 +200,33 @@ void loop() {
         closedir(d);
       }
     }
+#ifdef __ANDROID__
+    // Android: devices come from its MIDI service, each port as a pipe (android.cpp).
+    for (auto &d : androidTakeNewMidiDevices()) {
+      const std::string path = "android:" + std::to_string(d.id);
+      for (size_t k = 0; k < d.fds.size(); k++) {
+        Port p{d.fds[k], path};
+        p.index = (int)k;
+        ports.push_back(p);
+      }
+      if (d.name.find("MPK") != std::string::npos) {
+        Out o;
+        o.fd = -1000 - d.id;
+        o.path = path;
+        padsHello(o.fd);
+        o.startedAt = SDL_GetTicks();
+        outs.push_back(o);
+      }
+      std::lock_guard<std::mutex> l(mu);
+      names[path] = d.name;
+    }
+#endif
     bool any = false;
     for (auto it = ports.begin(); it != ports.end();) {
       unsigned char buf[256];
       const ssize_t n = read(it->fd, buf, sizeof buf);
-      if (n < 0 && errno != EAGAIN && errno != EWOULDBLOCK) {
+      const bool ended = n == 0 && it->path.rfind("android:", 0) == 0;  // pipe closed: unplugged
+      if (ended || (n < 0 && errno != EAGAIN && errno != EWOULDBLOCK)) {
         // Unplugged.
         close(it->fd);
         const std::string path = it->path;

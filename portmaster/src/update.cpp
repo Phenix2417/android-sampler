@@ -9,13 +9,19 @@
 #include <thread>
 
 #include "app.h"
+#include "android.h"
+#include "net.h"
 
 #ifndef GB_BUILD
 #define GB_BUILD 0
 #endif
 
 namespace {
+#ifdef __ANDROID__
+const char *BASE = "https://github.com/Phenix2417/android-sampler/releases/download/groovebox-android-latest/";
+#else
 const char *BASE = "https://github.com/Phenix2417/android-sampler/releases/download/groovebox-latest/";
+#endif
 std::string shellQuote(const std::string &s) {
   std::string o = "'";
   for (char c : s) o += c == '\'' ? std::string("'\\''") : std::string(1, c);
@@ -33,11 +39,7 @@ void checkUpdate(App &a, bool quiet) {
   a.upd.status = "Checking…";
   std::thread([&a] {
     std::string out;
-    if (FILE *p = popen((std::string("curl -fsSL --max-time 15 ") + BASE + "version.txt 2>/dev/null").c_str(), "r")) {
-      char b[64];
-      while (fgets(b, sizeof b, p)) out += b;
-      pclose(p);
-    }
+    httpGet(std::string(BASE) + "version.txt", out);
     const int latest = std::atoi(out.c_str());
     std::lock_guard<std::mutex> l(a.upd.m);
     a.upd.latest = latest;
@@ -50,6 +52,17 @@ void installUpdate(App &a) {
   a.upd.busy = true;
   a.upd.status = "Downloading…";
   const std::string root = a.root;
+#ifdef __ANDROID__
+  // Android: download the new APK and install it over this one (without a prompt where Android
+  // allows it: Android 12+, once Groovebox installed itself once).
+  std::thread([&a, root] {
+    const std::string apk = root + "/update.apk";
+    int r = httpDownload(std::string(BASE) + "groovebox.apk", apk) ? androidInstallApk(apk) : -1;
+    std::lock_guard<std::mutex> l(a.upd.m);
+    a.upd.result = r == 0 ? 5 : 4;  // 5 installing (Android closes and updates us), 4 failed
+  }).detach();
+  return;
+#endif
   std::thread([&a, root] {
     const std::string R = shellQuote(root);
     const std::string cmd =
@@ -100,6 +113,9 @@ void pollUpdate(App &a) {
     a.upd.status = "Installed build " + std::to_string(a.upd.latest);
     a.openMenu("Build " + std::to_string(a.upd.latest) + " installed", {{"Restart Groovebox now", [&a] { a.restart = true; a.quit = true; }, "restart"},
                                                                          {"Later (next start)", [] {}, "close"}});
+  } else if (result == 5) {
+    a.upd.status = "Installing build " + std::to_string(a.upd.latest) + "…";
+    a.say("Installing the update: Groovebox closes for a moment, then open it again");
   } else {
     a.upd.status = "Update failed: check Wi-Fi and try again";
     a.say(a.upd.status);
