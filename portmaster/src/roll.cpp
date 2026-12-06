@@ -219,8 +219,8 @@ void inputRoll(App &a, Btn b) {
 //  1 move the note left / right (up / down), 2 its length (velocity), 3 scroll a page left / right
 //  (up / down an octave), 4 zoom vertically (horizontally), 5 cursor step, 6 cursor row.
 void rollKnobNames(bool shift, const char *out[8]) {
-  static const char *plain[8] = {"Move note", "Length", "Scroll left/right", "Zoom rows", "Step", "Row", "Velocity", ""};
-  static const char *shifted[8] = {"Note pitch", "Fine length", "Scroll up/down", "Zoom steps", "Step", "Row", "Velocity", ""};
+  static const char *plain[8] = {"Move note", "Length", "Velocity", "Scroll left/right", "Zoom rows", "Step", "Row", ""};
+  static const char *shifted[8] = {"Note pitch", "Fine length", "Pan", "Scroll up/down", "Zoom steps", "Step", "Row", ""};
   for (int i = 0; i < 8; i++) out[i] = shift ? shifted[i] : plain[i];
 }
 
@@ -241,11 +241,14 @@ static void sayNote(App &a, bool vel) {
 void rollKnob(App &a, int k, int delta, bool shift) {
   Track *t = a.cur();
   Pattern *pat = a.pat();
-  if (!t || !pat || !delta || k > 6) return;
-  const int job = k * 2 + (shift ? 1 : 0);
+  if (!t || !pat || !delta || k > 6) return;  // knob 8: free
+  // Knob (and SHIFT) -> job: 1 move / pitch, 2 length / fine, 3 velocity / pan, 4 scroll x / y,
+  // 5 zoom rows / steps, 6 step, 7 row.
+  static const int JOB[7][2] = {{0, 1}, {2, 3}, {12, 14}, {4, 5}, {6, 7}, {8, 8}, {10, 10}};
+  const int job = JOB[k][shift ? 1 : 0];
   static int acc[16] = {0};
   int d = delta;
-  if (job != 3 && job != 4 && job != 5 && job != 12 && job != 13) {  // one step per 2 clicks (moving a note sideways: 4); velocity and scrolling are smooth
+  if (job != 3 && job != 4 && job != 5 && job != 12 && job != 14) {  // one step per 2 clicks (moving a note sideways: 4); velocity and scrolling are smooth
     acc[job] += delta;
     if (std::abs(acc[job]) < (job == 0 ? 4 : 2)) return;
     d = acc[job] > 0 ? 1 : -1, acc[job] = 0;
@@ -283,7 +286,16 @@ void rollKnob(App &a, int k, int delta, bool shift) {
       a.edit([&](Project &q) { Note *n = under(q); n->length = std::max(g / 8, n->length + d * g / 8); }, "len");
       sayNote(a, false);
       break;
-    case 12: case 13:  // knob 7: velocity, 1 of 127 per click
+    case 14:  // SHIFT + knob 3: the note's pan
+      if (!has) return a.say("No note here");
+      a.edit([&](Project &q) { Note *n = under(q); n->pan = std::clamp(n->pan + d * 0.02f, -1.0f, 1.0f); }, "pan");
+      {
+        const Note *n = noteAt(a.pat()->notes[t->id], a.rRow, t0, t0 + g);
+        const int pv = n ? (int)std::lround(n->pan * 100) : 0;
+        a.say(pv == 0 ? "Pan C" : std::string("Pan ") + (pv < 0 ? "L" : "R") + std::to_string(std::abs(pv)));
+      }
+      break;
+    case 12:  // knob 3: velocity, 1 of 127 per click
       if (!has) return a.say("No note here");
       a.edit([&](Project &q) { Note *n = under(q); n->vel = std::clamp((std::round(n->vel * 127) + d) / 127.0f, 1 / 127.0f, 1.0f); }, "vel");
       sayNote(a, true);
@@ -326,10 +338,14 @@ void rollKnobValues(App &a, bool shift, std::string out[8]) {
   else out[0] = n ? formatPosition(n->tick) : "No note";
   if (n) std::snprintf(b, sizeof b, "%.3g steps", n->length / g), out[1] = b;
   else out[1] = "No note";
-  out[6] = n ? std::to_string((int)std::lround(n->vel * 127)) + " (" + std::to_string((int)std::lround(n->vel * 100)) + "%)" : "No note";
-  out[2] = shift ? (hasPads(t->type) ? padName(a.rTop - PAD_BASE) : noteName(a.rTop)) + " at top"
+  {
+    const int pv = n ? (int)std::lround(n->pan * 100) : 0;
+    out[2] = !n ? "No note" : shift ? (pv == 0 ? std::string("C") : (pv < 0 ? "L" : "R") + std::to_string(std::abs(pv)))
+                                   : std::to_string((int)std::lround(n->vel * 127)) + " (" + std::to_string((int)std::lround(n->vel * 100)) + "%)";
+  }
+  out[3] = shift ? (hasPads(t->type) ? padName(a.rTop - PAD_BASE) : noteName(a.rTop)) + " at top"
                  : "From step " + std::to_string(a.rScrollX + 1) + " / " + std::to_string(cells);
-  out[3] = shift ? std::to_string(a.rCols) + " steps" : std::to_string(a.rRowH) + " px rows";
-  out[4] = std::to_string(a.rStep + 1) + " / " + std::to_string(cells);
-  out[5] = hasPads(t->type) ? padName(a.rRow - PAD_BASE) : noteName(a.rRow);
+  out[4] = shift ? std::to_string(a.rCols) + " steps" : std::to_string(a.rRowH) + " px rows";
+  out[5] = std::to_string(a.rStep + 1) + " / " + std::to_string(cells);
+  out[6] = hasPads(t->type) ? padName(a.rRow - PAD_BASE) : noteName(a.rRow);
 }

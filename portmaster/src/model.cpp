@@ -233,7 +233,7 @@ std::vector<double> serialize(const Project &p) {
         if (n.tick < len) in.push_back(&n);
       if (in.empty()) continue;
       out.insert(out.end(), {pl.start, len, 0, (double)in.size()});
-      for (auto *n : in) out.insert(out.end(), {n->tick, n->length, (double)n->pitch, n->vel, 0, 0, 0.5, 0.5, 0});
+      for (auto *n : in) out.insert(out.end(), {n->tick, n->length, (double)n->pitch, n->vel, n->pan, 0, 0.5, 0.5, 0});
       clips++;
     }
     out[countAt] = clips;
@@ -285,7 +285,11 @@ std::string toJson(const Project &p) {
     json notes = json::object();
     for (auto &kv : pat.notes) {
       json a = json::array();
-      for (auto &n : kv.second) a.push_back({n.tick, n.length, n.pitch, n.vel});
+      for (auto &n : kv.second) {
+        json x = {n.tick, n.length, n.pitch, n.vel};
+        if (n.pan != 0) x.push_back(n.pan);  // only when panned (older files stay the same)
+        a.push_back(x);
+      }
       notes[kv.first] = a;
     }
     j["patterns"].push_back({{"id", pat.id}, {"name", pat.name}, {"length", pat.length}, {"notes", notes}, {"parts", pat.parts}});
@@ -352,7 +356,8 @@ bool fromJson(const std::string &s, Project &out) {
       get(jp, "id", pat.id), get(jp, "name", pat.name), get(jp, "length", pat.length), get(jp, "parts", pat.parts);
       if (jp.contains("notes"))
         for (auto &kv : jp["notes"].items())
-          for (auto &n : kv.value()) pat.notes[kv.key()].push_back({n[0].get<double>(), n[1].get<double>(), n[2].get<int>(), n[3].get<float>()});
+          for (auto &n : kv.value())
+            pat.notes[kv.key()].push_back({n[0].get<double>(), n[1].get<double>(), n[2].get<int>(), n[3].get<float>(), n.size() > 4 ? n[4].get<float>() : 0.0f});
       p.patterns.push_back(pat);
     }
     for (auto &js : j.value("song", json::array())) p.song.push_back({js.value("patternId", ""), js.value("repeats", 1)});

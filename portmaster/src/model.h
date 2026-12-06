@@ -13,6 +13,7 @@ struct Note {
   double tick = 0, length = PPQ / 4;
   int pitch = 60;
   float vel = 0.85f;
+  float pan = 0;  // -1 left .. 1 right (this note only)
 };
 
 struct Fx {
