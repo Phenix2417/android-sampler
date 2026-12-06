@@ -444,6 +444,12 @@ bool Audio::recording() const { return DawEngine::instance().transport().recordi
 double Audio::position() const { return DawEngine::instance().transport().tick; }
 void Audio::startRecording() { DawEngine::instance().startRecording(DawEngine::kSourceNone); }
 
+std::vector<Audio::RecEvent> Audio::takeRecorded() {
+  std::vector<RecEvent> out;
+  for (auto &n : DawEngine::instance().takeRecordedNotes()) out.push_back({n.slot, n.pitch, n.velocity, n.tick, n.on});
+  return out;
+}
+
 void Audio::stopRecording(Project &p) {
   auto &e = DawEngine::instance();
   const double endTick = e.transport().tick;

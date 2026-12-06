@@ -140,6 +140,10 @@ struct App {
   int countLeft = 0;          // count-in clicks still to come (0 = not counting in)
   unsigned nextClickMs = 0;
   void tickCountIn();         // main loop
+  // Recording in real time: notes land in the pattern as they're played (main loop).
+  void pollRecording(bool finish = false);
+  struct RecNote { int slot, pitch; float vel; double on; double place; bool placed = false; std::string track, pattern; double tick = 0; double off = -1; };
+  std::vector<RecNote> recNotes;
   void selectTrack(int i);
   void focusRoll();
   void quickMenu();

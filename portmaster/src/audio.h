@@ -45,6 +45,9 @@ public:
   void startRecording();
   // Recorded notes go into the pattern playing where the take started.
   void stopRecording(Project &p);
+  // Notes played since the last call while recording: (slot, pitch, velocity, tick, on/off).
+  struct RecEvent { int slot, pitch; float vel; double tick; bool on; };
+  std::vector<RecEvent> takeRecorded();
 
   bool sounding(int slot, int pitch) const;
   bool lit(int slot, int pitch) const;

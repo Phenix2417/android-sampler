@@ -170,7 +170,8 @@ void App::togglePlay() {
   }
   if (audio.recording()) {
     audio.allOff();
-    edit([&](Project &q) { audio.stopRecording(q); });
+    pollRecording(true);
+    edit([&](Project &q) { audio.stopRecording(q); }, "recording");
     say("Recorded");
   } else if (audio.playing()) {
     audio.stop();
@@ -201,6 +202,60 @@ void App::toggleRecord() {
   }
   recArmed = !recArmed;
   say(recArmed ? "Record armed: press Play to start" : "Record off");
+}
+
+// Real-time recording. Each played note goes into the pattern under the playhead as soon as the
+// playhead reaches its (snapped) step, so it shows at once and plays from the next loop, without
+// sounding twice now. Its length follows when the key / pad is let go. One undo step per take.
+void App::pollRecording(bool finish) {
+  if (!audio.recording() && !finish) { recNotes.clear(); return; }
+  const double now = audio.position();
+  const double q = p.quantizeRecording ? PPQ / 4.0 : 1;
+  for (auto &e : audio.takeRecorded()) {
+    if (e.on) {
+      const Pattern *at = nullptr;
+      double off = 0;
+      if (!patternAt(p, e.tick, at, off) || !at) continue;
+      const Track *tr = nullptr;
+      for (auto &t : p.tracks)
+        if (t.slot == e.slot) tr = &t;
+      if (!tr) continue;
+      RecNote r{e.slot, e.pitch, e.vel, e.tick, e.tick - off + std::round(off / q) * q};
+      r.track = tr->id, r.pattern = at->id;
+      r.tick = std::fmod(std::max(0.0, std::round(off / q) * q), partLength(*at, tr->id));
+      recNotes.push_back(r);
+    } else {
+      for (auto &r : recNotes)
+        if (r.slot == e.slot && r.pitch == e.pitch && r.off < 0) { r.off = e.tick; break; }
+    }
+  }
+  if (recNotes.empty()) return;
+  bool changed = false;
+  Project next = p;
+  for (auto &r : recNotes) {
+    // Place it once the playhead is at its step (or the loop wrapped), or at the end of the take.
+    if (!r.placed && (finish || now >= r.place || now < r.on)) {
+      for (auto &pt : next.patterns)
+        if (pt.id == r.pattern) pt.notes[r.track].push_back({r.tick, q == 1 ? 30.0 : q, r.pitch, r.vel}), r.placed = true, changed = true;
+    }
+    // Let go (or the take ended): set its length.
+    if (r.placed && (r.off >= 0 || finish)) {
+      double len = (r.off >= 0 ? r.off : now) - r.on;
+      if (len < 0)  // let go after the loop wrapped
+        for (auto &pt : next.patterns)
+          if (pt.id == r.pattern) len += partLength(pt, r.track);
+      len = std::max(q == 1 ? 30.0 : q, std::round(len / q) * q);
+      for (auto &pt : next.patterns)
+        if (pt.id == r.pattern)
+          for (auto &n : pt.notes[r.track])
+            if (n.pitch == r.pitch && std::fabs(n.tick - r.tick) < 0.5) n.length = len;
+      r.off = -2;  // done
+      changed = true;
+    }
+  }
+  recNotes.erase(std::remove_if(recNotes.begin(), recNotes.end(), [](const RecNote &r) { return r.placed && r.off == -2; }), recNotes.end());
+  if (finish) recNotes.clear();
+  if (changed) edit([&](Project &q2) { q2 = next; }, "recording");
 }
 
 void App::tickCountIn() {
