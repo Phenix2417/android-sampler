@@ -127,6 +127,9 @@ public:
     void setMetronome(bool on);
     // One metronome click right now (count-in before recording), accent = the bar's first beat.
     void click(bool accent);
+    // Spoken count-in: register up to 4 one-shot sounds (stereo interleaved), then play one now.
+    void setVoice(int index, std::shared_ptr<const SampleData> data);
+    void voice(int index);
     TransportState transport() const;
     // Notes the sequencer holds on a slot now (bits 0-63 in lo, 64-127 in hi).
     void sequencedNotes(int slot, uint64_t &lo, uint64_t &hi) const;
@@ -251,6 +254,10 @@ private:
     std::atomic<bool> recording_{false};
     std::atomic<bool> metronome_{false};
     std::atomic<int> pendingClick_{0};  // 1 click, 2 accented click
+    std::shared_ptr<const SampleData> voices_[4];
+    std::atomic<int> pendingVoice_{0};  // index + 1
+    const SampleData *voicePlay_ = nullptr;  // audio thread
+    double voicePos_ = 0;
     std::atomic<double> tick_{0};
     std::atomic<double> recordStartTick_{0};
     std::atomic<int> activeVoices_{0};

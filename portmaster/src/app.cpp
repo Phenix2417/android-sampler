@@ -215,7 +215,9 @@ void App::tickCountIn() {
   }
   const int clicks = 4 * std::max(1, p.countIn);
   const int beat = clicks - (countLeft - 1);  // 0-based click number
-  audio.click(beat % 4 == 0);
+  // Spoken "four, three, two, one" (falls back to clicks without the voice files).
+  if (audio.hasVoices) audio.say(4 - beat % 4);
+  else audio.click(beat % 4 == 0);
   say("Count-in  " + std::to_string(4 - beat % 4));
   countLeft--;
   nextClickMs += (unsigned)std::lround(60000.0 / std::max(20.0, p.bpm));

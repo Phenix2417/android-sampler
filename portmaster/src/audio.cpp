@@ -423,6 +423,19 @@ void Audio::stop() { DawEngine::instance().stop(); }
 void Audio::setPosition(double t) { DawEngine::instance().setPosition(t); }
 void Audio::setMetronome(bool on) { DawEngine::instance().setMetronome(on); }
 void Audio::click(bool accent) { DawEngine::instance().click(accent); }
+bool Audio::loadVoices(const std::string &dir) {
+  static const char *names[4] = {"one", "two", "three", "four"};
+  for (int i = 0; i < 4; i++) {
+    auto sd = std::make_shared<daw::SampleData>();
+    std::string err;
+    if (!decodeFile(dir + "/" + names[i] + ".wav", sd->data, sd->sampleRate, err)) return hasVoices = false;
+    sd->frames = (int64_t)sd->data.size() / 2;
+    DawEngine::instance().setVoice(i, sd);
+  }
+  std::fprintf(stderr, "[audio] spoken count-in loaded\n");
+  return hasVoices = true;
+}
+void Audio::say(int number) { DawEngine::instance().voice(number - 1); }
 bool Audio::playing() const { return DawEngine::instance().transport().playing; }
 bool Audio::recording() const { return DawEngine::instance().transport().recording; }
 double Audio::position() const { return DawEngine::instance().transport().tick; }

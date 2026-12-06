@@ -336,6 +336,12 @@ void DawEngine::stop() { push(make(Cmd::Stop)); }
 void DawEngine::setPosition(double tick) { push(make(Cmd::SetPosition, 0, 0, 0, std::max(0.0, tick))); }
 void DawEngine::setMetronome(bool on) { metronome_ = on; }
 void DawEngine::click(bool accent) { pendingClick_ = accent ? 2 : 1; }
+void DawEngine::setVoice(int index, std::shared_ptr<const SampleData> data) {
+    if (index >= 0 && index < 4) voices_[index] = std::move(data);  // before any voice() call
+}
+void DawEngine::voice(int index) {
+    if (index >= 0 && index < 4 && voices_[index]) pendingVoice_ = index + 1;
+}
 
 TransportState DawEngine::transport() const {
     return {playing_.load(), recording_.load(), tick_.load()};
@@ -700,6 +706,7 @@ void DawEngine::processChunk(float *out, int n) {
         clickStart_ = 0;
         clickFreq_ = pc == 2 ? 1600.0f : 1000.0f;
     }
+    if (const int pv = pendingVoice_.exchange(0)) voicePlay_ = voices_[pv - 1].get(), voicePos_ = 0;
 
     Song *song = song_;
     const int sr = sampleRateAudio_;
@@ -834,6 +841,20 @@ void DawEngine::processChunk(float *out, int n) {
         clickPhase_ += 2.0 * 3.14159265 * clickFreq_ / sr;
         mixL_[i] += s;
         mixR_[i] += s;
+    }
+
+    // ---- spoken count-in ----
+    if (const SampleData *v = voicePlay_) {
+        const double step = static_cast<double>(v->sampleRate) / sr;
+        for (int i = 0; i < n; ++i) {
+            const int64_t k = static_cast<int64_t>(voicePos_);
+            if (k + 1 >= v->frames) { voicePlay_ = nullptr; break; }
+            const float f = static_cast<float>(voicePos_ - k);
+            const float *a = &v->data[k * 2];
+            mixL_[i] += (a[0] + (a[2] - a[0]) * f) * 0.8f;
+            mixR_[i] += (a[1] + (a[3] - a[1]) * f) * 0.8f;
+            voicePos_ += step;
+        }
     }
 
     const float master = song ? song->masterVolume : 0.9f;

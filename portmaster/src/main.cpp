@@ -672,6 +672,7 @@ int main(int argc, char **argv) {
   std::string last = readFile(app.root + "/conf/last.txt");
   while (!last.empty() && (last.back() == '\n' || last.back() == '\r')) last.pop_back();
   app.audio.start();
+  app.audio.loadVoices(app.root + "/assets/countin");  // spoken count-in
   if (last.empty() || !app.load(last)) {
     app.p = initialProject();
     app.audio.sync(app.p);

@@ -36,6 +36,9 @@ public:
   void setPosition(double tick);
   void setMetronome(bool on);
   void click(bool accent);  // one count-in click now
+  bool loadVoices(const std::string &dir);  // count-in voice: one.wav ... four.wav
+  void say(int number);     // speak 1-4 now (false from loadVoices = use clicks)
+  bool hasVoices = false;
   bool playing() const;
   bool recording() const;
   double position() const;
