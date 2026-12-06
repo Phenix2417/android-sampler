@@ -263,12 +263,20 @@ void rollKnob(App &a, int k, int delta, bool shift) {
       break;
     case 4: a.rScrollX += d; break;  // scroll the view one step per click (the cursor stays put)
     case 5: a.rTop -= d; break;      // turn right: scroll down one row per click
-    case 6: a.rRowH = std::clamp(a.rRowH + d * 4, 14, 46); a.say("Row height " + std::to_string(a.rRowH)); break;
+    case 6: {  // rows taller / shorter, the cursor's row staying at the same height on screen
+      const int oldH = a.rRowH, y = (a.rTop - a.rRow) * oldH;
+      a.rRowH = std::clamp(a.rRowH + d * 4, 14, 46);
+      a.rTop = a.rRow + (int)std::lround(double(y) / a.rRowH);
+      a.say("Row height " + std::to_string(a.rRowH));
+      break;
+    }
     case 7: {
       static const int COLS[4] = {8, 16, 32, 64};
       int i = 1;
       for (int j = 0; j < 4; j++) if (COLS[j] == a.rCols) i = j;
+      const double f = double(a.rStep - a.rScrollX) / a.rCols;  // where the cursor is across the screen
       a.rCols = COLS[std::clamp(i - d, 0, 3)];  // turn right: zoom in (fewer steps across)
+      a.rScrollX = a.rStep - (int)std::floor(f * a.rCols);  // ... and keep it there
       a.say(std::to_string(a.rCols) + " steps across");
       break;
     }
