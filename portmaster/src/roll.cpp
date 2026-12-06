@@ -244,10 +244,15 @@ void rollKnob(App &a, int k, int delta, bool shift) {
   Pattern *pat = a.pat();
   if (!t || !pat || !delta || k > 7) return;
   if (k == 0) {  // knob 1: the playhead (white line), a beat per click (SHIFT: a grid step)
+    static int accHead = 0;  // one move per 4 clicks, like moving a note
+    accHead += delta;
+    if (std::abs(accHead) < 4) return;
+    const int dd = accHead > 0 ? 1 : -1;
+    accHead = 0;
     const double unit = shift ? GRIDS[a.gridIdx] : PPQ;
     const double len = partLength(*pat, t->id);
     double pos = a.audio.position();
-    pos = std::clamp((std::round(pos / unit) + delta) * unit, 0.0, std::max(0.0, len - unit));
+    pos = std::clamp((std::round(pos / unit) + dd) * unit, 0.0, std::max(0.0, len - unit));
     a.audio.setPosition(pos);
     a.say("Playhead " + formatPosition(pos));
     return;
