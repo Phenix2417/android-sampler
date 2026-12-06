@@ -62,7 +62,8 @@ void drawRoll(App &a, int x, int y, int w, int h) {
   gfx::clip(x, gy, w, h - headH);
   const Pattern *playing = nullptr;
   double off = 0;
-  const bool head = a.audio.playing() && patternAt(a.p, a.audio.position(), playing, off) && playing && playing->id == pat->id;
+  // The playhead shows when stopped too (knob 1 moves it), so you see where play starts.
+  const bool head = patternAt(a.p, a.audio.position(), playing, off) && playing && playing->id == pat->id;
   for (int r = 0; r < rows; r++) {
     const int pitch = a.rTop - r;
     if (pitch < 0 || (pads && pitch < PAD_BASE)) break;
@@ -219,8 +220,8 @@ void inputRoll(App &a, Btn b) {
 //  1 move the note left / right (up / down), 2 its length (velocity), 3 scroll a page left / right
 //  (up / down an octave), 4 zoom vertically (horizontally), 5 cursor step, 6 cursor row.
 void rollKnobNames(bool shift, const char *out[8]) {
-  static const char *plain[8] = {"Move note", "Length", "Velocity", "Scroll left/right", "Zoom rows", "Step", "Row", ""};
-  static const char *shifted[8] = {"Note pitch", "Fine length", "Pan", "Scroll up/down", "Zoom steps", "Step", "Row", ""};
+  static const char *plain[8] = {"Playhead (beat)", "Move note", "Length", "Velocity", "Scroll left/right", "Zoom rows", "Step", "Row"};
+  static const char *shifted[8] = {"Playhead (step)", "Note pitch", "Fine length", "Pan", "Scroll up/down", "Zoom steps", "Step", "Row"};
   for (int i = 0; i < 8; i++) out[i] = shift ? shifted[i] : plain[i];
 }
 
@@ -241,7 +242,17 @@ static void sayNote(App &a, bool vel) {
 void rollKnob(App &a, int k, int delta, bool shift) {
   Track *t = a.cur();
   Pattern *pat = a.pat();
-  if (!t || !pat || !delta || k > 6) return;  // knob 8: free
+  if (!t || !pat || !delta || k > 7) return;
+  if (k == 0) {  // knob 1: the playhead (white line), a beat per click (SHIFT: a grid step)
+    const double unit = shift ? GRIDS[a.gridIdx] : PPQ;
+    const double len = partLength(*pat, t->id);
+    double pos = a.audio.position();
+    pos = std::clamp((std::round(pos / unit) + delta) * unit, 0.0, std::max(0.0, len - unit));
+    a.audio.setPosition(pos);
+    a.say("Playhead " + formatPosition(pos));
+    return;
+  }
+  k -= 1;  // the note knobs start at knob 2
   // Knob (and SHIFT) -> job: 1 move / pitch, 2 length / fine, 3 velocity / pan, 4 scroll x / y,
   // 5 zoom rows / steps, 6 step, 7 row.
   static const int JOB[7][2] = {{0, 1}, {2, 3}, {12, 14}, {4, 5}, {6, 7}, {8, 8}, {10, 10}};
@@ -348,4 +359,6 @@ void rollKnobValues(App &a, bool shift, std::string out[8]) {
   out[4] = shift ? std::to_string(a.rCols) + " steps" : std::to_string(a.rRowH) + " px rows";
   out[5] = std::to_string(a.rStep + 1) + " / " + std::to_string(cells);
   out[6] = hasPads(t->type) ? padName(a.rRow - PAD_BASE) : noteName(a.rRow);
+  for (int i = 7; i > 0; i--) out[i] = out[i - 1];  // knob 1 is the playhead
+  out[0] = formatPosition(a.audio.position());
 }
