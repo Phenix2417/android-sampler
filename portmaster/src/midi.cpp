@@ -563,8 +563,31 @@ int padBank = 0;        // the MPK's pad bank: 0 A (pads 1-8), 1 B (9-16), from 
 int panel = 0;
 int lastKnob = -1;      // knob panel: the knob turned last (highlighted; the wheel press resets it)          // on screen: 1 pad shortcuts (SHIFT + BANK <), 2 knobs (SHIFT + BANK >)
 std::set<int> shiftNotes;  // pads pressed as shortcuts (their release is ignored)
-const char *SHIFT_NAMES[16] = {"Update",    "Save", "Click", "Count-in",  "‹ Pattern", "Pattern ›",  "‹ Track", "Track ›",
-                               "Show bars", "Mute", "Solo",  "Snap 1/16", "Tracks",    "Piano roll", "Pads",    "Mixer"};
+// The pad panel's 4 banks of 8 (turn the wheel while BANK - is held), and the knob panel's 4 banks.
+const char *BANK_NAMES[4] = {"Project", "Track", "Edit", "Go"};
+const char *SHIFT_NAMES[32] = {
+    "Update", "Save", "Click", "Count-in", "‹ Pattern", "Pattern ›", "‹ Track", "Track ›",
+    "Show bars", "Mute", "Solo", "Snap 1/16", "Tracks", "Piano roll", "Pads", "Mixer",
+    "Undo", "Redo", "Song loop", "Song / Pat", "New pattern", "Copy pattern", "Track menu", "To start",
+    "Sound", "Song", "Project", "Play / stop", "Record", "Tap tempo", "Sounds online", "Duplicate track"};
+const char *KNOB_BANKS[4] = {"Mix", "Arpeggiator", "Effects", "Synth"};
+// Synth bank: these synth parameters (osc mix, cutoff, resonance, env amount, amp A D S R).
+const int SYNTH_KNOBS[8] = {4, 5, 6, 7, 12, 13, 14, 15};
+std::string synthText(int i, float v) {
+  const SynthParamDef &d = SYNTH_PARAMS[i];
+  char b[24];
+  switch (d.kind) {
+    case 4: std::snprintf(b, sizeof b, "%.0f/%.0f", (1 - v) * 100, v * 100); break;
+    case 5: std::snprintf(b, sizeof b, v >= 1000 ? "%.1f kHz" : "%.0f Hz", v >= 1000 ? v / 1000 : v); break;
+    case 6: std::snprintf(b, sizeof b, "%.0f%%", v * 100); break;
+    case 7: std::snprintf(b, sizeof b, "%.1f oct", v); break;
+    case 8: std::snprintf(b, sizeof b, v < 1 ? "%.0f ms" : "%.2f s", v < 1 ? v * 1000 : v); break;
+    default: std::snprintf(b, sizeof b, "%.2f", v);
+  }
+  return b;
+}
+int padPage = 0, knobPage = 0;  // the bank each panel shows
+int lastPad = -1;               // pad panel: the shortcut pressed last (highlighted)
 }  // namespace
 
 bool midiShift() { return panel == 1; }
@@ -572,8 +595,8 @@ bool midiShift() { return panel == 1; }
 // Shortcut colours by row, unlike the drum pads' rainbow: 1-4 app (amber), 5-8 move (cyan),
 // 9-12 track (violet), 13-16 pages (green).
 static std::string shortcutColor(int pad) {
-  static const char *rows[4] = {"#F5A524", "#22C3E6", "#A66BFF", "#3DDC84"};
-  return rows[std::clamp(pad / 4, 0, 3)];
+  static const char *banks[4] = {"#F5A524", "#22C3E6", "#A66BFF", "#3DDC84"};  // amber, cyan, violet, green
+  return banks[std::clamp(pad / 8, 0, 3)];
 }
 
 static void shiftPad(App &a, int k) {
@@ -627,6 +650,67 @@ static void shiftPad(App &a, int k) {
     case 13: a.page = PRoll; break;
     case 14: a.page = PPads; break;
     case 15: a.page = PMixer; break;
+    case 16: a.doUndo(); break;
+    case 17: a.doRedo(); break;
+    case 18:
+      a.edit([](Project &q) { q.loopOn = !q.loopOn; });
+      a.say(std::string("Song loop ") + (a.p.loopOn ? "on" : "off"));
+      break;
+    case 19:
+      a.edit([](Project &q) { q.songMode = !q.songMode; });
+      a.say(a.p.songMode ? "Song mode" : "Pattern mode");
+      break;
+    case 20: case 21: {
+      const std::string from = a.p.activePattern;
+      a.edit([&](Project &q) {
+        const Pattern *src = nullptr;
+        size_t at = q.patterns.size();
+        for (size_t i = 0; i < q.patterns.size(); i++)
+          if (q.patterns[i].id == from) src = &q.patterns[i], at = i + 1;
+        Pattern x = newPattern(q, k == 21 ? src : nullptr);
+        q.patterns.insert(q.patterns.begin() + std::min(at, q.patterns.size()), x);
+        q.activePattern = x.id;
+      });
+      a.say((k == 21 ? "Copied to " : "New: ") + a.pat()->name);
+      break;
+    }
+    case 22: a.quickMenu(); panel = 0; break;
+    case 23: a.audio.setPosition(0); a.say("To the start"); break;
+    case 24: a.page = PSound; break;
+    case 25: a.page = PSong; break;
+    case 26: a.page = PProject; break;
+    case 27: a.togglePlay(); break;
+    case 28: a.toggleRecord(); break;
+    case 29: a.tapTempo(); break;
+    case 30: openCloud(a); panel = 0; break;
+    case 31:  // as the track menu's "Duplicate track"
+      if (!a.cur()) break;
+      if (a.p.tracks.size() >= (size_t)MAX_TRACKS) { a.say("16 tracks at most"); break; }
+      a.edit([&](Project &q) {
+        Track src = q.tracks[a.track];
+        Track nt = newTrack(q, src.type);
+        const std::string id = nt.id;
+        const int slot = nt.slot;
+        nt = src;
+        nt.id = id, nt.slot = slot, nt.name = src.name + " copy";
+        for (auto &pt : q.patterns)
+          if (pt.notes.count(src.id)) pt.notes[id] = pt.notes[src.id];
+        q.tracks.insert(q.tracks.begin() + a.track + 1, nt);
+      });
+      a.selectTrack(a.track + 1);
+      a.say("Duplicated: " + a.cur()->name);
+      break;
+  }
+}
+
+// The panels' 4 banks, as tabs (the wheel turns through them).
+static void drawBankTabs(int x, int y, int w, const char *const *names, int cur, bool padColours) {
+  const int tw = w / 4;
+  for (int i = 0; i < 4; i++) {
+    const bool on = i == cur;
+    const Color c = padColours ? hex(shortcutColor(i * 8)) : C::accent;
+    gfx::round(x + i * tw + 3, y, tw - 6, 28, 8, on ? mix(C::panel, c, 0.45f) : C::panel);
+    gfx::text(x + i * tw + tw / 2, y + 14, std::to_string(i + 1) + " " + names[i], 13, on ? C::text : C::dim, TCenter, on, tw - 12);
   }
 }
 
@@ -636,6 +720,7 @@ static void drawKnobHelp(const App &a, int W, int H) {
   const Track *t = a.p.tracks.empty() ? nullptr : &a.p.tracks[std::clamp(a.track, 0, (int)a.p.tracks.size() - 1)];
   const Keys k = t ? t->keys : Keys{};
   const bool arp = mpkShift;  // SHIFT: what's printed under the knobs (the arpeggiator)
+  const int bank = arp ? 1 : knobPage;
   auto pct = [](float v) { return std::to_string((int)std::round(v * 100)) + "%"; };
   std::string mixVals[8];
   if (t) {
@@ -654,16 +739,38 @@ static void drawKnobHelp(const App &a, int W, int H) {
                                std::to_string(k.arpOct) + (k.arpOct > 1 ? " oct" : " oct"), k.arpLatch ? "On" : "Off", k.arpSync ? "On" : "Off",
                                std::to_string(k.arpGate) + "%", std::to_string((int)std::round(a.p.bpm))};
   static const char *arpNames[8] = {"Division", "Swing", "Mode", "Oct", "Latch", "Sync", "Gate", "BPM"};
-  const char *const *names = arp ? arpNames : mixNames;
-  const std::string *vals = arp ? arpVals : mixVals;
+  // Effects and Synth banks.
+  static const char *fxNames[8] = {"Filter type", "Cutoff", "Resonance", "Delay time", "Feedback", "Delay mix", "Reverb size", "Reverb mix"};
+  std::string fxVals[8];
+  if (t) {
+    static const char *FT[3] = {"Low-pass", "High-pass", "Band-pass"};
+    fxVals[0] = t->fx.filterOn ? FT[std::clamp(t->fx.filterType, 0, 2)] : "Off";
+    fxVals[1] = std::to_string((int)t->fx.cutoff) + " Hz";
+    fxVals[2] = pct(t->fx.resonance);
+    char b[16];
+    std::snprintf(b, sizeof b, "%g beat", t->fx.delayBeats);
+    fxVals[3] = b;
+    fxVals[4] = pct(t->fx.delayFeedback);
+    fxVals[5] = t->fx.delayOn ? pct(t->fx.delayMix) : "Off";
+    fxVals[6] = pct(t->fx.reverbSize);
+    fxVals[7] = t->fx.reverbOn ? pct(t->fx.reverbMix) : "Off";
+  }
+  static const char *synNames[8] = {"Osc mix", "Cutoff", "Resonance", "Env amount", "Attack", "Decay", "Sustain", "Release"};
+  std::string synVals[8];
+  for (int i = 0; i < 8; i++) synVals[i] = "-";
+  if (t && t->type == TrackType::Synth && t->synth.size() >= SYNTH_PARAMS.size())
+    for (int i = 0; i < 8; i++) synVals[i] = synthText(SYNTH_KNOBS[i], t->synth[SYNTH_KNOBS[i]]);
+  const char *const *allNames[4] = {mixNames, arpNames, fxNames, synNames};
+  const std::string *allVals[4] = {mixVals, arpVals, fxVals, synVals};
+  const char *const *names = allNames[bank];
+  const std::string *vals = allVals[bank];
   const int cw = std::min(170, (W - 60) / 4), ch = std::min(78, (H - 260) / 2), head = 46, bh = 44;
   const int ph = head + ch * 2 + bh + 22;
   const int x0 = (W - cw * 4) / 2, y0 = H - ph;
   gfx::round(0, y0, W, ph, 18, C::raised);
   gfx::rect(0, y0 + 18, W, ph - 18, C::raised);
-  gfx::text(x0 + 4, y0 + 26, "Knobs  (hold BANK +, wheel press resets)", 18, C::text, TLeft, true);
-  const std::string what = arp ? "Arpeggiator" : "Mix  (SHIFT: arpeggiator)";
-  gfx::text(x0 + cw * 4 - 4, y0 + 26, t && arp ? what + ": " + t->name : t ? t->name + " - " + what : what, 13, C::dim, TRight, false, cw * 3);
+  gfx::text(x0 + 4, y0 + 26, "Knobs", 18, C::text, TLeft, true);
+  drawBankTabs(x0 + 70, y0 + 12, cw * 4 - 74, KNOB_BANKS, bank, false);
   for (int i = 0; i < 8; i++) {  // as on the MPK: knobs 1-4 on top, 5-8 below
     const int x = x0 + (i % 4) * cw, y = y0 + head + (i / 4) * ch;
     gfx::round(x + 4, y + 4, cw - 8, ch - 8, 10, C::panel);
@@ -703,15 +810,16 @@ void drawShiftHelp(const App &a, int W, int H) {
   const int x0 = (W - cw * 4) / 2, y0 = H - ph;
   gfx::round(0, y0, W, ph, 18, C::raised);
   gfx::rect(0, y0 + 18, W, ph - 18, C::raised);
-  gfx::text(x0 + 4, y0 + 26, "Pad shortcuts  (hold BANK -)", 18, C::text, TLeft, true);
-  gfx::text(x0 + cw * 4 - 4, y0 + 26, padBank ? "Bank B  (A/B switches)" : "Bank A  (A/B switches)", 13, C::dim, TRight);
-  // The MPK's 8 pads: the bank it's on (1-4 bottom row, 5-8 top, as on the MPK).
-  for (int pad = padBank * 8; pad < padBank * 8 + 8; pad++) {
+  gfx::text(x0 + 4, y0 + 26, "Pads", 18, C::text, TLeft, true);
+  drawBankTabs(x0 + 70, y0 + 12, cw * 4 - 74, BANK_NAMES, padPage, true);
+  // The MPK's 8 pads (1-4 bottom row, 5-8 top, as on the MPK) in the bank picked with the wheel.
+  for (int pad = padPage * 8; pad < padPage * 8 + 8; pad++) {
     const int i = pad % 8;
     const int x = x0 + (i % 4) * cw, y = y0 + head + (1 - i / 4) * ch;
     const Color pc = mix(C::panel, hex(shortcutColor(pad)), 0.22f);
     gfx::round(x + 4, y + 4, cw - 8, ch - 8, 10, pc);
-    gfx::text(x + 14, y + 18, std::to_string(pad + 1), 12, C::dim, TLeft, true);
+    if (pad == lastPad) gfx::roundFrame(x + 4, y + 4, cw - 8, ch - 8, 10, C::accent, 3);  // pressed last
+    gfx::text(x + 14, y + 18, std::to_string(i + 1), 12, C::dim, TLeft, true);
     gfx::text(x + cw / 2, y + ch / 2 + 6, SHIFT_NAMES[pad], fs, C::text, TCenter, true, cw - 16);
   }
   // The 5 buttons under the pads, with their functions while BANK - is held.
@@ -760,9 +868,72 @@ static void mixKnob(App &a, int k, float v, int delta) {
   a.say(k == 7 ? "Tempo " + std::to_string((int)std::round(a.p.bpm)) + " BPM" : std::string(what[k]) + " " + std::to_string(int(v * 100)) + "%");
 }
 
+// Effects bank: filter type, cutoff, resonance, delay time / feedback / mix, reverb size / mix.
+static void fxKnob(App &a, int k, int delta) {
+  if (!a.cur() || !delta) return;
+  const int ti = a.track;
+  static int acc[8] = {0};
+  int step = 0;
+  if (k == 0 || k == 3) {  // list-like: one step per few clicks
+    acc[k] += delta;
+    if (std::abs(acc[k]) < 3) return;
+    step = acc[k] > 0 ? 1 : -1, acc[k] = 0;
+  }
+  static const float BEATS[6] = {0.25f, 0.5f, 0.75f, 1, 1.5f, 2};
+  std::string msg;
+  a.edit([&](Project &q) {
+    Fx &f = q.tracks[ti].fx;
+    auto lin = [&](float &x, float lo, float hi) { x = std::clamp(x + delta * 0.01f * (hi - lo), lo, hi); };
+    switch (k) {
+      case 0: {  // off, low-pass, high-pass, band-pass
+        int v = f.filterOn ? f.filterType + 1 : 0;
+        v = std::clamp(v + step, 0, 3);
+        f.filterOn = v > 0;
+        if (v) f.filterType = v - 1;
+        static const char *FT[4] = {"Filter off", "Low-pass", "High-pass", "Band-pass"};
+        msg = FT[v];
+        break;
+      }
+      case 1: f.filterOn = true, f.cutoff = std::clamp(f.cutoff * std::pow(2.0f, delta / 12.0f), 40.0f, 18000.0f);
+        msg = "Cutoff " + std::to_string((int)f.cutoff) + " Hz"; break;
+      case 2: lin(f.resonance, 0, 1); msg = "Resonance " + std::to_string((int)std::round(f.resonance * 100)) + "%"; break;
+      case 3: {
+        int i = 0;
+        for (int j = 0; j < 6; j++) if (std::abs(BEATS[j] - f.delayBeats) < std::abs(BEATS[i] - f.delayBeats)) i = j;
+        f.delayBeats = BEATS[std::clamp(i + step, 0, 5)];
+        char b[24]; std::snprintf(b, sizeof b, "Delay %g beat", f.delayBeats); msg = b;
+        break;
+      }
+      case 4: lin(f.delayFeedback, 0, 0.95f); f.delayOn = true; msg = "Feedback " + std::to_string((int)std::round(f.delayFeedback * 100)) + "%"; break;
+      case 5: lin(f.delayMix, 0, 1); f.delayOn = f.delayMix > 0.02f; msg = "Delay mix " + std::to_string((int)std::round(f.delayMix * 100)) + "%"; break;
+      case 6: lin(f.reverbSize, 0, 1); f.reverbOn = true; msg = "Reverb size " + std::to_string((int)std::round(f.reverbSize * 100)) + "%"; break;
+      case 7: lin(f.reverbMix, 0, 1); f.reverbOn = f.reverbMix > 0.02f; msg = "Reverb mix " + std::to_string((int)std::round(f.reverbMix * 100)) + "%"; break;
+    }
+  }, "midifx" + std::to_string(k));
+  a.say(msg);
+}
+
+// Synth bank: osc mix, cutoff, resonance, env amount, amp attack / decay / sustain / release.
+static void synthKnob(App &a, int k, int delta) {
+  if (!a.cur() || !delta) return;
+  const int ti = a.track;
+  if (a.p.tracks[ti].type != TrackType::Synth || a.p.tracks[ti].synth.size() < SYNTH_PARAMS.size()) return a.say("Synth knobs: pick a synth track");
+  const int i = SYNTH_KNOBS[k];
+  const SynthParamDef &d = SYNTH_PARAMS[i];
+  a.edit([&](Project &q) {
+    float &x = q.tracks[ti].synth[i];
+    if (d.log) x = std::clamp(x * std::pow(d.max / d.min, delta / 100.0f), d.min, d.max);
+    else x = std::clamp(x + delta * (d.max - d.min) / 100.0f, d.min, d.max);
+  }, "syn" + std::to_string(i));
+  a.say(std::string(d.label) + " " + synthText(i, a.p.tracks[ti].synth[i]));
+}
+
 static void knob(App &a, int k, float v, int delta) {
   if (panel == 2) lastKnob = k;
-  if (mpkShift) arpKnob(a, k, v, delta);
+  const int bank = mpkShift ? 1 : knobPage;  // the bank picked on the knob panel (SHIFT: arpeggiator)
+  if (bank == 1) arpKnob(a, k, v, delta);
+  else if (bank == 2) fxKnob(a, k, delta);
+  else if (bank == 3) synthKnob(a, k, delta);
   else mixKnob(a, k, v, delta);
 }
 
@@ -770,7 +941,28 @@ static void knob(App &a, int k, float v, int delta) {
 static void resetKnob(App &a, int k) {
   if (!a.cur() || k < 0) return;
   const int ti = a.track;
-  const bool arp = mpkShift;
+  const int bank = mpkShift ? 1 : knobPage;
+  const bool arp = bank == 1;
+  if (bank == 2 || bank == 3) {
+    if (bank == 3 && (a.p.tracks[ti].type != TrackType::Synth || a.p.tracks[ti].synth.size() < SYNTH_PARAMS.size())) return;
+    a.edit([&](Project &q) {
+      Track &t = q.tracks[ti];
+      const Fx df;
+      if (bank == 3) { t.synth[SYNTH_KNOBS[k]] = SYNTH_PRESETS[0].values[SYNTH_KNOBS[k]]; return; }
+      switch (k) {
+        case 0: t.fx.filterOn = df.filterOn, t.fx.filterType = df.filterType; break;
+        case 1: t.fx.cutoff = df.cutoff; break;
+        case 2: t.fx.resonance = df.resonance; break;
+        case 3: t.fx.delayBeats = df.delayBeats; break;
+        case 4: t.fx.delayFeedback = df.delayFeedback; break;
+        case 5: t.fx.delayOn = df.delayOn, t.fx.delayMix = df.delayMix; break;
+        case 6: t.fx.reverbSize = df.reverbSize; break;
+        case 7: t.fx.reverbOn = df.reverbOn, t.fx.reverbMix = df.reverbMix; break;
+      }
+    }, "midireset" + std::to_string(bank * 8 + k));
+    static const char *fxWhat[8] = {"Filter type", "Cutoff", "Resonance", "Delay time", "Feedback", "Delay mix", "Reverb size", "Reverb mix"};
+    return a.say(std::string(bank == 3 ? SYNTH_PARAMS[SYNTH_KNOBS[k]].label : fxWhat[k]) + " reset");
+  }
   static const char *mixWhat[8] = {"Volume", "Pan", "Filter", "Resonance", "Delay", "Reverb", "Master", "Tempo"};
   static const char *arpWhat[8] = {"Arp division", "Arp swing", "Arp mode", "Arp octaves", "Arp latch", "Arp sync", "Arp gate", "Tempo"};
   a.edit([&](Project &q) {
@@ -811,6 +1003,7 @@ unsigned midiActivity = 0;
 void handleMidi(App &a, Midi &m) {
   if (std::getenv("GB_TEST_SHIFT")) panel = 1;  // tests
   if (const char *k = std::getenv("GB_TEST_KNOBS")) mpkShift = std::string(k) == "arp", panel = 2;
+  if (const char *pg = std::getenv("GB_TEST_BANK")) padPage = knobPage = std::atoi(pg), lastPad = padPage * 8 + 2, lastKnob = 1;
   static std::map<int, std::pair<int, int>> playing;  // (channel<<8 | note) -> (slot, pitch)
   static bool sustain = false;
   static std::vector<std::pair<int, int>> sustained;
@@ -871,7 +1064,18 @@ void handleMidi(App &a, Midi &m) {
         if (e.d2 && mpkShift) {
           panel = 0;
           if (a.virtualButton) a.virtualButton(e.d1 == 80 ? L1 : R1, true), a.virtualButton(e.d1 == 80 ? L1 : R1, false);
-        } else if (e.d2) panel = want, lastKnob = want == 2 ? -1 : lastKnob;  // held: its panel, and the pads / knobs do what it shows
+        } else if (e.d2) {
+          // Opens on the bank that goes with the page on screen.
+          if (want == 1) {
+            padPage = a.page == PTracks ? 1 : a.page == PRoll ? 2 : a.page == PPads || a.page == PSound || a.page == PSong ? 3 : 0;
+            lastPad = -1;
+          } else {
+            const Track *t = a.cur();
+            knobPage = a.page == PSound ? (t && t->type == TrackType::Synth ? 3 : 2) : a.page == PRoll ? 1 : 0;
+            lastKnob = -1;
+          }
+          panel = want;
+        }  // held: its panel, and the pads / knobs do what it shows
         else if (panel == want) panel = 0;  // let go: gone
         continue;
       }
@@ -885,6 +1089,13 @@ void handleMidi(App &a, Midi &m) {
         const int d = e.d2 < 64 ? e.d2 : e.d2 - 128;
         a.edit([d](Project &q) { q.bpm = std::clamp(std::round(q.bpm) + d, 30.0, 300.0); }, "bpm");
         a.say("Tempo " + std::to_string((int)std::round(a.p.bpm)) + " BPM");
+        continue;
+      }
+      if (e.d1 == 14 && panel && e.d2) {  // a panel open: the wheel picks its bank (4 each)
+        const int d = e.d2 < 64 ? 1 : -1;
+        int &pg = panel == 1 ? padPage : knobPage;
+        pg = (pg + d + 4) % 4;
+        if (panel == 1) lastPad = -1; else lastKnob = -1;
         continue;
       }
       if (e.d1 == 14) {
@@ -931,7 +1142,8 @@ void handleMidi(App &a, Midi &m) {
     }
     if (hi == 0x90 && e.d2 > 0 && ch == 9 && e.d1 >= 36 && e.d1 <= 51) padBank = e.d1 >= 44;  // a pad tells its bank
     if (hi == 0x90 && e.d2 > 0 && panel == 1 && ch == 9 && e.d1 >= 36 && e.d1 <= 51) {
-      shiftPad(a, e.d1 - 36);  // the shortcut panel open + pad: a shortcut, not a note
+      lastPad = padPage * 8 + (e.d1 - 36) % 8;
+      shiftPad(a, lastPad);  // the shortcut panel open + pad: a shortcut, not a note
       fnUsed = true;
       shiftNotes.insert((ch << 8) | e.d1);
       continue;
@@ -1035,10 +1247,12 @@ void updatePadLights(App &a, Midi &m) {
     m.setScreen(ascii(track.empty() ? "Groovebox" : track), bpm, ascii(msg.empty() ? " " : msg), colour);
   }
   int state[16] = {0};
-  if (panel == 1) {  // wheel held or panel open: every pad is a shortcut (Update green when one is waiting)
-    // Each pad in its colour on the on-screen panel; Update at full brightness when one is waiting.
-    for (int i = 0; i < 16; i++) state[i] = 3 << 8 | paletteIndex(shortcutColor(i));
-    if (a.upd.available > buildNumber()) state[0] = 6 << 8 | paletteIndex(shortcutColor(0));
+  if (panel == 1) {  // pad panel open: every pad is a shortcut of the bank shown, in its colour
+    for (int i = 0; i < 16; i++) {
+      const int sc = padPage * 8 + i % 8;
+      state[i] = (sc == lastPad ? 6 : 3) << 8 | paletteIndex(shortcutColor(sc));  // pressed last: brightest
+    }
+    if (padPage == 0 && a.upd.available > buildNumber()) state[0] = state[8] = 6 << 8 | paletteIndex(shortcutColor(0));
     m.setPads(state);
     return;
   }
