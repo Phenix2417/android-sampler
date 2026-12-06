@@ -598,8 +598,10 @@ bool midiShift() { return panel == 1; }
 // Shortcut colours by row, unlike the drum pads' rainbow: 1-4 app (amber), 5-8 move (cyan),
 // 9-12 track (violet), 13-16 pages (green).
 static std::string shortcutColor(int pad) {
-  static const char *banks[4] = {"#F5A524", "#22C3E6", "#A66BFF", "#3DDC84"};  // amber, cyan, violet, green
-  return banks[std::clamp(pad / 8, 0, 3)];
+  // Every shortcut pad its own colour, from a palette and order unlike the drum pads' (each bank
+  // starts further along it, so the banks look different too).
+  static const char *pal[8] = {"#14B8A6", "#EC4899", "#84CC16", "#F59E0B", "#38BDF8", "#FB7185", "#34D399", "#A78BFA"};
+  return pal[(pad % 8 + (pad / 8) * 3) % 8];
 }
 
 static void shiftPad(App &a, int k) {
@@ -711,7 +713,8 @@ static void drawBankTabs(int x, int y, int w, const char *const *names, int cur,
   const int tw = w / 4;
   for (int i = 0; i < 4; i++) {
     const bool on = i == cur;
-    const Color c = padColours ? hex(shortcutColor(i * 8)) : C::accent;
+    static const char *bankCol[4] = {"#F59E0B", "#38BDF8", "#A78BFA", "#34D399"};
+    const Color c = padColours ? hex(bankCol[i]) : C::accent;
     gfx::round(x + i * tw + 3, y, tw - 6, 28, 8, on ? mix(C::panel, c, 0.45f) : C::panel);
     gfx::text(x + i * tw + tw / 2, y + 14, std::to_string(i + 1) + " " + names[i], 13, on ? C::text : C::dim, TCenter, on, tw - 12);
   }
