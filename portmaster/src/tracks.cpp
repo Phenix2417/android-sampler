@@ -39,6 +39,19 @@ void drawTracks(App &a, int x, int y, int w, int h) {
   const int steps = (int)std::ceil(pat->length / step);
   a.tStep = std::clamp(a.tStep, 0, steps - 1);
   const int visible = 16;
+
+  const Pattern *playing = nullptr;
+  double off = 0;
+  const bool showHead = a.audio.playing() && patternAt(a.p, a.audio.position(), playing, off) && playing && playing->id == pat->id;
+  const int playStep = showHead ? int(off / step) : -1;
+  // While playing, the grid follows the playhead to each new bar (the cursor keeps its place in
+  // the bar); in between you can still move to another bar.
+  {
+    static int lastBar = -1;
+    const int bar = playStep >= 0 ? playStep / visible : -1;
+    if (bar >= 0 && bar != lastBar) a.tStep = std::min(bar * visible + a.tStep % visible, steps - 1);
+    lastBar = bar;
+  }
   a.tScroll = (a.tStep / visible) * visible;
   const int gx = x + nameW + 8, gw = w - nameW - 20;
   const int cw = gw / visible;
@@ -53,11 +66,6 @@ void drawTracks(App &a, int x, int y, int w, int h) {
     if (s >= steps) break;
     gfx::text(gx + i * cw + cw / 2, y + headH - 8, i % 4 == 0 ? std::to_string(s / 4 % 4 + 1) : "·", 12, i % 4 == 0 ? C::dim : C::line, TCenter);
   }
-
-  const Pattern *playing = nullptr;
-  double off = 0;
-  const bool showHead = a.audio.playing() && patternAt(a.p, a.audio.position(), playing, off) && playing && playing->id == pat->id;
-  const int playStep = showHead ? int(off / step) : -1;
 
   // Display rows: one per track, and for an expanded track (SELECT + L3) one more per extra bar
   // of its part, attached under it. The cursor's row is the selected track's (its bar, when expanded).
@@ -151,6 +159,16 @@ void drawTracks(App &a, int x, int y, int w, int h) {
       if (sel && s == a.tStep && (!exp || dr.bar == a.tStep / 16)) gfx::roundFrame(cx, ry + 3, cw, rh - 6, 6, C::accent, 3);
     }
     ry += rh;
+  }
+  // Playhead: a white marker on the measure scale, with a thin line down through the steps.
+  if (showHead) {
+    const double pos = off / step - a.tScroll;
+    if (pos >= 0 && pos < visible) {
+      const int px = gx + int(pos * cw);
+      const int ty = y + headH - 20;
+      for (int k = 0; k < 8; k++) gfx::rect(px - 7 + k, ty + k, 15 - 2 * k, 1, C::white);  // ▼
+      gfx::rect(px - 1, ty + 8, 2, ry - ty - 8, alpha(C::white, 200));
+    }
   }
   // Footer: what A adds on the selected track.
   if (Track *t = a.cur()) {
