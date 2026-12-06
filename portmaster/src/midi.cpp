@@ -652,13 +652,17 @@ static void knob(App &a, int k, float v, int delta) {
   else mixKnob(a, k, v, delta);
 }
 
+unsigned midiActivity = 0;
+
 void handleMidi(App &a, Midi &m) {
   if (std::getenv("GB_TEST_SHIFT")) mpkFn = true;  // tests
   if (std::getenv("GB_TEST_KNOBS")) mpkShift = true;
   static std::map<int, std::pair<int, int>> playing;  // (channel<<8 | note) -> (slot, pitch)
   static bool sustain = false;
   static std::vector<std::pair<int, int>> sustained;
-  for (const MidiEvent &e : m.take()) {
+  const std::vector<MidiEvent> events = m.take();
+  if (!events.empty()) midiActivity = SDL_GetTicks();
+  for (const MidiEvent &e : events) {
     const int hi = e.status & 0xF0, ch = e.status & 0x0F;
     char msg[80];
     // Transport: MIDI Machine Control from any port, or the MPK mini IV's buttons on its

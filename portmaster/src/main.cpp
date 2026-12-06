@@ -2,6 +2,7 @@
 #include <SDL.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <fcntl.h>
 
 #include <dirent.h>
 #include <ctime>
@@ -623,6 +624,32 @@ static std::string readFile(const std::string &f) {
   return ss.str();
 }
 
+// Knulli's battery saver dims the screen and mutes the sound when nothing reads /dev/input for a
+// while; MIDI comes in through /dev/snd, so the MPK's keys and knobs didn't count. Reading a file
+// of our own there counts as activity: on MIDI (wakes it up) and every 20 s while playing.
+void keepAwake(unsigned midiAt, bool busy) {
+#ifndef __ANDROID__
+  static int fd = -2;
+  static unsigned lastMidi = 0, lastPoke = 0;
+  const unsigned now = SDL_GetTicks();
+  const bool midi = midiAt != lastMidi;
+  lastMidi = midiAt;
+  if (!(midi && now - lastPoke > 800) && !(busy && now - lastPoke > 20000)) return;
+  if (fd == -2) {
+    fd = open("/dev/input/groovebox-midi", O_RDWR | O_CREAT | O_CLOEXEC, 0644);
+    if (fd >= 0) {
+      if (write(fd, "1\n", 2) != 2) {}
+      std::atexit([] { unlink("/dev/input/groovebox-midi"); });
+    }
+  }
+  if (fd < 0) return;
+  char c;
+  if (pread(fd, &c, 1, 0) == 1) lastPoke = now;
+#else
+  (void)midiAt, (void)busy;
+#endif
+}
+
 int main(int argc, char **argv) {
   std::signal(SIGTERM, [](int) { gotSignal = 1; });
   std::signal(SIGINT, [](int) { gotSignal = 1; });
@@ -775,6 +802,7 @@ int main(int argc, char **argv) {
     pollUpdate(app);
     handleMidi(app, midi);
     updatePadLights(app, midi);
+    keepAwake(midiActivity, app.audio.playing() || app.audio.recording());
     if (std::string n = midi.takePadNote(); !n.empty()) app.say(n);
     // Checks again every 30 minutes while Groovebox is open.
     if (!std::getenv("GB_SCRIPT") && !app.upd.busy && SDL_GetTicks() - app.upd.lastCheck > 30u * 60 * 1000) checkUpdate(app, true);
