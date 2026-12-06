@@ -162,7 +162,7 @@ void inputRoll(App &a, Btn b) {
     if (!noteAt(pat->notes[t->id], a.rRow, t0, t0 + g)) return a.say("No note here");
     a.edit([&](Project &q) {
       Note *n = under(q);
-      if (b == Left || b == Right) n->length = std::max(g / 2, n->length + (b == Right ? g : -g));
+      if (b == Left || b == Right) n->length = std::max(g, std::round(n->length / g) * g + (b == Right ? g : -g));  // whole grid steps
       else n->vel = std::clamp(n->vel + (b == Up ? 0.05f : -0.05f), 0.05f, 1.0f);
     }, b == Left || b == Right ? "len" : "vel");
     sayNote(a, b == Up || b == Down);
@@ -275,7 +275,7 @@ void rollKnob(App &a, int k, int delta, bool shift) {
     }
     case 2:
       if (!has) return a.say("No note here");
-      a.edit([&](Project &q) { Note *n = under(q); n->length = std::max(g / 2, n->length + d * g); }, "len");
+      a.edit([&](Project &q) { Note *n = under(q); n->length = std::max(g, std::round(n->length / g) * g + d * g); }, "len");  // whole steps of the current grid
       sayNote(a, false);
       break;
     case 3:
