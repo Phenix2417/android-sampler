@@ -219,8 +219,8 @@ void inputRoll(App &a, Btn b) {
 //  1 move the note left / right (up / down), 2 its length (velocity), 3 scroll a page left / right
 //  (up / down an octave), 4 zoom vertically (horizontally), 5 cursor step, 6 cursor row.
 void rollKnobNames(bool shift, const char *out[8]) {
-  static const char *plain[8] = {"Move note", "Length", "Scroll left/right", "Zoom rows", "Step", "Row", "", ""};
-  static const char *shifted[8] = {"Note pitch", "Velocity", "Scroll up/down", "Zoom steps", "Step", "Row", "", ""};
+  static const char *plain[8] = {"Move note", "Length", "Scroll left/right", "Zoom rows", "Step", "Row", "Velocity", ""};
+  static const char *shifted[8] = {"Note pitch", "Fine length", "Scroll up/down", "Zoom steps", "Step", "Row", "Velocity", ""};
   for (int i = 0; i < 8; i++) out[i] = shift ? shifted[i] : plain[i];
 }
 
@@ -234,18 +234,18 @@ static void sayNote(App &a, bool vel) {
   if (!n) return;
   char b[48];
   if (vel) std::snprintf(b, sizeof b, "Velocity %d (%d%%)", (int)std::lround(n->vel * 127), (int)std::lround(n->vel * 100));
-  else std::snprintf(b, sizeof b, "Length %g step%s (%s)", n->length / g, n->length / g == 1 ? "" : "s", GRID_NAMES[a.gridIdx]);
+  else std::snprintf(b, sizeof b, "Length %.3g step%s (%s)", n->length / g, n->length / g == 1 ? "" : "s", GRID_NAMES[a.gridIdx]);
   a.say(b);
 }
 
 void rollKnob(App &a, int k, int delta, bool shift) {
   Track *t = a.cur();
   Pattern *pat = a.pat();
-  if (!t || !pat || !delta || k > 5) return;
+  if (!t || !pat || !delta || k > 6) return;
   const int job = k * 2 + (shift ? 1 : 0);
   static int acc[16] = {0};
   int d = delta;
-  if (job != 3 && job != 4 && job != 5) {  // one step per 2 clicks (moving a note sideways: 4); velocity and scrolling are smooth
+  if (job != 3 && job != 4 && job != 5 && job != 12 && job != 13) {  // one step per 2 clicks (moving a note sideways: 4); velocity and scrolling are smooth
     acc[job] += delta;
     if (std::abs(acc[job]) < (job == 0 ? 4 : 2)) return;
     d = acc[job] > 0 ? 1 : -1, acc[job] = 0;
@@ -278,9 +278,14 @@ void rollKnob(App &a, int k, int delta, bool shift) {
       a.edit([&](Project &q) { Note *n = under(q); n->length = std::max(g, std::round(n->length / g) * g + d * g); }, "len");  // whole steps of the current grid
       sayNote(a, false);
       break;
-    case 3:
+    case 3:  // SHIFT + knob 2: fine length, an eighth of a grid step per click
       if (!has) return a.say("No note here");
-      a.edit([&](Project &q) { Note *n = under(q); n->vel = std::clamp(n->vel + d * 0.01f, 0.05f, 1.0f); }, "vel");
+      a.edit([&](Project &q) { Note *n = under(q); n->length = std::max(g / 8, n->length + d * g / 8); }, "len");
+      sayNote(a, false);
+      break;
+    case 12: case 13:  // knob 7: velocity, 1 of 127 per click
+      if (!has) return a.say("No note here");
+      a.edit([&](Project &q) { Note *n = under(q); n->vel = std::clamp((std::round(n->vel * 127) + d) / 127.0f, 1 / 127.0f, 1.0f); }, "vel");
       sayNote(a, true);
       break;
     case 4: a.rScrollX += d; break;  // scroll the view one step per click (the cursor stays put)
@@ -319,9 +324,9 @@ void rollKnobValues(App &a, bool shift, std::string out[8]) {
   char b[32];
   if (shift) out[0] = n ? noteName(n->pitch) : "No note";
   else out[0] = n ? formatPosition(n->tick) : "No note";
-  if (shift) out[1] = n ? std::to_string((int)std::round(n->vel * 100)) + "%" : "No note";
-  else if (n) std::snprintf(b, sizeof b, "%g steps", n->length / g), out[1] = b;
+  if (n) std::snprintf(b, sizeof b, "%.3g steps", n->length / g), out[1] = b;
   else out[1] = "No note";
+  out[6] = n ? std::to_string((int)std::lround(n->vel * 127)) + " (" + std::to_string((int)std::lround(n->vel * 100)) + "%)" : "No note";
   out[2] = shift ? (hasPads(t->type) ? padName(a.rTop - PAD_BASE) : noteName(a.rTop)) + " at top"
                  : "From step " + std::to_string(a.rScrollX + 1) + " / " + std::to_string(cells);
   out[3] = shift ? std::to_string(a.rCols) + " steps" : std::to_string(a.rRowH) + " px rows";
