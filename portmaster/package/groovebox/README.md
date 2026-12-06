@@ -73,3 +73,5 @@ and X/Y** on the Project page.
 
 Inter font (SIL Open Font License), Material Design Icons (Apache 2.0), dr_libs and
 stb_truetype / stb_vorbis (public domain), nlohmann/json (MIT).
+
+Count-in voice: "Countdown 5-1" by jenni-nexus (freesound_community), trimmed.
