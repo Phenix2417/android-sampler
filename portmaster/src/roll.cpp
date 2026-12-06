@@ -21,15 +21,26 @@ void drawRoll(App &a, int x, int y, int w, int h) {
   const int cols = std::clamp(a.rCols, 4, 64);
   const int cells = std::max(1, (int)std::ceil(partLength(*pat, t->id) / g));
   a.rStep = std::clamp(a.rStep, 0, cells - 1);
-  a.rScrollX = (a.rStep / cols) * cols;
+  // Scrolling like a web page: the view stays where it was scrolled to (knob 3), and moves only
+  // as far as needed to show the cursor when the cursor itself moves.
+  static int lastStep = -1, lastRow = -1, lastCols = -1;
+  const bool stepMoved = a.rStep != lastStep || cols != lastCols, rowMoved = a.rRow != lastRow;
+  if (stepMoved) {
+    if (a.rStep < a.rScrollX) a.rScrollX = a.rStep;
+    if (a.rStep >= a.rScrollX + cols) a.rScrollX = a.rStep - cols + 1;
+  }
+  a.rScrollX = std::clamp(a.rScrollX, 0, std::max(0, cells - cols));
   const int headH = 44, keyW = pads ? 112 : 70, rowH = std::clamp(a.rRowH, 14, 48);
   const int rows = (h - headH) / rowH;
   // The view follows the cursor up and down (pads too, when big rows don't fit all 16).
   const int lo = pads ? PAD_BASE : 0, hi = pads ? PAD_BASE + 15 : 127;
   a.rRow = std::clamp(a.rRow, lo, hi);
-  if (a.rRow > a.rTop) a.rTop = a.rRow;
-  if (a.rRow < a.rTop - rows + 1) a.rTop = a.rRow + rows - 1;
+  if (rowMoved) {
+    if (a.rRow > a.rTop) a.rTop = a.rRow;
+    if (a.rRow < a.rTop - rows + 1) a.rTop = a.rRow + rows - 1;
+  }
   a.rTop = std::clamp(a.rTop, std::min(hi, lo + rows - 1), hi);
+  lastStep = a.rStep, lastRow = a.rRow, lastCols = cols;
   const int gx = x + keyW, cw = (w - keyW - 8) / cols, gw = cw * cols;
   const double t0 = a.rScrollX * g;
 
@@ -98,7 +109,7 @@ void drawRoll(App &a, int x, int y, int w, int h) {
   }
   // Cursor
   const int cr = a.rTop - a.rRow;
-  if (cr >= 0 && cr < rows) gfx::roundFrame(gx + (a.rStep - a.rScrollX) * cw, gy + cr * rowH, cw, rowH - 1, 4, C::accent, 2);
+  if (cr >= 0 && cr < rows && a.rStep >= a.rScrollX && a.rStep < a.rScrollX + cols) gfx::roundFrame(gx + (a.rStep - a.rScrollX) * cw, gy + cr * rowH, cw, rowH - 1, 4, C::accent, 2);
   gfx::noClip();
 }
 
@@ -201,7 +212,7 @@ void inputRoll(App &a, Btn b) {
 //  1 move the note left / right (up / down), 2 its length (velocity), 3 scroll a page left / right
 //  (up / down an octave), 4 zoom vertically (horizontally), 5 cursor step, 6 cursor row.
 void rollKnobNames(bool shift, const char *out[8]) {
-  static const char *plain[8] = {"Move note", "Length", "Scroll", "Zoom rows", "Step", "Row", "", ""};
+  static const char *plain[8] = {"Move note", "Length", "Scroll left/right", "Zoom rows", "Step", "Row", "", ""};
   static const char *shifted[8] = {"Note pitch", "Velocity", "Scroll up/down", "Zoom steps", "Step", "Row", "", ""};
   for (int i = 0; i < 8; i++) out[i] = shift ? shifted[i] : plain[i];
 }
@@ -213,7 +224,7 @@ void rollKnob(App &a, int k, int delta, bool shift) {
   const int job = k * 2 + (shift ? 1 : 0);
   static int acc[16] = {0};
   int d = delta;
-  if (job != 3) {  // one step per 2 clicks; velocity is smooth
+  if (job != 3 && job != 4 && job != 5) {  // one step per 2 clicks; velocity and scrolling are smooth
     acc[job] += delta;
     if (std::abs(acc[job]) < 2) return;
     d = acc[job] > 0 ? 1 : -1, acc[job] = 0;
@@ -249,11 +260,8 @@ void rollKnob(App &a, int k, int delta, bool shift) {
       if (!has) return a.say("No note here");
       a.edit([&](Project &q) { Note *n = under(q); n->vel = std::clamp(n->vel + d * 0.01f, 0.05f, 1.0f); }, "vel");
       break;
-    case 4: a.rStep = std::clamp((a.rStep / a.rCols + d) * a.rCols, 0, cells - 1); break;  // a page
-    case 5:
-      if (pads) return;
-      a.rRow = std::clamp(a.rRow + d * 12, 0, 127), a.rTop = std::clamp(a.rTop + d * 12, 0, 127);  // an octave
-      break;
+    case 4: a.rScrollX += d; break;  // scroll the view one step per click (the cursor stays put)
+    case 5: a.rTop -= d; break;      // turn right: scroll down one row per click
     case 6: a.rRowH = std::clamp(a.rRowH + d * 4, 14, 46); a.say("Row height " + std::to_string(a.rRowH)); break;
     case 7: {
       static const int COLS[4] = {8, 16, 32, 64};
@@ -283,7 +291,8 @@ void rollKnobValues(App &a, bool shift, std::string out[8]) {
   if (shift) out[1] = n ? std::to_string((int)std::round(n->vel * 100)) + "%" : "No note";
   else if (n) std::snprintf(b, sizeof b, "%g steps", n->length / g), out[1] = b;
   else out[1] = "No note";
-  out[2] = shift ? noteName(a.rTop) + " at top" : "Page " + std::to_string(a.rStep / a.rCols + 1) + " / " + std::to_string((cells + a.rCols - 1) / a.rCols);
+  out[2] = shift ? (hasPads(t->type) ? padName(a.rTop - PAD_BASE) : noteName(a.rTop)) + " at top"
+                 : "From step " + std::to_string(a.rScrollX + 1) + " / " + std::to_string(cells);
   out[3] = shift ? std::to_string(a.rCols) + " steps" : std::to_string(a.rRowH) + " px rows";
   out[4] = std::to_string(a.rStep + 1) + " / " + std::to_string(cells);
   out[5] = hasPads(t->type) ? padName(a.rRow - PAD_BASE) : noteName(a.rRow);
