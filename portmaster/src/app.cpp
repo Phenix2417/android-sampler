@@ -191,10 +191,11 @@ void App::togglePlay() {
 
 // Record arm stays on until REC is pressed again (stopping keeps it armed, like the MPK's light).
 void App::toggleRecord() {
-  if (audio.recording()) {  // REC while recording: stop and disarm
-    togglePlay();
+  if (audio.recording()) {  // REC while recording: the recording ends and disarms; playback goes on
+    pollRecording(true);
+    edit([&](Project &q) { audio.stopRecording(q, true); }, "recording");
     recArmed = false;
-    return say("Record off");
+    return say("Record off (still playing)");
   }
   if (countLeft > 0) {  // REC during the count-in: cancel and disarm
     countLeft = 0, recArmed = false;

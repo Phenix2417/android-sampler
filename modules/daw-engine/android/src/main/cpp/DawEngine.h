@@ -139,7 +139,7 @@ public:
     static constexpr int kSourceNone = 0, kSourceMic = 1, kSourceExternal = 2;
     bool startRecording(int source);
     void writeCapture(const float *stereo, int frames);  // any single producer thread
-    RecordResult stopRecording();
+    RecordResult stopRecording(bool keepPlaying = false);  // keepPlaying: the transport runs on
     std::vector<RecordedNote> takeRecordedNotes();
 
     // ---- audio assets (audio clips) ----

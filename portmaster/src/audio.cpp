@@ -450,10 +450,10 @@ std::vector<Audio::RecEvent> Audio::takeRecorded() {
   return out;
 }
 
-void Audio::stopRecording(Project &p) {
+void Audio::stopRecording(Project &p, bool keepPlaying) {
   auto &e = DawEngine::instance();
   const double endTick = e.transport().tick;
-  auto res = e.stopRecording();
+  auto res = e.stopRecording(keepPlaying);
   auto notes = e.takeRecordedNotes();
   struct Rec { int pitch; float vel; double on, off; };
   std::map<int, std::vector<Rec>> bySlot;

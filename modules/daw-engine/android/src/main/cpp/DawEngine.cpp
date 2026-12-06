@@ -461,8 +461,8 @@ bool DawEngine::startRecording(int source) {
     return push(make(Cmd::StartRecord, 0, recordAudio ? 1 : 0));
 }
 
-RecordResult DawEngine::stopRecording() {
-    push(make(Cmd::StopRecord));
+RecordResult DawEngine::stopRecording(bool keepPlaying) {
+    push(make(Cmd::StopRecord, 0, keepPlaying ? 1 : 0));
     // Wait (briefly) for the audio thread to take the command.
     for (int i = 0; i < 100 && recording_.load(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
     capturing_ = false;
@@ -604,6 +604,7 @@ void DawEngine::handle(const Command &c) {
         case Cmd::StopRecord:
             capturing_ = false;
             recording_ = false;
+            if (c.a) break;  // keep playing (only the recording ends)
             playing_ = false;
             for (int s = 0; s < kMaxTracks; ++s) {
                 seqNotes_[s].reset();
