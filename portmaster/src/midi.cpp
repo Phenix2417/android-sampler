@@ -31,6 +31,7 @@ std::atomic<bool> running{false};
 std::thread reader;
 int wantPads[16] = {0};
 bool padsChanged = true;
+int wantPlay = 0, wantRec = 0;  // MPK PLAY / REC button lights: (state << 8) | on (under mu)
 double wantBpm = 120;  // the app's tempo, for MIDI clock (under mu)
 std::string wantScreen[3];  // the MPK's 3 screen lines (under mu)
 int wantScreenColour = 0;   // palette colour of its first line (the track's)
@@ -62,6 +63,7 @@ struct Out {
   double bpmSeen = 0;
   unsigned ownedAt = 0;  // when we last claimed its screen
   int screenSent = -1;   // screenGen last drawn
+  int playSent = -1, recSent = -1;  // button lights last sent
 };
 std::map<std::string, bool> screenLost;  // device path -> the MPK took its screen back (reader thread)
 std::map<std::string, int> mpkMode;  // device path -> mode reported on its input (reader thread)
@@ -105,6 +107,7 @@ void padsHello(int fd) {
 
 void padsGoodbye(int fd) {
   for (int i = 0; i < 16; i++) put(fd, {0x90, (unsigned char)(36 + i), 0});
+  put(fd, {0x96, 76, 0}), put(fd, {0x96, 77, 0});  // PLAY / REC lights off
   put(fd, akai(0x2E, {0x00}));  // pads play on the normal MIDI port again
 }
 
@@ -379,10 +382,17 @@ void loop() {
             }
           }
         }
+        // PLAY / REC lights (note on: channel = solid / blink, velocity = on / off).
+        if (o.ready) {
+          int play, rec;
+          { std::lock_guard<std::mutex> l(mu); play = wantPlay, rec = wantRec; }
+          if (play != o.playSent) o.playSent = play, put(o.fd, {(unsigned char)(0x90 | (play >> 8)), 76, (unsigned char)(play & 1 ? 0x7F : 0)});
+          if (rec != o.recSent) o.recSent = rec, put(o.fd, {(unsigned char)(0x90 | (rec >> 8)), 77, (unsigned char)(rec & 1 ? 0x7F : 0)});
+        }
         if (!o.ready) {
           if (SDL_GetTicks() - o.startedAt < 400) continue;
           o.ready = true;
-          o.ownedAt = 0, o.screenSent = -1;
+          o.ownedAt = 0, o.screenSent = -1, o.playSent = o.recSent = -1;
           o.bpmSent = 0;  // padsHello already sent it; send once more now it listens
           std::fill(o.sent, o.sent + 16, -1);
         } else if (!changed) continue;
@@ -431,6 +441,13 @@ std::string Midi::takePadNote() {
   std::string s;
   s.swap(padNote);
   return s;
+}
+
+void Midi::setTransport(bool playing, bool recording, bool armed) {
+  constexpr int SOLID = 6, DIM = 0, BLINK = 14;  // Bitwig's MPK states: 100%, 10%, blink every 1/4
+  std::lock_guard<std::mutex> l(mu);
+  wantPlay = playing ? (SOLID << 8 | 1) : (DIM << 8 | 1);
+  wantRec = recording ? (BLINK << 8 | 1) : armed ? (SOLID << 8 | 1) : (DIM << 8 | 1);
 }
 
 void Midi::setTempo(double bpm) {
@@ -961,6 +978,7 @@ static std::string ascii(const std::string &s) {
 
 void updatePadLights(App &a, Midi &m) {
   m.setTempo(a.p.bpm);
+  m.setTransport(a.audio.playing(), a.audio.recording() || a.countLeft > 0, a.recArmed);
   {
     char bpm[32];
     std::snprintf(bpm, sizeof bpm, "BPM: %d%s", (int)std::round(a.p.bpm), a.audio.recording() ? "  REC" : a.audio.playing() ? "  PLAY" : "");

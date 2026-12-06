@@ -20,7 +20,8 @@ public:
   // Pad lights on controllers that take them (Akai MPK mini IV): 16 pads (notes 36-51),
   // each (brightness << 8) | palette colour, 0 = off. Sent from the reader thread on change.
   void setPads(const int (&state)[16]);
-  void setTempo(double bpm);   // shown on the MPK's screen, and sent as MIDI clock
+  void setTempo(double bpm);   // sent as MIDI clock
+  void setTransport(bool playing, bool recording, bool armed);  // MPK PLAY / REC lights (REC blinks)
   void setScreen(const std::string &l1, const std::string &l2, const std::string &l3, int colour);  // the MPK's screen
   std::string takePadNote();  // e.g. "switch the MPK to DAW mode", once
 };
