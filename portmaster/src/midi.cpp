@@ -506,20 +506,22 @@ static void shiftPad(App &a, int k) {
 
 void drawShiftHelp(int W, int H) {
   if (!mpkFn) return;
-  const int cw = std::min(150, (W - 80) / 8), ch = 54, pw = cw * 8 + 60, ph = ch * 2 + 96;
-  const int x0 = (W - pw) / 2, y0 = (H - ph) / 2;
-  gfx::round(x0, y0, pw, ph, 18, C::raised);
-  gfx::text(x0 + 24, y0 + 28, "Hold the MPK's wheel + pad", 18, C::text, TLeft, true);
-  gfx::text(x0 + pw - 24, y0 + 28, "Bank A: pads 1-8 · Bank B: 9-16", 13, C::dim, TRight);
-  for (int bank = 0; bank < 2; bank++)
-    for (int i = 0; i < 8; i++) {
-      const int pad = bank * 8 + i;                       // pads 1-4 bottom row, 5-8 top row
-      const int col = bank * 4 + i % 4, row = i < 4 ? 1 : 0;
-      const int x = x0 + 24 + col * cw + (bank ? 12 : 0), y = y0 + 52 + row * ch;
-      gfx::round(x + 3, y + 3, cw - 6, ch - 6, 8, C::panel);
-      gfx::text(x + 12, y + 17, std::to_string(pad + 1), 12, C::dim, TLeft, true);
-      gfx::text(x + cw / 2, y + 35, SHIFT_NAMES[pad], 13, C::text, TCenter, true, cw - 12);
-    }
+  // Like an MPC's 4 x 4 pads: 1-4 on the bottom row up to 13-16 on top (MPK bank A = 1-8,
+  // bank B = 9-16), in a sheet across the bottom of the screen.
+  const int cw = std::min(170, (W - 60) / 4), ch = std::min(70, (H - 200) / 4), fs = 16;
+  const int head = 46, ph = head + ch * 4 + 16;
+  const int x0 = (W - cw * 4) / 2, y0 = H - ph;
+  gfx::round(0, y0, W, ph, 18, C::raised);
+  gfx::rect(0, y0 + 18, W, ph - 18, C::raised);
+  gfx::text(x0 + 4, y0 + 26, "Hold the MPK's wheel + pad", 18, C::text, TLeft, true);
+  gfx::text(x0 + cw * 4 - 4, y0 + 26, "Bank B = 9-16", 13, C::dim, TRight);
+  for (int pad = 0; pad < 16; pad++) {
+    const int x = x0 + (pad % 4) * cw, y = y0 + head + (3 - pad / 4) * ch;
+    const Color pc = mix(C::panel, hex(padColor(pad)), 0.22f);
+    gfx::round(x + 4, y + 4, cw - 8, ch - 8, 10, pc);
+    gfx::text(x + 14, y + 18, std::to_string(pad + 1), 12, C::dim, TLeft, true);
+    gfx::text(x + cw / 2, y + ch / 2 + 6, SHIFT_NAMES[pad], fs, C::text, TCenter, true, cw - 16);
+  }
 }
 
 void handleMidi(App &a, Midi &m) {
