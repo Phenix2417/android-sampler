@@ -614,7 +614,7 @@ static void drawKnobHelp(const App &a, int W, int H) {
   const int x0 = (W - cw * 4) / 2, y0 = H - ph;
   gfx::round(0, y0, W, ph, 18, C::raised);
   gfx::rect(0, y0 + 18, W, ph - 18, C::raised);
-  gfx::text(x0 + 4, y0 + 26, "SHIFT + knob", 18, C::text, TLeft, true);
+  gfx::text(x0 + 4, y0 + 26, "Knobs  (hold SHIFT + BANK >)", 18, C::text, TLeft, true);
   gfx::text(x0 + cw * 4 - 4, y0 + 26, t ? "Arpeggiator: " + t->name : "Arpeggiator", 13, C::dim, TRight, false, cw * 2);
   for (int i = 0; i < 8; i++) {  // as on the MPK: knobs 1-4 on top, 5-8 below
     const int x = x0 + (i % 4) * cw, y = y0 + head + (i / 4) * ch;
@@ -649,7 +649,7 @@ void drawShiftHelp(const App &a, int W, int H) {
   const int x0 = (W - cw * 4) / 2, y0 = H - ph;
   gfx::round(0, y0, W, ph, 18, C::raised);
   gfx::rect(0, y0 + 18, W, ph - 18, C::raised);
-  gfx::text(x0 + 4, y0 + 26, "Pad shortcuts  (SHIFT + BANK < closes)", 18, C::text, TLeft, true);
+  gfx::text(x0 + 4, y0 + 26, "Pad shortcuts  (hold SHIFT + BANK <)", 18, C::text, TLeft, true);
   gfx::text(x0 + cw * 4 - 4, y0 + 26, "Bank B = 9-16", 13, C::dim, TRight);
   for (int pad = 0; pad < 16; pad++) {
     const int x = x0 + (pad % 4) * cw, y = y0 + head + (3 - pad / 4) * ch;
@@ -696,7 +696,7 @@ static void mixKnob(App &a, int k, float v, int delta) {
 }
 
 static void knob(App &a, int k, float v, int delta) {
-  if (mpkShift) arpKnob(a, k, v, delta);
+  if (mpkShift || panel == 2) arpKnob(a, k, v, delta);
   else mixKnob(a, k, v, delta);
 }
 
@@ -730,7 +730,11 @@ void handleMidi(App &a, Midi &m) {
       // 82 tap tempo (SHIFT + tap = metronome), 17 = SHIFT held.
       std::snprintf(msg, sizeof msg, "Button CC %d = %d ch %d port %d", e.d1, e.d2, ch + 1, e.port + 1);
       m.lastMessage = msg;
-      if (e.d1 == 17) { mpkShift = e.d2 > 0; continue; }
+      if (e.d1 == 17) {
+        mpkShift = e.d2 > 0;
+        if (!mpkShift) panel = 0;
+        continue;
+      }
       // The data wheel: turn = move (up / down in menus, left / right on pages); click = A;
       // hold + pad = a shortcut.
       if (e.d1 == 13) {
@@ -741,12 +745,12 @@ void handleMidi(App &a, Midi &m) {
         }
         continue;
       }
-      // SHIFT + BANK < / >: show (or hide) the pad shortcuts / the knobs on screen.
+      // Hold SHIFT + BANK < / >: the pad shortcuts / the knobs on screen, and the pads and knobs
+      // do what it shows; gone when either is let go.
       if (e.d1 == 80 || e.d1 == 81) {
-        if (e.d2) {
-          const int want = e.d1 == 80 ? 1 : 2;
-          panel = panel == want ? 0 : want;
-        }
+        const int want = e.d1 == 80 ? 1 : 2;
+        if (e.d2) panel = want;
+        else if (panel == want) panel = 0;
         continue;
       }
       if (e.d1 == 82 && e.d2 == 0) { tapHeld = false; continue; }
@@ -800,8 +804,6 @@ void handleMidi(App &a, Midi &m) {
     }
     if (hi == 0x90 && e.d2 > 0 && (mpkFn || panel == 1) && ch == 9 && e.d1 >= 36 && e.d1 <= 51) {
       shiftPad(a, e.d1 - 36);  // wheel held (or the shortcut panel open) + pad: a shortcut, not a note
-      // The panel closes after a shortcut, except moving between patterns and tracks (pads 5-8).
-      if (panel == 1 && (e.d1 - 36 < 4 || e.d1 - 36 > 7)) panel = 0;
       fnUsed = true;
       shiftNotes.insert((ch << 8) | e.d1);
       continue;
