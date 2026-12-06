@@ -430,6 +430,9 @@ bool Audio::loadVoices(const std::string &dir) {
     std::string err;
     if (!decodeFile(dir + "/" + names[i] + ".wav", sd->data, sd->sampleRate, err)) return hasVoices = false;
     sd->frames = (int64_t)sd->data.size() / 2;
+    float peak = 0;
+    for (float x : sd->data) peak = std::max(peak, std::fabs(x));
+    if (peak < 0.01f) return hasVoices = false;  // a silent file: use clicks instead
     DawEngine::instance().setVoice(i, sd);
   }
   std::fprintf(stderr, "[audio] spoken count-in loaded\n");
