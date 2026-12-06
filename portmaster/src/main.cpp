@@ -41,11 +41,13 @@ static void drawTop(int W) {
   App &a = app;
   gfx::rect(0, 0, W, 56, C::panel);
   const bool rec = a.audio.recording(), play = a.audio.playing();
-  const bool armed = !rec && a.recArmed, blink = (SDL_GetTicks() / 400) % 2 == 0;
-  // Armed: a blinking red record button until Play (then the count-in, then recording).
-  const Color bg = rec ? C::rec : armed ? (blink || a.countLeft > 0 ? C::rec : C::raised) : play ? C::good : C::raised;
+  // Armed: solid red. Recording (and the count-in): blinking red, as on the MPK's REC button.
+  const bool recording = rec || a.countLeft > 0, armed = a.recArmed && !recording;
+  const bool blink = (SDL_GetTicks() / 400) % 2 == 0;
+  const bool red = armed || (recording && blink);
+  const Color bg = red ? C::rec : recording ? C::raised : play ? C::good : C::raised;
   gfx::round(12, 10, 44, 36, 10, bg);
-  gfx::icon(rec || armed ? "record" : play ? "play" : "stop", 34, 28, 24, rec || play || (armed && (blink || a.countLeft > 0)) ? C::black : C::rec);
+  gfx::icon(recording || armed ? "record" : play ? "play" : "stop", 34, 28, 24, red || (play && !recording) ? C::black : C::rec);
   gfx::text(70, 28, formatPosition(a.audio.position()), 24, C::text, TLeft, true);
   gfx::text(206, 28, std::to_string((int)std::round(a.p.bpm)), 22, C::text, TLeft, true);
   gfx::text(206 + gfx::textWidth(std::to_string((int)std::round(a.p.bpm)), 22, true) + 6, 30, "BPM", 13, C::dim, TLeft, true);

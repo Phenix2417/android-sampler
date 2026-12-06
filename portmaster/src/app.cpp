@@ -178,7 +178,6 @@ void App::togglePlay() {
   } else if (recArmed) {
     // Armed: count in (one or two bars of clicks), then record from here.
     if (p.countIn <= 0) {
-      recArmed = false;
       audio.startRecording();
       say("Recording");
     } else {
@@ -190,13 +189,19 @@ void App::togglePlay() {
   }
 }
 
+// Record arm stays on until REC is pressed again (stopping keeps it armed, like the MPK's light).
 void App::toggleRecord() {
-  if (audio.recording()) return togglePlay();
+  if (audio.recording()) {  // REC while recording: stop and disarm
+    togglePlay();
+    recArmed = false;
+    return say("Record off");
+  }
   if (countLeft > 0) {  // REC during the count-in: cancel and disarm
     countLeft = 0, recArmed = false;
     return say("Record off");
   }
-  if (audio.playing()) {  // already playing: punch in now
+  if (audio.playing()) {  // already playing: arm and punch in now
+    recArmed = true;
     audio.startRecording();
     return say("Recording: play the pads or keys");
   }
@@ -263,7 +268,7 @@ void App::tickCountIn() {
   if (!SDL_TICKS_PASSED(SDL_GetTicks(), nextClickMs)) return;
   if (countLeft == 1) {
     // The beat after the last click: recording starts on it.
-    countLeft = 0, recArmed = false;
+    countLeft = 0;  // stays armed: only REC disarms
     audio.startRecording();
     say("Recording");
     return;
