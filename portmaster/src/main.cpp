@@ -384,8 +384,14 @@ static void press(Btn b) {
       case X: a.toggleRecord(); break;
       case L1: a.doUndo(); break;
       case R1: a.doRedo(); break;
-      case Left: a.selectTrack(a.track - 1); break;
-      case Right: a.selectTrack(a.track + 1); break;
+      case Left: case Right: {
+        // Any page: previous / next track (wraps around), named on screen.
+        const int n = (int)a.p.tracks.size();
+        if (!n) break;
+        a.selectTrack(((a.track + (b == Right ? 1 : -1)) % n + n) % n);
+        a.say("Track " + std::to_string(a.track + 1) + ": " + a.p.tracks[a.track].name);
+        break;
+      }
       case Up: a.edit([](Project &q) { q.bpm = std::min(300.0, std::round(q.bpm) + 1); }, "bpm"); break;
       case Down: a.edit([](Project &q) { q.bpm = std::max(40.0, std::round(q.bpm) - 1); }, "bpm"); break;
       case L2:
