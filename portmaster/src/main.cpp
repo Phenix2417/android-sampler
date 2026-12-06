@@ -66,20 +66,24 @@ static void drawTop(int W) {
   }
 }
 
+constexpr int TAB_H = 66;  // the page tabs' height
+
 static void drawTabs(int W) {
   App &a = app;
-  const int y = 56, h = 52;
+  // Big, easy to read tabs: the page you're on is a filled pill in the accent colour.
+  const int y = 56, h = TAB_H;
   gfx::rect(0, y, W, h, C::bg);
   gfx::rect(0, y + h - 1, W, 1, C::line);
-  drawButton(L1, 26, y + h / 2, 30, C::dim);
-  drawButton(R1, W - 26, y + h / 2, 30, C::dim);
-  const int tw = (W - 104) / PAGE_COUNT;
+  drawButton(L1, 24, y + h / 2, 30, C::dim);
+  drawButton(R1, W - 24, y + h / 2, 30, C::dim);
+  const int tw = (W - 96) / PAGE_COUNT;
   for (int i = 0; i < PAGE_COUNT; i++) {
-    const int tx = 52 + i * tw;
+    const int tx = 48 + i * tw;
     const bool on = i == a.page;
-    if (on) gfx::rect(tx + 6, y + h - 4, tw - 12, 3, C::accent);
-    gfx::icon(PAGE_ICONS[i], tx + tw / 2, y + 17, 22, on ? C::text : C::dim);
-    gfx::text(tx + tw / 2, y + 39, PAGE_NAMES[i], 11, on ? C::text : C::dim, TCenter, true, tw - 4);
+    if (on) gfx::round(tx + 3, y + 5, tw - 6, h - 10, 12, mix(C::bg, C::accent, C::isLight() ? 0.18f : 0.3f));
+    if (on) gfx::rect(tx + 14, y + h - 6, tw - 28, 3, C::accent);
+    gfx::icon(PAGE_ICONS[i], tx + tw / 2, y + 22, 26, on ? C::accent : C::dim);
+    gfx::text(tx + tw / 2, y + 47, PAGE_NAMES[i], 14, on ? C::text : C::dim, TCenter, true, tw - 4);
   }
 }
 
@@ -285,7 +289,7 @@ static void draw(int W, int H) {
   gfx::rect(0, 0, W, H, C::bg);
   drawTop(W);
   drawTabs(W);
-  const int y = 108, h = H - 108 - 40;
+  const int y = 56 + TAB_H, h = H - y - 40;
   switch (a.page) {
     case PTracks: drawTracks(a, 0, y, W, h); break;
     case PRoll: drawRoll(a, 0, y, W, h); break;
