@@ -145,7 +145,7 @@ void drawTracks(App &a, int x, int y, int w, int h) {
         } else if (!others.empty()) {
           const int n = std::min<int>(others.size(), 4), sw = (cw - 8) / n, hh = (rh - 14) / 3;
           for (int k = 0; k < n; k++)
-            gfx::round(cx + 4 + k * sw, ry + rh - 7 - hh, sw - (k < n - 1 ? 1 : 0), hh, 3, pads ? colourOf(others[k]) : mix(tc, C::panel, 0.4f));
+            gfx::round(cx + 4 + k * sw, ry + rh - 7 - hh, sw - (k < n - 1 ? 1 : 0), hh, 3, mix(colourOf(others[k]), C::panel, 0.55f));  // other sounds: dimmed
         }
       }
       if (sel && s == a.tStep && (!exp || dr.bar == a.tStep / 16)) gfx::roundFrame(cx, ry + 3, cw, rh - 6, 6, C::accent, 3);
