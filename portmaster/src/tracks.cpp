@@ -59,7 +59,7 @@ void drawTracks(App &a, int x, int y, int w, int h) {
   const bool showHead = a.audio.playing() && patternAt(a.p, a.audio.position(), playing, off) && playing && playing->id == pat->id;
   const int playStep = showHead ? int(off / step) : -1;
 
-  // Display rows: one per track, and for an expanded track (SELECT + R3) one more per extra bar
+  // Display rows: one per track, and for an expanded track (SELECT + L3) one more per extra bar
   // of its part, attached under it. The cursor's row is the selected track's (its bar, when expanded).
   struct DRow { int track, bar; int hgt; };  // bar -1 = the track's normal row
   std::vector<DRow> rows;
@@ -222,7 +222,7 @@ static void trackMenu(App &a) {
   }
   if (t) {
     const bool e = a.expanded(t->id);
-    items.insert(items.begin(), {e ? "Fold to one row (SELECT + R3)" : "Show all bars (SELECT + R3)", [&a] { a.toggleExpand(); }, e ? "arrow-collapse-vertical" : "arrow-expand-vertical"});
+    items.insert(items.begin(), {e ? "Fold to one row (SELECT + L3)" : "Show all bars (SELECT + L3)", [&a] { a.toggleExpand(); }, e ? "arrow-collapse-vertical" : "arrow-expand-vertical"});
   }
   a.openMenu(t ? t->name : "Tracks", items);
 }

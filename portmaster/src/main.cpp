@@ -81,7 +81,7 @@ static std::vector<std::pair<Btn, std::string>> hints() {
     return {{A, "Type"}, {B, "Delete"}, {X, "Space"}, {Y, "Shift"}, {Start, a.cloud.keyMode ? "Save" : "Search"}, {R2, "Results"}};
   }
   if (a.held[Select])
-    return {{A, "Update"}, {B, "To start"}, {X, "Rec"}, {L1, "Undo"}, {R1, "Redo"}, {Left, "Track"}, {Up, "Pattern"}, {R2, "Tempo"}, {Y, "Metronome"}, {R3, "Expand"}};
+    return {{A, "Update"}, {B, "To start"}, {X, "Rec"}, {L1, "Undo"}, {R1, "Redo"}, {Left, "Track"}, {Up, "Pattern"}, {R2, "Tempo"}, {Y, "Metronome"}, {L3, "Expand"}};
   Track *t = a.cur();
   switch (a.page) {
     case PTracks: return {{A, "Step on/off"}, {B, "Clear"}, {X, "Mute"}, {Y, "Track menu"}, {R2, t && hasPads(t->type) ? "Sound" : "Note"}, {Guide, "Menu"}};
@@ -428,7 +428,7 @@ static void press(Btn b) {
       }
       case Y: a.edit([](Project &q) { q.metronome = !q.metronome; }); a.say(a.p.metronome ? "Metronome on" : "Metronome off"); break;
       case A: checkUpdate(a, false); break;
-      case R3:  // expand / collapse the selected track: all its bars, one row each
+      case L3:  // expand / collapse the selected track: all its bars, one row each
         a.page = PTracks;
         a.toggleExpand();
         break;

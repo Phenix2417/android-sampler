@@ -79,7 +79,7 @@ struct App {
 
   // Tracks page
   int tRow = 0, tStep = 0, tScroll = 0;
-  std::set<std::string> tExpanded;  // Tracks page: tracks showing all their bars, one row each (SELECT + R3)
+  std::set<std::string> tExpanded;  // Tracks page: tracks showing all their bars, one row each (SELECT + L3)
   bool expanded(const std::string &id) const { return tExpanded.count(id) > 0; }
   void toggleExpand();
   // Piano roll
