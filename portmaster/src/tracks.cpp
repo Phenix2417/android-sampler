@@ -124,19 +124,29 @@ void drawTracks(App &a, int x, int y, int w, int h) {
       const int cx = gx + i * cw;
       bool any = false, own = false;
       float vel = 0;
+      std::vector<int> others;  // other sounds in this step (pad tracks: their pad numbers)
       if (it != pat->notes.end())
         for (auto &n : it->second)
           if (n.tick >= s * step && n.tick < (s + 1) * step) {
             any = true;
             if (n.pitch == mine) own = true, vel = std::max(vel, n.vel);
+            else if (std::find(others.begin(), others.end(), n.pitch) == others.end()) others.push_back(n.pitch);
           }
       Color bc = s >= partSteps ? C::bg : (i / 4) % 2 ? C::panel : mix(C::panel, C::raised, 0.5f);
       if (exp ? (showHead && int(std::fmod(off, part) / step) == s) : s == playStep) bc = mix(bc, C::white, 0.18f);
       gfx::round(cx + 2, ry + 5, cw - 4, rh - 10, 5, bc);
       if (any) {
-        Color nc = own ? tc : mix(tc, C::panel, 0.6f);
-        const int hh = own ? int((rh - 14) * (0.45f + 0.55f * vel)) : (rh - 14) / 3;
-        gfx::round(cx + 4, ry + rh - 7 - hh, cw - 8, hh, 4, nc);
+        // Drum / sampler tracks: each sound in its pad's colour (as on the Pads page).
+        const bool pads = hasPads(t.type);
+        auto colourOf = [&](int pitch) { return pads ? hex(padColor(pitch - PAD_BASE)) : tc; };
+        if (own) {
+          const int hh = int((rh - 14) * (0.45f + 0.55f * vel));
+          gfx::round(cx + 4, ry + rh - 7 - hh, cw - 8, hh, 4, colourOf(mine));
+        } else if (!others.empty()) {
+          const int n = std::min<int>(others.size(), 4), sw = (cw - 8) / n, hh = (rh - 14) / 3;
+          for (int k = 0; k < n; k++)
+            gfx::round(cx + 4 + k * sw, ry + rh - 7 - hh, sw - (k < n - 1 ? 1 : 0), hh, 3, pads ? colourOf(others[k]) : mix(tc, C::panel, 0.4f));
+        }
       }
       if (sel && s == a.tStep && (!exp || dr.bar == a.tStep / 16)) gfx::roundFrame(cx, ry + 3, cw, rh - 6, 6, C::accent, 3);
     }
