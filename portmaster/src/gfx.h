@@ -11,6 +11,9 @@ Color alpha(Color c, Uint8 a);
 
 namespace C {
 extern Color bg, panel, raised, line, text, dim, accent, accentDim, rec, good, white, black, keyWhite, keyBlack;
+extern Color head;  // the playhead / markers: white on dark, near-black on light
+void setLight(bool light);  // light or dark theme
+bool isLight();
 }
 
 enum Align { TLeft, TCenter, TRight };

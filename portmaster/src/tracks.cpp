@@ -152,7 +152,7 @@ void drawTracks(App &a, int x, int y, int w, int h) {
         // Playhead line through the clip.
         if (showHead) {
           const double pos = (exp ? std::fmod(off, part) : off) / step - base;
-          if (pos >= 0 && pos < end) gfx::rect(gx + int(pos * cw) - 1, ry + 5, 2, rh - 10, alpha(C::white, 220));
+          if (pos >= 0 && pos < end) gfx::rect(gx + int(pos * cw) - 1, ry + 5, 2, rh - 10, alpha(C::head, 220));
         }
       }
       if (sel && a.tStep >= base && a.tStep < base + visible)  // cursor: the step A adds a note at
@@ -175,7 +175,7 @@ void drawTracks(App &a, int x, int y, int w, int h) {
             else if (std::find(others.begin(), others.end(), n.pitch) == others.end()) others.push_back(n.pitch);
           }
       Color bc = s >= partSteps ? C::bg : (i / 4) % 2 ? C::panel : mix(C::panel, C::raised, 0.5f);
-      if (exp ? (showHead && int(std::fmod(off, part) / step) == s) : s == playStep) bc = mix(bc, C::white, 0.18f);
+      if (exp ? (showHead && int(std::fmod(off, part) / step) == s) : s == playStep) bc = mix(bc, C::head, 0.18f);
       gfx::round(cx + 2, ry + 5, cw - 4, rh - 10, 5, bc);
       if (any) {
         // Drum / sampler tracks: each sound in its pad's colour (as on the Pads page).
@@ -200,7 +200,7 @@ void drawTracks(App &a, int x, int y, int w, int h) {
     if (pos >= 0 && pos < visible) {
       const int px = gx + int(pos * cw);
       const int ty = y + headH - 20;
-      for (int k = 0; k < 8; k++) gfx::rect(px - 7 + k, ty + k, 15 - 2 * k, 1, C::white);  // ▼
+      for (int k = 0; k < 8; k++) gfx::rect(px - 7 + k, ty + k, 15 - 2 * k, 1, C::head);  // ▼
     }
   }
   // Footer: what A adds on the selected track.

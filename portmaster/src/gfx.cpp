@@ -26,6 +26,20 @@ namespace C {
 Color bg = hex("#121214"), panel = hex("#1c1c21"), raised = hex("#2a2a31"), line = hex("#34343c"), text = hex("#f2f2f5"),
       dim = hex("#8b8b96"), accent = hex("#ff5c33"), accentDim = hex("#5a2a1e"), rec = hex("#ff3b30"), good = hex("#4cd964"),
       white = hex("#ffffff"), black = hex("#000000"), keyWhite = hex("#e9e9ee"), keyBlack = hex("#1e1e23");
+Color head = hex("#ffffff");
+static bool light = false;
+bool isLight() { return light; }
+void setLight(bool on) {
+  if (on == light) return;
+  light = on;
+  if (on) {
+    bg = hex("#f4f4f7"), panel = hex("#ffffff"), raised = hex("#e7e7ec"), line = hex("#d3d3da"), text = hex("#16161a");
+    dim = hex("#6e6e78"), accentDim = hex("#ffd9cf"), keyWhite = hex("#ffffff"), keyBlack = hex("#2a2a31"), head = hex("#16161a");
+  } else {
+    bg = hex("#121214"), panel = hex("#1c1c21"), raised = hex("#2a2a31"), line = hex("#34343c"), text = hex("#f2f2f5");
+    dim = hex("#8b8b96"), accentDim = hex("#5a2a1e"), keyWhite = hex("#e9e9ee"), keyBlack = hex("#1e1e23"), head = hex("#ffffff");
+  }
+}
 }
 
 namespace gfx {

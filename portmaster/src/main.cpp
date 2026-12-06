@@ -836,6 +836,27 @@ int main(int argc, char **argv) {
     repeatButtons();
     pollCloud(app);
     pollUpdate(app);
+    // Theme (checked once a second): Android's dark-theme setting; on the CubeXX the time of day and
+    // the battery. GB_THEME=light / dark to test.
+    {
+      static unsigned lastTheme = 0;
+      if (SDL_GetTicks() - lastTheme > 1000 || !lastTheme) {
+        lastTheme = SDL_GetTicks() | 1;
+#ifdef __ANDROID__
+        C::setLight(!androidIsNight());
+#else
+        // The CubeXX has no light sensor: light by day (7:00-19:00, its clock), dark at night,
+        // and dark when the battery is at 20% or less and not charging.
+        const std::time_t now = std::time(nullptr);
+        const std::tm *lt = std::localtime(&now);
+        const Battery b = battery();
+        const bool low = b.level >= 0 && b.level <= 20 && !b.charging;
+        bool light = lt && lt->tm_hour >= 7 && lt->tm_hour < 19 && !low;
+        if (const char *t = std::getenv("GB_THEME")) light = std::string(t) == "light";
+        C::setLight(light);
+#endif
+      }
+    }
     handleMidi(app, midi);
     updatePadLights(app, midi);
     keepAwake(midiActivity, app.audio.playing() || app.audio.recording());

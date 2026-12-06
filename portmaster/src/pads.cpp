@@ -47,7 +47,7 @@ void drawPads(App &a, int x, int y, int w, int h) {
       if (lit) fill = d.label.empty() ? C::raised : pc;
       if (!inBank) fill = mix(fill, C::bg, 0.45f);
       gfx::round(px, py, pw, ph, 12, fill);
-      if (pad == a.pad()) gfx::roundFrame(px, py, pw, ph, 12, C::white, 3);
+      if (pad == a.pad()) gfx::roundFrame(px, py, pw, ph, 12, C::head, 3);
       gfx::text(px + 12, py + 18, padName(pad), 13, lit ? C::black : C::dim, TLeft, true);
       gfx::text(px + 12, py + ph - 20, d.label.empty() ? "Empty" : d.label, 16, lit ? C::black : d.label.empty() ? C::line : C::text, TLeft, true, pw - 20);
       if (inBank) drawButton(buttonOf(row % 2, col), px + pw - 24, py + 24, 28, lit ? C::black : C::text);

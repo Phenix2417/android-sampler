@@ -70,7 +70,7 @@ void drawRoll(App &a, int x, int y, int w, int h) {
     }
     // Lane
     Color lane = pads ? (r % 2 ? C::panel : mix(C::panel, C::bg, 0.5f)) : isBlack(pitch) ? mix(C::panel, C::bg, 0.6f) : C::panel;
-    if (pitch == a.rRow) lane = mix(lane, C::white, 0.06f);
+    if (pitch == a.rRow) lane = mix(lane, C::head, 0.06f);
     gfx::rect(gx, ry, gw, rowH - 1, lane);
   }
   // Beat lines
@@ -95,7 +95,7 @@ void drawRoll(App &a, int x, int y, int w, int h) {
   // Playhead
   if (head) {
     const double px = (off - t0) / g * cw;
-    if (px >= 0 && px < gw) gfx::rect(gx + (int)px, gy, 2, rows * rowH, C::white);
+    if (px >= 0 && px < gw) gfx::rect(gx + (int)px, gy, 2, rows * rowH, C::head);
   }
   // Cursor
   const int cr = a.rTop - a.rRow;

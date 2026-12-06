@@ -73,6 +73,14 @@ int androidInstallApk(const std::string &apk) {
   return j.env->ExceptionCheck() ? -1 : r;
 }
 
+bool androidIsNight() {
+  Java j;
+  jmethodID m = j.method("isNight", "()Z");
+  if (!m) return true;
+  const bool r = j.env->CallBooleanMethod(j.act, m);
+  return j.env->ExceptionCheck() ? true : r;
+}
+
 void androidMidiSend(int device, const unsigned char *data, int n) {
   Java j;
   jmethodID m = j.method("midiSend", "(I[B)V");

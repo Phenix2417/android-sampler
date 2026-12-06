@@ -294,8 +294,8 @@ void drawSoundHeader(App &a, int x, int y, int w, int h) {
     gfx::rect(bx + i * 2, y0, 2, std::max(1, y1 - y0), in ? c : C::line);
   }
   const int sx = bx + int(d.start / info.frames * bw), ex = bx + int(end / info.frames * bw);
-  gfx::rect(sx, by, 2, bh, C::white);
-  gfx::rect(ex - 2, by, 2, bh, C::white);
+  gfx::rect(sx, by, 2, bh, C::head);
+  gfx::rect(ex - 2, by, 2, bh, C::head);
   gfx::text(x + w - 24, y + 22, fmt("%.2f s", (end - d.start) / info.sampleRate), 12, C::dim, TRight);
 }
 

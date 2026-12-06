@@ -124,6 +124,12 @@ public class GrooveboxActivity extends SDLActivity {
     }
 
     /** From native: bytes for a device's control (DAW) port. */
+    // Android's dark theme setting (the app follows it).
+    public boolean isNight() {
+        return (getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
+                == android.content.res.Configuration.UI_MODE_NIGHT_YES;
+    }
+
     public void midiSend(int id, byte[] data) {
         MidiInputPort ip;
         synchronized (controlPorts) { ip = controlPorts.get(id); }
