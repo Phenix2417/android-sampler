@@ -98,6 +98,16 @@ void pollUpdate(App &a) {
       const int n = a.upd.latest;
       a.upd.available = n;
       a.upd.status = "Build " + std::to_string(n) + " is available";
+#ifdef __ANDROID__
+      // Android installs it by itself (no prompt once Groovebox has installed itself once),
+      // unless something is playing or recording.
+      if (a.upd.quiet && !a.audio.playing() && !a.audio.recording() && a.upd.autoTried != n) {
+        a.upd.autoTried = n;
+        a.say("Updating to build " + std::to_string(n) + "…");
+        installUpdate(a);
+        return;
+      }
+#endif
       if (a.upd.quiet) {
         // Background check: a notification, once per build (no interruption).
         if (a.upd.noticed != n) a.upd.noticed = n, a.upd.noticeUntil = SDL_GetTicks() + 8000;

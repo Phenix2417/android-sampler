@@ -13,6 +13,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.widget.Toast;
 
 import org.libsdl.app.SDLActivity;
 
@@ -194,6 +195,8 @@ public class GrooveboxActivity extends SDLActivity {
             }
             return 0;
         } catch (Exception e) {
+            final String m = "Update failed: " + e.getMessage();
+            runOnUiThread(() -> Toast.makeText(this, m, Toast.LENGTH_LONG).show());
             return -1;
         }
     }
@@ -201,10 +204,25 @@ public class GrooveboxActivity extends SDLActivity {
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
-        if (intent != null && INSTALL_STATUS.equals(intent.getAction())
-                && intent.getIntExtra(PackageInstaller.EXTRA_STATUS, -1) == PackageInstaller.STATUS_PENDING_USER_ACTION) {
+        if (intent == null || !INSTALL_STATUS.equals(intent.getAction())) return;
+        final int status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, -1);
+        if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
             Intent confirm = intent.getParcelableExtra(Intent.EXTRA_INTENT);  // Android's install screen
             if (confirm != null) startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            return;
         }
+        if (status == PackageInstaller.STATUS_SUCCESS) return;
+        // Say why it failed, instead of nothing happening.
+        String why = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE);
+        String msg;
+        if (status == PackageInstaller.STATUS_FAILURE_CONFLICT || status == PackageInstaller.STATUS_FAILURE_INCOMPATIBLE)
+            msg = "Update can't install over this copy (different signature). Uninstall Groovebox once and install the new APK; updates work after that.";
+        else if (status == PackageInstaller.STATUS_FAILURE_ABORTED)
+            msg = "Update cancelled.";
+        else if (status == PackageInstaller.STATUS_FAILURE_BLOCKED)
+            msg = "Update blocked: allow Groovebox to install unknown apps in Android's settings.";
+        else
+            msg = "Update failed" + (why != null ? ": " + why : ".");
+        Toast.makeText(this, msg, Toast.LENGTH_LONG).show();
     }
 }

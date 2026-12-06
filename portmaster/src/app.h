@@ -50,6 +50,7 @@ struct Updater {
   int available = 0;          // newer build found (0 = none)
   unsigned lastCheck = 0, noticeUntil = 0;
   int noticed = 0;            // build already announced
+  int autoTried = 0;          // Android: build already installed by itself once (no retry loop)
   std::string status;
 };
 
