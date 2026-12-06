@@ -239,14 +239,17 @@ static void sayNote(App &a, bool vel) {
   a.say(b);
 }
 
+// Clicks of an MPK knob per step, for all the piano roll knobs.
+constexpr int KNOB_CLICKS = 3;
+
 void rollKnob(App &a, int k, int delta, bool shift) {
   Track *t = a.cur();
   Pattern *pat = a.pat();
   if (!t || !pat || !delta || k > 7) return;
   if (k == 0) {  // knob 1: the playhead (white line), a beat per click (SHIFT: a grid step)
-    static int accHead = 0;  // one move per 4 clicks, like moving a note
+    static int accHead = 0;  // one move per KNOB_CLICKS, like every piano roll knob
     accHead += delta;
-    if (std::abs(accHead) < 4) return;
+    if (std::abs(accHead) < KNOB_CLICKS) return;
     const int dd = accHead > 0 ? 1 : -1;
     accHead = 0;
     const double unit = shift ? GRIDS[a.gridIdx] : PPQ;
@@ -264,9 +267,9 @@ void rollKnob(App &a, int k, int delta, bool shift) {
   const int job = JOB[k][shift ? 1 : 0];
   static int acc[16] = {0};
   int d = delta;
-  if (job != 3 && job != 4 && job != 5 && job != 12 && job != 14) {  // one step per 2 clicks (moving a note sideways: 4); velocity and scrolling are smooth
+  {  // every knob: one step per KNOB_CLICKS clicks, so they all feel the same
     acc[job] += delta;
-    if (std::abs(acc[job]) < (job == 0 ? 4 : 2)) return;
+    if (std::abs(acc[job]) < KNOB_CLICKS) return;
     d = acc[job] > 0 ? 1 : -1, acc[job] = 0;
   }
   const bool pads = hasPads(t->type);
@@ -304,16 +307,16 @@ void rollKnob(App &a, int k, int delta, bool shift) {
       break;
     case 14:  // SHIFT + knob 3: the note's pan
       if (!has) return a.say("No note here");
-      a.edit([&](Project &q) { Note *n = under(q); n->pan = std::clamp(n->pan + d * 0.02f, -1.0f, 1.0f); }, "pan");
+      a.edit([&](Project &q) { Note *n = under(q); n->pan = std::clamp(n->pan + d * 0.05f, -1.0f, 1.0f); }, "pan");  // 5% a step
       {
         const Note *n = noteAt(a.pat()->notes[t->id], a.rRow, t0, t0 + g);
         const int pv = n ? (int)std::lround(n->pan * 100) : 0;
         a.say(pv == 0 ? "Pan C" : std::string("Pan ") + (pv < 0 ? "L" : "R") + std::to_string(std::abs(pv)));
       }
       break;
-    case 12:  // knob 3: velocity, 1 of 127 per click
+    case 12:  // knob 4: velocity
       if (!has) return a.say("No note here");
-      a.edit([&](Project &q) { Note *n = under(q); n->vel = std::clamp((std::round(n->vel * 127) + d) / 127.0f, 1 / 127.0f, 1.0f); }, "vel");
+      a.edit([&](Project &q) { Note *n = under(q); n->vel = std::clamp((std::round(n->vel * 127) + d * 4) / 127.0f, 1 / 127.0f, 1.0f); }, "vel");  // 4 of 127 a step
       sayNote(a, true);
       break;
     case 4: a.rScrollX += d; break;  // scroll the view one step per click (the cursor stays put)
