@@ -209,6 +209,10 @@ static void drawHints(int W, int H) {
   }
 }
 
+// Quick-select buttons for the menu rows on screen, top to bottom.
+static const Btn MENU_KEYS[] = {X, Y, L1, R1, L3, R3, Select, Start};
+constexpr int MENU_KEY_COUNT = 8;
+
 static void drawMenu(int W, int H) {
   App &a = app;
   gfx::rect(0, 0, W, H, alpha(C::black, 150));
@@ -221,13 +225,18 @@ static void drawMenu(int W, int H) {
   gfx::text(mx + 24, my + 30, a.menuTitle, 19, C::text, TLeft, true, mw - 48);
   a.menuSel = std::clamp(a.menuSel, 0, n - 1);
   const int first = std::clamp(a.menuSel - visible / 2, 0, std::max(0, n - visible));
+  a.menuFirst = first;
   for (int i = first; i < first + visible; i++) {
     const int ry = my + 56 + (i - first) * rh;
     const bool on = i == a.menuSel;
     if (on) gfx::round(mx + 12, ry, mw - 24, rh - 4, 10, C::raised), gfx::roundFrame(mx + 12, ry, mw - 24, rh - 4, 10, C::accent, 2);
     int lx = mx + 30;
     if (!a.menu[i].icon.empty()) gfx::icon(a.menu[i].icon, lx + 10, ry + rh / 2 - 2, 20, on ? C::text : C::dim), lx += 32;
-    gfx::text(lx, ry + rh / 2 - 2, a.menu[i].label, 17, C::text, TLeft, false, mw - (lx - mx) - 24);
+    gfx::text(lx, ry + rh / 2 - 2, a.menu[i].label, 17, C::text, TLeft, false, mw - (lx - mx) - 84);
+    if (i - first < MENU_KEY_COUNT) {
+      const Btn k = MENU_KEYS[i - first];
+      drawButton(k, mx + mw - 30 - buttonWidth(k, 24) / 2, ry + rh / 2 - 2, 24, C::text);
+    }
   }
 }
 
@@ -339,6 +348,18 @@ static void press(Btn b) {
       a.menu.clear();
       if (fn) fn();
     } else if (b == B) a.menu.clear();
+    else {
+      // Quick select: the button shown on a row picks it straight away.
+      for (int k = 0; k < MENU_KEY_COUNT; k++) {
+        const int i = a.menuFirst + k;
+        if (MENU_KEYS[k] == b && i < n) {
+          auto fn = a.menu[i].fn;
+          a.menu.clear();
+          if (fn) fn();
+          break;
+        }
+      }
+    }
     return;
   }
   if (a.cloud.open) {

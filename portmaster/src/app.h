@@ -96,6 +96,7 @@ struct App {
   std::string menuTitle;
   std::vector<MenuItem> menu;
   int menuSel = 0;
+  int menuFirst = 0;  // first menu row on screen (its shortcut buttons start there)
   // File browser
   bool browsing = false;
   std::string browseDir, browseTitle;
