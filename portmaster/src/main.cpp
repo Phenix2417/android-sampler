@@ -210,8 +210,8 @@ static void drawHints(int W, int H) {
 }
 
 // Quick-select buttons for the menu rows on screen, top to bottom.
-static const Btn MENU_KEYS[] = {X, Y, L1, R1, L3, R3, Select, Start};
-constexpr int MENU_KEY_COUNT = 8;
+static const Btn MENU_KEYS[] = {X, Y, L1, R1, L2, R2, Left, Right, L3, R3, Select, Start};
+constexpr int MENU_KEY_COUNT = 12;
 
 static void drawMenu(int W, int H) {
   App &a = app;
@@ -336,13 +336,12 @@ static void press(Btn b) {
     else a.quickMenu();
     return;
   }
+  const bool stick = b >= SUp;  // left stick (not the D-pad)
   if (!a.menu.empty() || a.browsing || a.cloud.open) b = asDpad(b);
   if (!a.menu.empty()) {
     const int n = (int)a.menu.size();
     if (b == Up) a.menuSel = (a.menuSel + n - 1) % n;
     else if (b == Down) a.menuSel = (a.menuSel + 1) % n;
-    else if (b == L2) a.menuSel = std::max(0, a.menuSel - 8);
-    else if (b == R2) a.menuSel = std::min(n - 1, a.menuSel + 8);
     else if (b == A) {
       auto fn = a.menu[a.menuSel].fn;
       a.menu.clear();
@@ -352,7 +351,7 @@ static void press(Btn b) {
       // Quick select: the button shown on a row picks it straight away.
       for (int k = 0; k < MENU_KEY_COUNT; k++) {
         const int i = a.menuFirst + k;
-        if (MENU_KEYS[k] == b && i < n) {
+        if (MENU_KEYS[k] == b && i < n && !stick) {
           auto fn = a.menu[i].fn;
           a.menu.clear();
           if (fn) fn();
