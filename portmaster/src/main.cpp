@@ -3,6 +3,10 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include <fcntl.h>
+#ifndef __ANDROID__
+#include <linux/uinput.h>
+#include <sys/ioctl.h>
+#endif
 
 #include <dirent.h>
 #include <ctime>
@@ -624,27 +628,51 @@ static std::string readFile(const std::string &f) {
   return ss.str();
 }
 
-// Knulli's battery saver dims the screen and mutes the sound when nothing reads /dev/input for a
-// while; MIDI comes in through /dev/snd, so the MPK's keys and knobs didn't count. Reading a file
-// of our own there counts as activity: on MIDI (wakes it up) and every 20 s while playing.
+// Knulli's battery saver dims the screen and mutes the sound when no input device has been used
+// for a while; MIDI comes in through /dev/snd, so the MPK's keys and knobs didn't count.
+// Newer Knulli (idlewatcher) reads the input devices themselves: a virtual keyboard of ours taps
+// F24 (a key nothing uses). Older Knulli (battery-saver.sh) watches reads in /dev/input: a file of
+// ours there is read. Both on MIDI (wakes it up) and every 20 s while playing or recording.
 void keepAwake(unsigned midiAt, bool busy) {
 #ifndef __ANDROID__
-  static int fd = -2;
+  static int ui = -2, file = -2;
   static unsigned lastMidi = 0, lastPoke = 0;
   const unsigned now = SDL_GetTicks();
   const bool midi = midiAt != lastMidi;
   lastMidi = midiAt;
   if (!(midi && now - lastPoke > 800) && !(busy && now - lastPoke > 20000)) return;
-  if (fd == -2) {
-    fd = open("/dev/input/groovebox-midi", O_RDWR | O_CREAT | O_CLOEXEC, 0644);
-    if (fd >= 0) {
-      if (write(fd, "1\n", 2) != 2) {}
+  lastPoke = now;
+  if (ui == -2) {
+    ui = open("/dev/uinput", O_WRONLY | O_NONBLOCK | O_CLOEXEC);
+    if (ui >= 0) {
+      ioctl(ui, UI_SET_EVBIT, EV_KEY);
+      ioctl(ui, UI_SET_KEYBIT, KEY_F24);
+      uinput_setup us{};
+      us.id.bustype = BUS_VIRTUAL, us.id.vendor = 0x1234, us.id.product = 0x5678;
+      std::snprintf(us.name, sizeof us.name, "Groovebox MIDI activity");
+      if (ioctl(ui, UI_DEV_SETUP, &us) < 0 || ioctl(ui, UI_DEV_CREATE) < 0) close(ui), ui = -1;
+      else std::atexit([] { ioctl(ui, UI_DEV_DESTROY); close(ui); });
+    }
+    std::fprintf(stderr, "[awake] virtual keyboard %s\n", ui >= 0 ? "ready" : std::strerror(errno));
+  }
+  if (ui >= 0) {
+    auto emit = [](int type, int code, int value) {
+      input_event ev{};
+      ev.type = type, ev.code = code, ev.value = value;
+      if (write(ui, &ev, sizeof ev) != (ssize_t)sizeof ev) {}
+    };
+    emit(EV_KEY, KEY_F24, 1), emit(EV_SYN, SYN_REPORT, 0);
+    emit(EV_KEY, KEY_F24, 0), emit(EV_SYN, SYN_REPORT, 0);
+  }
+  if (file == -2) {
+    file = open("/dev/input/groovebox-midi", O_RDWR | O_CREAT | O_CLOEXEC, 0644);
+    if (file >= 0) {
+      if (write(file, "1\n", 2) != 2) {}
       std::atexit([] { unlink("/dev/input/groovebox-midi"); });
     }
   }
-  if (fd < 0) return;
   char c;
-  if (pread(fd, &c, 1, 0) == 1) lastPoke = now;
+  if (file >= 0 && pread(file, &c, 1, 0) != 1) {}
 #else
   (void)midiAt, (void)busy;
 #endif
