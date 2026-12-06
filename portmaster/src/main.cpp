@@ -429,9 +429,8 @@ static void press(Btn b) {
       case Y: a.edit([](Project &q) { q.metronome = !q.metronome; }); a.say(a.p.metronome ? "Metronome on" : "Metronome off"); break;
       case A: checkUpdate(a, false); break;
       case R3:  // expand / collapse the selected track: all its bars, one row each
-        a.tExpand = !a.tExpand;
         a.page = PTracks;
-        a.say(a.tExpand ? "All bars of " + (a.cur() ? a.cur()->name : std::string("the track")) : "All tracks");
+        a.toggleExpand();
         break;
       default: break;
     }

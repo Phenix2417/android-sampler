@@ -37,7 +37,7 @@ marked BY need that credit when you release music, BY-NC ones can't be used comm
 | SELECT + ↑ / ↓ | Previous / next pattern (any page) |
 | SELECT + L2 / R2 | Tempo down / up |
 | SELECT + Y | Metronome |
-| SELECT + R3 | Tracks page: show all bars of the selected track (one row per bar) / all tracks |
+| SELECT + R3 | Tracks page: open the selected track to show all its bars (attached under it) / fold it |
 | Left stick | Big moves (a beat, an octave, 5 rows); on Pads: velocity and track |
 | Right stick | DJ filter on the selected track (springs back) |
 | L3 / R3 | Record / tap tempo |

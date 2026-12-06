@@ -2,6 +2,7 @@
 #include <functional>
 #include <map>
 #include <mutex>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -78,7 +79,9 @@ struct App {
 
   // Tracks page
   int tRow = 0, tStep = 0, tScroll = 0;
-  bool tExpand = false;  // Tracks page: the selected track's bars as rows (SELECT + R3)
+  std::set<std::string> tExpanded;  // Tracks page: tracks showing all their bars, one row each (SELECT + R3)
+  bool expanded(const std::string &id) const { return tExpanded.count(id) > 0; }
+  void toggleExpand();
   // Piano roll
   int rRow = 72, rStep = 0, rScrollX = 0, rTop = 84, gridIdx = 2;
   // List pages
