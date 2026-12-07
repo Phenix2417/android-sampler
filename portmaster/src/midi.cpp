@@ -1173,7 +1173,8 @@ void handleMidi(App &a, Midi &m) {
     }
     if (hi == 0x90 && e.d2 > 0 && ch == 9 && e.d1 >= 36 && e.d1 <= 51) padBank = e.d1 >= 44;  // a pad tells its bank
     if (hi == 0x90 && e.d2 > 0 && ch == 9 && e.d1 >= 36 && e.d1 <= 51 && !a.menu.empty()) {  // a menu open: pad n picks row n
-      const int row = a.menuFirst + (e.d1 - 36) % 8;
+      // Pads 1-8: rows 1-8 on screen; SHIFT + pad (or bank B, pads 9-16): rows 9-16.
+      const int row = a.menuFirst + (e.d1 - 36) % 8 + (mpkShift || e.d1 >= 44 ? 8 : 0);
       if (row < (int)a.menu.size()) {
         auto fn = a.menu[row].fn;
         a.menu.clear();
@@ -1317,7 +1318,7 @@ void updatePadLights(App &a, Midi &m) {
   if (!a.menu.empty()) {  // a menu open: pads 1-8 light in the colours of its rows' pad badges
     extern const char *PAD_ROW_COLOURS[8];
     for (int i = 0; i < 16; i++) {
-      const int row = a.menuFirst + i % 8;
+      const int row = a.menuFirst + i % 8 + (i >= 8 || mpkShift ? 8 : 0);  // bank A rows 1-8, bank B 9-16
       state[i] = row < (int)a.menu.size() ? (row == a.menuSel ? 6 : 3) << 8 | paletteIndex(PAD_ROW_COLOURS[i % 8]) : 0;
     }
     m.setPads(state);

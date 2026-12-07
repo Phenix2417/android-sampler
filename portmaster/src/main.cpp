@@ -260,15 +260,17 @@ static void drawMenu(int W, int H) {
     gfx::text(lx, ry + rh / 2 - 2, a.menu[i].label, 17, C::text, TLeft, false, mw - (lx - mx) - 120);
     if (i - first < MENU_KEY_COUNT) {
       const Btn k = MENU_KEYS[i - first];
-      drawButton(k, mx + mw - 30 - 36 - buttonWidth(k, 24) / 2, ry + rh / 2 - 2, 24, C::text);
+      drawButton(k, mx + mw - 30 - 44 - buttonWidth(k, 24) / 2, ry + rh / 2 - 2, 24, C::text);
     }
-    // ... and after it, the MPK pad that picks it (pads 1-8 pick the rows on screen).
-    if (i - first < 8) {
-      const int px = mx + mw - 30 - 26;
-      const Color pc = hex(PAD_ROW_COLOURS[i - first]);
-      gfx::round(px, ry + rh / 2 - 14, 26, 24, 6, mix(C::panel, pc, 0.55f));
-      gfx::roundFrame(px, ry + rh / 2 - 14, 26, 24, 6, pc, 2);
-      gfx::text(px + 13, ry + rh / 2 - 2, std::to_string(i - first + 1), 13, C::text, TCenter, true);
+    // ... and after it, the MPK pad that picks it: pads 1-8 the first 8 rows on screen, SHIFT + pad
+    // 1-8 (or pads 9-16, bank B) the next 8.
+    if (i - first < 16) {
+      const int j = i - first, bw = j < 8 ? 26 : 34;
+      const int px = mx + mw - 30 - bw;
+      const Color pc = hex(PAD_ROW_COLOURS[j % 8]);
+      gfx::round(px, ry + rh / 2 - 14, bw, 24, 6, mix(C::panel, pc, 0.55f));
+      gfx::roundFrame(px, ry + rh / 2 - 14, bw, 24, 6, pc, 2);
+      gfx::text(px + bw / 2, ry + rh / 2 - 2, (j < 8 ? "" : "\u21E7") + std::to_string(j % 8 + 1), 13, C::text, TCenter, true);
     }
   }
 }
