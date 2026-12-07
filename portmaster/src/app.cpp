@@ -488,9 +488,10 @@ void drawButton(Btn b, int cx, int cy, int s, Color) {
     case SUp: case SDown: case SLeft: case SRight: case L3: case R3: {
       const bool press = b == L3 || b == R3, horiz = b == SLeft || b == SRight;
       const int w = buttonWidth(b, s), ccx = cx - w / 2 + (press ? 3 : 0) + r;
-      if (press) gfx::roundFrame(ccx - r - 3, cy - r - 3, s + 6, s + 6, r + 3, white, 2);  // pushed in
       buttonBody(ccx - r, cy - r, s, s, r);
-      gfx::text(ccx, cy + 1, b == R3 ? "R" : "L", s * 3 / 5, white, TCenter, true);
+      // Stick press: "L3" / "R3" in the circle; stick moves: "L" / "R" with arrows.
+      if (press) gfx::text(ccx, cy + 1, b == R3 ? "R3" : "L3", s * 2 / 5, white, TCenter, true);
+      else gfx::text(ccx, cy + 1, "L", s * 3 / 5, white, TCenter, true);
       if (!press) {
         const float ax = ccx + r + 6.5f;
         if (!horiz) whiteTri(ax, cy - 5.5f, 0, -1, 4.5f), whiteTri(ax, cy + 5.5f, 0, 1, 4.5f);
