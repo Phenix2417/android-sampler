@@ -562,6 +562,7 @@ const bool BUTTON_OURS[5] = {false, false, false, true, false};
 int padBank = 0;        // the MPK's pad bank: 0 A (pads 1-8), 1 B (9-16), from BANK A/B and pad notes
 int panel = 0;
 int lastKnob = -1;
+bool bankInMenu = false, bankTapped = false;  // BANK < held in a menu / TAP TEMPO pressed meanwhile
 std::string lastPlayed;   // the MPK screen: the pad / note played last ("A01 Kick", "C4 E4 G4")
 std::vector<int> heldNotes;  // keys held now, for chords
 int panelTop = 1 << 20;  // where the panel drawn last starts on screen      // knob panel: the knob turned last (highlighted; the wheel press resets it)          // on screen: 1 pad shortcuts (SHIFT + BANK <), 2 knobs (SHIFT + BANK >)
@@ -1082,11 +1083,16 @@ void handleMidi(App &a, Midi &m) {
         const bool modal = !a.menu.empty() || a.browsing || a.cloud.open;
         if (modal) {  // in a menu or list: BANK < closes it (B); BANK > the next page (round to the first)
           panel = 0;
-          if (!e.d2) continue;
           if (e.d1 == 80) {
-            if (a.virtualButton) a.virtualButton(B, true), a.virtualButton(B, false);
+            // Closes when let go (so BANK < + TAP TEMPO can close the track menu it opened).
+            if (e.d2) bankInMenu = true, bankTapped = false;
+            else if (bankInMenu) {
+              bankInMenu = false;
+              if (!bankTapped && a.virtualButton) a.virtualButton(B, true), a.virtualButton(B, false);
+            }
             continue;
           }
+          if (!e.d2) continue;
           auto nextPage = [](int sel, int page, int n) {
             if (n <= 0) return 0;
             const int next = (sel / page + 1) * page;
@@ -1112,6 +1118,14 @@ void handleMidi(App &a, Midi &m) {
           panel = want;
         }  // held: its panel, and the pads / knobs do what it shows
         else if (panel == want) panel = 0, resetHeld = false;  // let go: gone
+        continue;
+      }
+      // A menu open: TAP TEMPO doesn't tap the tempo; with BANK < held it closes the menu.
+      if (e.d1 == 82 && !a.menu.empty()) {
+        if (e.d2 && bankInMenu) {
+          bankTapped = true;
+          if (a.virtualButton) a.virtualButton(B, true), a.virtualButton(B, false);
+        }
         continue;
       }
       // BANK - held: TAP TEMPO = the track menu.
