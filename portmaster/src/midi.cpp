@@ -1128,9 +1128,9 @@ void handleMidi(App &a, Midi &m) {
         else if (panel == want) panel = 0, resetHeld = false;  // let go: gone
         continue;
       }
-      // A menu open: TAP TEMPO doesn't tap the tempo; with BANK < held it closes the menu.
-      if (e.d1 == 82 && !a.menu.empty()) {
-        if (e.d2 && bankInMenu) {
+      // A menu open: TAP TEMPO still taps the tempo; with BANK < held it closes the menu instead.
+      if (e.d1 == 82 && !a.menu.empty() && bankInMenu) {
+        if (e.d2) {
           bankTapped = true;
           if (a.virtualButton) a.virtualButton(B, true), a.virtualButton(B, false);
         }
