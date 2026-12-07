@@ -241,8 +241,10 @@ static void drawMenu(int W, int H) {
   App &a = app;
   gfx::rect(0, 0, W, H, alpha(C::black, 150));
   const int n = (int)a.menu.size();
-  const int rh = 46, mw = std::min(W - 60, 560);
-  const int visible = std::min(n, (H - 200) / rh);
+  // At least 8 rows at a time (the MPK's 8 pads pick them): rows get shorter on small screens.
+  const int mw = std::min(W - 60, 560);
+  const int visible = std::min(n, std::max(8, (H - 200) / 46));
+  const int rh = std::clamp((H - 130) / std::max(1, visible), 30, 46);
   const int mh = visible * rh + 70;
   const int mx = (W - mw) / 2, my = (H - mh) / 2;
   gfx::round(mx, my, mw, mh, 16, C::panel);
