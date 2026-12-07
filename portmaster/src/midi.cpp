@@ -1080,16 +1080,20 @@ void handleMidi(App &a, Midi &m) {
       if (e.d1 == 80 || e.d1 == 81) {
         const int want = e.d1 == 80 ? 1 : 2;
         const bool modal = !a.menu.empty() || a.browsing || a.cloud.open;
-        if (modal) {  // in a menu or list: BANK < / > turn a page; SHIFT + BANK < closes it (B)
+        if (modal) {  // in a menu or list: BANK < closes it (B); BANK > the next page (round to the first)
           panel = 0;
           if (!e.d2) continue;
-          if (mpkShift && e.d1 == 80) {
+          if (e.d1 == 80) {
             if (a.virtualButton) a.virtualButton(B, true), a.virtualButton(B, false);
             continue;
           }
-          const int dir = e.d1 == 80 ? -1 : 1;
-          if (!a.menu.empty()) a.menuSel = std::clamp(a.menuSel + dir * a.menuVisible, 0, (int)a.menu.size() - 1);
-          else if (a.browsing) a.browseSel = std::clamp(a.browseSel + dir * 8, 0, std::max(0, (int)a.browseItems.size() - 1));
+          auto nextPage = [](int sel, int page, int n) {
+            if (n <= 0) return 0;
+            const int next = (sel / page + 1) * page;
+            return next >= n ? 0 : next;
+          };
+          if (!a.menu.empty()) a.menuSel = nextPage(a.menuSel, std::max(1, a.menuVisible), (int)a.menu.size());
+          else if (a.browsing) a.browseSel = nextPage(a.browseSel, 8, (int)a.browseItems.size());
           continue;
         }
         if (e.d2 && mpkShift) {
