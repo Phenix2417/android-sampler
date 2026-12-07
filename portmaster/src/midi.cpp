@@ -1084,9 +1084,9 @@ void handleMidi(App &a, Midi &m) {
         // BANK < + BANK > together: the page's own menu (what Y opens on that page).
         static bool bankDown[2] = {false, false};
         bankDown[e.d1 - 80] = e.d2 > 0;
-        if (e.d2 && bankDown[0] && bankDown[1]) {
+        if (e.d2 && bankDown[0] && bankDown[1]) {  // ... and again to close it (toggle)
           panel = 0, bankInMenu = false;
-          if (!modal && a.virtualButton) a.virtualButton(Y, true), a.virtualButton(Y, false);
+          if (a.virtualButton) a.virtualButton(modal ? B : Y, true), a.virtualButton(modal ? B : Y, false);
           continue;
         }
         if (modal) {  // in a menu or list: BANK < closes it (B); BANK > the next page (round to the first)
