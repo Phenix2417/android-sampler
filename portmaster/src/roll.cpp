@@ -245,11 +245,11 @@ constexpr int KNOB_CLICKS = 3;
 // Turns clicks into whole steps the same way at any speed: a fast turn (one message of +6)
 // gives as many steps as six slow clicks, leftover clicks carry over, and turning back starts
 // afresh.
-static int knobSteps(int &acc, int delta) {
+static int knobSteps(int &acc, int delta, int clicks = KNOB_CLICKS) {
   if ((acc > 0 && delta < 0) || (acc < 0 && delta > 0)) acc = 0;
   acc += delta;
-  const int steps = acc / KNOB_CLICKS;
-  acc -= steps * KNOB_CLICKS;
+  const int steps = acc / clicks;
+  acc -= steps * clicks;
   return steps;
 }
 
@@ -259,7 +259,7 @@ void rollKnob(App &a, int k, int delta, bool shift) {
   if (!t || !pat || !delta || k > 7) return;
   if (k == 0) {  // knob 1: the playhead (white line), a beat per click (SHIFT: a grid step)
     static int accHead = 0;
-    const int dd = knobSteps(accHead, delta);
+    const int dd = knobSteps(accHead, delta, shift ? KNOB_CLICKS : KNOB_CLICKS * 2);  // a whole beat: half speed (6 clicks)
     if (!dd) return;
     const double unit = shift ? GRIDS[a.gridIdx] : PPQ;
     const double len = partLength(*pat, t->id);
