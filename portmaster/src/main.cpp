@@ -246,9 +246,13 @@ static void drawMenu(int W, int H) {
   const int mh = visible * rh + 70;
   const int mx = (W - mw) / 2, my = (H - mh) / 2;
   gfx::round(mx, my, mw, mh, 16, C::panel);
-  gfx::text(mx + 24, my + 30, a.menuTitle, 19, C::text, TLeft, true, mw - 48);
+  gfx::text(mx + 24, my + 30, a.menuTitle, 19, C::text, TLeft, true, mw - 140);
   a.menuSel = std::clamp(a.menuSel, 0, n - 1);
-  const int first = std::clamp(a.menuSel - visible / 2, 0, std::max(0, n - visible));
+  // Whole pages (BANK > goes to the next): the page the selected row is on, its number top right.
+  const int pages = std::max(1, (n + visible - 1) / visible);
+  const int page = std::min(pages - 1, a.menuSel / std::max(1, visible));
+  const int first = std::max(0, std::min(page * visible, n - visible));
+  if (pages > 1) gfx::text(mx + mw - 24, my + 30, "Page " + std::to_string(page + 1) + "/" + std::to_string(pages), 14, C::dim, TRight);
   a.menuFirst = first;
   a.menuVisible = visible;
   for (int i = first; i < first + visible; i++) {
