@@ -782,7 +782,7 @@ static void drawKnobHelp(const App &a, int W, int H) {
   // Only as wide as the panel itself (no grey band across the whole screen).
   gfx::round(x0 - 14, y0, cw * 4 + 28, ph, 18, C::raised);
   gfx::rect(x0 - 14, y0 + 18, cw * 4 + 28, ph - 18, C::raised);
-  gfx::text(x0 + 4, y0 + 26, "Knobs", 18, C::text, TLeft, true);
+  gfx::text(x0 + 4, y0 + 26, "Knobs", 18, C::text, TLeft, true);  // (hold the wheel + turn a knob: reset)
   const char *tabs[4] = {a.page == PRoll ? "Piano roll" : KNOB_BANKS[0], KNOB_BANKS[1], KNOB_BANKS[2], KNOB_BANKS[3]};
   drawBankTabs(x0 + 70, y0 + 12, cw * 4 - 74, tabs, bank, false);
   for (int i = 0; i < 8; i++) {  // as on the MPK: knobs 1-4 on top, 5-8 below
@@ -945,8 +945,12 @@ static void synthKnob(App &a, int k, int delta) {
   a.say(std::string(d.label) + " " + synthText(i, a.p.tracks[ti].synth[i]));
 }
 
+static void resetKnob(App &a, int k);
+bool resetHeld = false;  // knob panel open + data wheel held: turning a knob resets it
+
 static void knob(App &a, int k, float v, int delta) {
   if (panel == 2) lastKnob = k;
+  if (panel == 2 && resetHeld) return resetKnob(a, k);  // BANK > + wheel held + turn: back to default
   if (knobPage == 0 && a.page == PRoll) return rollKnob(a, k, delta, mpkShift);  // piano roll (SHIFT: second jobs)
   const int bank = mpkShift ? 1 : knobPage;  // the bank picked on the knob panel (SHIFT: arpeggiator)
   if (bank == 1) arpKnob(a, k, v, delta);
@@ -1058,8 +1062,9 @@ void handleMidi(App &a, Midi &m) {
         if (e.d2) padBank ^= 1;
         continue;
       }
-      if (e.d1 == 13 && panel == 2) {  // knob panel: the wheel resets the knob turned last
-        if (e.d2 > 0) resetKnob(a, lastKnob), fnUsed = true;  // (its release is not a click)
+      if (e.d1 == 13 && (panel == 2 || resetHeld)) {  // knob panel: hold the wheel, turn a knob to reset it
+        resetHeld = e.d2 > 0 && panel == 2;
+        fnUsed = true;  // (its release is not a click)
         continue;
       }
       if (e.d1 == 13) {
@@ -1095,7 +1100,7 @@ void handleMidi(App &a, Midi &m) {
           }
           panel = want;
         }  // held: its panel, and the pads / knobs do what it shows
-        else if (panel == want) panel = 0;  // let go: gone
+        else if (panel == want) panel = 0, resetHeld = false;  // let go: gone
         continue;
       }
       // BANK - held: TAP TEMPO = the track menu.
