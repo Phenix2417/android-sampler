@@ -347,6 +347,12 @@ void rollKnob(App &a, int k, int delta, bool shift) {
     case 8: case 9: a.rStep = std::clamp(a.rStep + d, 0, cells - 1); break;
     case 10: case 11: a.rRow = std::clamp(a.rRow - d, lo, hi); preview(); break;  // clockwise: down
   }
+  // Every knob says what it changed, with the new value (the app's screen and the MPK's).
+  const char *names[8];
+  std::string vals[8];
+  rollKnobNames(shift, names);
+  rollKnobValues(a, shift, vals);
+  a.say(std::string(names[k + 1]) + ": " + vals[k + 1]);
 }
 
 void rollKnobValues(App &a, bool shift, std::string out[8]) {
