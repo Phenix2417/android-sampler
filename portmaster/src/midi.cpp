@@ -562,7 +562,8 @@ const bool BUTTON_OURS[5] = {false, false, false, true, false};
 int padBank = 0;        // the MPK's pad bank: 0 A (pads 1-8), 1 B (9-16), from BANK A/B and pad notes
 int panel = 0;
 int lastKnob = -1;
-bool bankInMenu = false, bankTapped = false;  // BANK < held in a menu / TAP TEMPO pressed meanwhile
+bool bankInMenu = false, bankTapped = false;
+bool bankDown[2] = {false, false};  // BANK < / BANK > held now  // BANK < held in a menu / TAP TEMPO pressed meanwhile
 std::string lastPlayed;   // the MPK screen: the pad / note played last ("A01 Kick", "C4 E4 G4")
 std::vector<int> heldNotes;  // keys held now, for chords
 int panelTop = 1 << 20;  // where the panel drawn last starts on screen      // knob panel: the knob turned last (highlighted; the wheel press resets it)          // on screen: 1 pad shortcuts (SHIFT + BANK <), 2 knobs (SHIFT + BANK >)
@@ -1082,7 +1083,6 @@ void handleMidi(App &a, Midi &m) {
         const int want = e.d1 == 80 ? 1 : 2;
         bool modal = !a.menu.empty() || a.browsing || a.cloud.open;
         // BANK < + BANK > together: the page's own menu (what Y opens on that page).
-        static bool bankDown[2] = {false, false};
         bankDown[e.d1 - 80] = e.d2 > 0;
         if (e.d2 && bankDown[0] && bankDown[1]) {  // ... and again to close it (toggle)
           panel = 0, bankInMenu = false;
@@ -1094,6 +1094,7 @@ void handleMidi(App &a, Midi &m) {
           if (e.d1 == 80) {
             // Closes when let go (so BANK < + TAP TEMPO can close the track menu it opened).
             if (e.d2) bankInMenu = true, bankTapped = false;
+            else if (bankTapped) bankInMenu = false;  // TAP did the toggling: letting go does nothing
             else if (bankInMenu) {
               bankInMenu = false;
               if (!bankTapped && a.virtualButton) a.virtualButton(B, true), a.virtualButton(B, false);
@@ -1128,11 +1129,13 @@ void handleMidi(App &a, Midi &m) {
         else if (panel == want) panel = 0, resetHeld = false;  // let go: gone
         continue;
       }
-      // A menu open: TAP TEMPO still taps the tempo; with BANK < held it closes the menu instead.
-      if (e.d1 == 82 && !a.menu.empty() && bankInMenu) {
+      // BANK < held + TAP TEMPO: the quick menu on / off, every time (never the tempo).
+      if (e.d1 == 82 && bankDown[0]) {
         if (e.d2) {
-          bankTapped = true;
-          if (a.virtualButton) a.virtualButton(B, true), a.virtualButton(B, false);
+          bankTapped = true, panel = 0;
+          if (!a.menu.empty()) {
+            if (a.virtualButton) a.virtualButton(B, true), a.virtualButton(B, false);
+          } else a.quickMenu();
         }
         continue;
       }
