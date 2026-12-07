@@ -1080,7 +1080,15 @@ void handleMidi(App &a, Midi &m) {
       // SHIFT + BANK < / >: the previous / next tab (Tracks, Piano roll, Pads...), like L1 / R1.
       if (e.d1 == 80 || e.d1 == 81) {
         const int want = e.d1 == 80 ? 1 : 2;
-        const bool modal = !a.menu.empty() || a.browsing || a.cloud.open;
+        bool modal = !a.menu.empty() || a.browsing || a.cloud.open;
+        // BANK < + BANK > together: the page's own menu (what Y opens on that page).
+        static bool bankDown[2] = {false, false};
+        bankDown[e.d1 - 80] = e.d2 > 0;
+        if (e.d2 && bankDown[0] && bankDown[1]) {
+          panel = 0, bankInMenu = false;
+          if (!modal && a.virtualButton) a.virtualButton(Y, true), a.virtualButton(Y, false);
+          continue;
+        }
         if (modal) {  // in a menu or list: BANK < closes it (B); BANK > the next page (round to the first)
           panel = 0;
           if (e.d1 == 80) {
