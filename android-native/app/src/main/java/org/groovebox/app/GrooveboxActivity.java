@@ -126,8 +126,17 @@ public class GrooveboxActivity extends SDLActivity {
     /** From native: bytes for a device's control (DAW) port. */
     // Android's dark theme setting (the app follows it).
     public boolean isNight() {
-        return (getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
-                == android.content.res.Configuration.UI_MODE_NIGHT_YES;
+        // The system's own setting first (the activity's copy can lag behind when it changes),
+        // then the activity's, then the dark-theme switch itself.
+        final int mask = android.content.res.Configuration.UI_MODE_NIGHT_MASK, yes = android.content.res.Configuration.UI_MODE_NIGHT_YES;
+        if ((android.content.res.Resources.getSystem().getConfiguration().uiMode & mask) == yes) return true;
+        if ((getResources().getConfiguration().uiMode & mask) == yes) return true;
+        try {
+            android.app.UiModeManager ui = (android.app.UiModeManager) getSystemService(UI_MODE_SERVICE);
+            return ui != null && ui.getNightMode() == android.app.UiModeManager.MODE_NIGHT_YES;
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     public void midiSend(int id, byte[] data) {
