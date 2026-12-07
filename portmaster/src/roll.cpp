@@ -240,7 +240,7 @@ static void sayNote(App &a, bool vel) {
 }
 
 // Clicks of an MPK knob per step, for all the piano roll knobs.
-constexpr int KNOB_CLICKS = 3;
+constexpr int KNOB_CLICKS = 6;  // (playhead beats: twice this)
 
 // Turns clicks into whole steps the same way at any speed: a fast turn (one message of +6)
 // gives as many steps as six slow clicks, leftover clicks carry over, and turning back starts
