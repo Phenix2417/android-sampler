@@ -234,6 +234,9 @@ static void drawHints(int W, int H) {
 static const Btn MENU_KEYS[] = {X, Y, L1, R1, L2, R2, Left, Right, L3, R3, Select, Start};
 constexpr int MENU_KEY_COUNT = 12;
 
+// The MPK pads' colours for menu rows 1-8 (lit the same on the MPK while a menu is open).
+const char *PAD_ROW_COLOURS[8] = {"#14B8A6", "#EC4899", "#84CC16", "#F59E0B", "#38BDF8", "#FB7185", "#34D399", "#A78BFA"};
+
 static void drawMenu(int W, int H) {
   App &a = app;
   gfx::rect(0, 0, W, H, alpha(C::black, 150));
@@ -247,16 +250,25 @@ static void drawMenu(int W, int H) {
   a.menuSel = std::clamp(a.menuSel, 0, n - 1);
   const int first = std::clamp(a.menuSel - visible / 2, 0, std::max(0, n - visible));
   a.menuFirst = first;
+  a.menuVisible = visible;
   for (int i = first; i < first + visible; i++) {
     const int ry = my + 56 + (i - first) * rh;
     const bool on = i == a.menuSel;
     if (on) gfx::round(mx + 12, ry, mw - 24, rh - 4, 10, C::raised), gfx::roundFrame(mx + 12, ry, mw - 24, rh - 4, 10, C::accent, 2);
     int lx = mx + 30;
     if (!a.menu[i].icon.empty()) gfx::icon(a.menu[i].icon, lx + 10, ry + rh / 2 - 2, 20, on ? C::text : C::dim), lx += 32;
-    gfx::text(lx, ry + rh / 2 - 2, a.menu[i].label, 17, C::text, TLeft, false, mw - (lx - mx) - 84);
+    gfx::text(lx, ry + rh / 2 - 2, a.menu[i].label, 17, C::text, TLeft, false, mw - (lx - mx) - 120);
     if (i - first < MENU_KEY_COUNT) {
       const Btn k = MENU_KEYS[i - first];
-      drawButton(k, mx + mw - 30 - buttonWidth(k, 24) / 2, ry + rh / 2 - 2, 24, C::text);
+      drawButton(k, mx + mw - 30 - 36 - buttonWidth(k, 24) / 2, ry + rh / 2 - 2, 24, C::text);
+    }
+    // ... and after it, the MPK pad that picks it (pads 1-8 pick the rows on screen).
+    if (i - first < 8) {
+      const int px = mx + mw - 30 - 26;
+      const Color pc = hex(PAD_ROW_COLOURS[i - first]);
+      gfx::round(px, ry + rh / 2 - 14, 26, 24, 6, mix(C::panel, pc, 0.55f));
+      gfx::roundFrame(px, ry + rh / 2 - 14, 26, 24, 6, pc, 2);
+      gfx::text(px + 13, ry + rh / 2 - 2, std::to_string(i - first + 1), 13, C::text, TCenter, true);
     }
   }
 }

@@ -1080,9 +1080,16 @@ void handleMidi(App &a, Midi &m) {
       if (e.d1 == 80 || e.d1 == 81) {
         const int want = e.d1 == 80 ? 1 : 2;
         const bool modal = !a.menu.empty() || a.browsing || a.cloud.open;
-        if (e.d1 == 80 && modal) {  // BANK - in a menu: back / close (B)
-          if (e.d2 && a.virtualButton) a.virtualButton(B, true), a.virtualButton(B, false);
+        if (modal) {  // in a menu or list: BANK < / > turn a page; SHIFT + BANK < closes it (B)
           panel = 0;
+          if (!e.d2) continue;
+          if (mpkShift && e.d1 == 80) {
+            if (a.virtualButton) a.virtualButton(B, true), a.virtualButton(B, false);
+            continue;
+          }
+          const int dir = e.d1 == 80 ? -1 : 1;
+          if (!a.menu.empty()) a.menuSel = std::clamp(a.menuSel + dir * a.menuVisible, 0, (int)a.menu.size() - 1);
+          else if (a.browsing) a.browseSel = std::clamp(a.browseSel + dir * 8, 0, std::max(0, (int)a.browseItems.size() - 1));
           continue;
         }
         if (e.d2 && mpkShift) {
@@ -1165,6 +1172,16 @@ void handleMidi(App &a, Midi &m) {
       continue;
     }
     if (hi == 0x90 && e.d2 > 0 && ch == 9 && e.d1 >= 36 && e.d1 <= 51) padBank = e.d1 >= 44;  // a pad tells its bank
+    if (hi == 0x90 && e.d2 > 0 && ch == 9 && e.d1 >= 36 && e.d1 <= 51 && !a.menu.empty()) {  // a menu open: pad n picks row n
+      const int row = a.menuFirst + (e.d1 - 36) % 8;
+      if (row < (int)a.menu.size()) {
+        auto fn = a.menu[row].fn;
+        a.menu.clear();
+        if (fn) fn();
+      }
+      shiftNotes.insert((ch << 8) | e.d1);  // its release isn't a note either
+      continue;
+    }
     if (hi == 0x90 && e.d2 > 0 && panel == 1 && ch == 9 && e.d1 >= 36 && e.d1 <= 51) {
       lastPad = padPage * 8 + (e.d1 - 36) % 8;
       shiftPad(a, lastPad);  // the shortcut panel open + pad: a shortcut, not a note
@@ -1297,6 +1314,15 @@ void updatePadLights(App &a, Midi &m) {
     m.setScreen(ascii(track.empty() ? "Groovebox" : track), bpm, ascii(msg.empty() ? " " : msg), colour);
   }
   int state[16] = {0};
+  if (!a.menu.empty()) {  // a menu open: pads 1-8 light in the colours of its rows' pad badges
+    extern const char *PAD_ROW_COLOURS[8];
+    for (int i = 0; i < 16; i++) {
+      const int row = a.menuFirst + i % 8;
+      state[i] = row < (int)a.menu.size() ? (row == a.menuSel ? 6 : 3) << 8 | paletteIndex(PAD_ROW_COLOURS[i % 8]) : 0;
+    }
+    m.setPads(state);
+    return;
+  }
   if (panel == 1) {  // pad panel open: every pad is a shortcut of the bank shown, in its colour
     for (int i = 0; i < 16; i++) {
       const int sc = padPage * 8 + i % 8;

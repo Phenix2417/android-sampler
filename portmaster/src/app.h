@@ -104,6 +104,7 @@ struct App {
   std::vector<MenuItem> menu;
   int menuSel = 0;
   int menuFirst = 0;  // first menu row on screen (its shortcut buttons start there)
+  int menuVisible = 8;  // rows on screen (a page, for BANK < / >)
   // File browser
   bool browsing = false;
   std::string browseDir, browseTitle;
