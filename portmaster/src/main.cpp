@@ -140,10 +140,31 @@ static std::vector<std::pair<Btn, std::string>> hints() {
 
 // Battery level from the kernel (-1 = no battery, e.g. on a PC). Read every 15 s.
 struct Battery { int level = -1; bool charging = false; };
+// A charger is plugged in: any non-battery power supply (USB, Mains, AC) that is online, or a
+// battery that says it is charging / full.
+static bool pluggedIn() {
+  const std::string dir = "/sys/class/power_supply/";
+  bool on = false;
+  if (DIR *d = opendir(dir.c_str())) {
+    while (dirent *e = readdir(d)) {
+      if (e->d_name[0] == '.') continue;
+      const std::string base = dir + e->d_name;
+      std::string type, online, status;
+      std::getline(std::ifstream(base + "/type"), type);
+      std::getline(std::ifstream(base + "/status"), status);
+      if (type == "Battery") {
+        if (status == "Charging" || status == "Full") on = true;
+      } else if (std::ifstream(base + "/online") >> online && online == "1") on = true;
+    }
+    closedir(d);
+  }
+  return on;
+}
+
 static Battery battery() {
   static Battery b;
   static Uint32 last = 0;
-  if (last && SDL_GetTicks() - last < 15000) return b;
+  if (last && SDL_GetTicks() - last < 4000) return b;
   last = SDL_GetTicks();
   if (const char *t = std::getenv("GB_BATTERY")) {  // tests: "73" or "73+" (charging)
     b.level = std::atoi(t), b.charging = std::strchr(t, '+') != nullptr;
@@ -188,7 +209,7 @@ static Battery battery() {
       std::string st;
       std::getline(std::ifstream("/tmp/battery.status"), st);
       b.level = std::clamp(v, 0, 100);
-      b.charging = !st.empty() && st != "Not charging" && st != "Discharging";
+      b.charging = (!st.empty() && st != "Not charging" && st != "Discharging" && st != "Unknown") || pluggedIn();
       return b;
     }
   }
@@ -211,7 +232,7 @@ static Battery battery() {
     return b;
   }
   if (b.level >= 0) {
-    b.charging = !st.empty() && st != "Not charging" && st != "Discharging";
+    b.charging = (!st.empty() && st != "Not charging" && st != "Discharging" && st != "Unknown") || pluggedIn();
     long cur = 0;
     if (!current.empty() && (std::ifstream(current) >> cur) && cur > 0) b.charging = true;
   }
