@@ -73,6 +73,14 @@ int androidInstallApk(const std::string &apk) {
   return j.env->ExceptionCheck() ? -1 : r;
 }
 
+int androidWifiLevel() {
+  Java j;
+  jmethodID m = j.method("wifiLevel", "()I");
+  if (!m) return -1;
+  const int r = j.env->CallIntMethod(j.act, m);
+  return j.env->ExceptionCheck() ? -1 : r;
+}
+
 bool androidIsNight() {
   Java j;
   jmethodID m = j.method("isNight", "()Z");

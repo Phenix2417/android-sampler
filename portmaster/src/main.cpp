@@ -189,7 +189,33 @@ static Battery battery() {
   return b;
 }
 
-// Clock and battery, at the right of the bottom bar (like a phone's status bar).
+// Wi-Fi: -1 off / not connected, else signal 0-4 (checked every 3 s).
+static int wifiLevel() {
+  static int level = -1;
+  static unsigned at = 0;
+  if (at && SDL_GetTicks() - at < 3000) return level;
+  at = SDL_GetTicks() | 1;
+#ifdef __ANDROID__
+  level = androidWifiLevel();
+#else
+  // /proc/net/wireless: "wlan0: 0000   58.  -52.  ..." (link quality out of 70).
+  level = -1;
+  std::ifstream f("/proc/net/wireless");
+  std::string line;
+  while (std::getline(f, line)) {
+    const size_t c = line.find(':');
+    if (c == std::string::npos || line.find("Inter") != std::string::npos) continue;
+    std::istringstream ss(line.substr(c + 1));
+    std::string status;
+    double quality = 0;
+    if (ss >> status >> quality) level = std::clamp((int)std::lround(quality / 70.0 * 4), 0, 4);
+  }
+  if (const char *t = std::getenv("GB_TEST_WIFI")) level = std::atoi(t);
+#endif
+  return level;
+}
+
+// Clock, Wi-Fi and battery, at the right of the bottom bar (like a phone's status bar).
 static int drawStatus(int W, int y) {
   char clock[16];
   const std::time_t now = std::time(nullptr);
@@ -208,6 +234,12 @@ static int drawStatus(int W, int y) {
     else if (b.charging) icon += "-100";
     gfx::icon(icon, x - 11, y + 20, 22, col);
     x -= 30;
+  }
+  {  // Wi-Fi, before the battery
+    const int w = wifiLevel();
+    const std::string icon = w < 0 ? "wifi-strength-off-outline" : w == 0 ? "wifi-strength-outline" : "wifi-strength-" + std::to_string(w);
+    gfx::icon(icon, x - 10, y + 20, 20, w < 0 ? C::dim : C::text);
+    x -= 28;
   }
   gfx::text(x, y + 20, shown, 15, C::text, TRight, true);
   x -= gfx::textWidth(shown, 15, true) + 16;

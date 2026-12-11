@@ -8,6 +8,8 @@
     <uses-feature android:name="android.software.leanback" android:required="false" />
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- Installing its own updates (without a prompt on Android 12+, once it installed itself). -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />

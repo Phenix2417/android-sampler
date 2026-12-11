@@ -124,6 +124,28 @@ public class GrooveboxActivity extends SDLActivity {
     }
 
     /** From native: bytes for a device's control (DAW) port. */
+    // Wi-Fi for the status bar: -1 not on Wi-Fi, else signal 0-4.
+    public int wifiLevel() {
+        try {
+            android.net.ConnectivityManager cm = (android.net.ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
+            android.net.Network n = cm.getActiveNetwork();
+            android.net.NetworkCapabilities nc = n == null ? null : cm.getNetworkCapabilities(n);
+            if (nc == null || !nc.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI)) return -1;
+            int strength = nc.getSignalStrength();  // dBm, Android 10+
+            if (strength == android.net.NetworkCapabilities.SIGNAL_STRENGTH_UNSPECIFIED) {
+                android.net.wifi.WifiManager wm = (android.net.wifi.WifiManager) getApplicationContext().getSystemService(WIFI_SERVICE);
+                strength = wm.getConnectionInfo().getRssi();
+            }
+            if (strength >= -55) return 4;
+            if (strength >= -66) return 3;
+            if (strength >= -77) return 2;
+            if (strength >= -88) return 1;
+            return 0;
+        } catch (Exception e) {
+            return -1;
+        }
+    }
+
     // Android's dark theme setting (the app follows it).
     public boolean isNight() {
         // The system's own setting first (the activity's copy can lag behind when it changes),
