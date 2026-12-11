@@ -5,6 +5,7 @@
 #include <cmath>
 
 #include "app.h"
+#include "mouse.h"
 
 // Button -> cell in the 2 x 4 block of the bank (row 0 = lower row).
 static bool cellOf(Btn b, int &row, int &col) {
@@ -48,6 +49,10 @@ void drawPads(App &a, int x, int y, int w, int h) {
       if (lit) fill = d.label.empty() ? C::raised : pc;
       if (!inBank) fill = mix(fill, C::bg, 0.45f);
       gfx::round(px, py, pw, ph, 12, fill);
+      // Mouse: press a pad to play it (its bank comes up).
+      mouse::zone(px, py, pw, ph, [&a, row, col](int) { a.padBank = row / 2; inputPads(a, buttonOf(row % 2, col), true); },
+                  [&a, row, col] { inputPads(a, buttonOf(row % 2, col), false); });
+      if (mouse::over(px, py, pw, ph) && pad != a.pad()) gfx::roundFrame(px, py, pw, ph, 12, C::dim, 2);
       if (pad == a.pad()) gfx::roundFrame(px, py, pw, ph, 12, C::head, 3);
       gfx::text(px + 12, py + 18, padName(pad), 13, lit ? C::black : C::dim, TLeft, true);
       gfx::text(px + 12, py + ph - 20, d.label.empty() ? "Empty" : d.label, 16, lit ? C::black : d.label.empty() ? C::line : C::text, TLeft, true, pw - 20);
@@ -72,6 +77,10 @@ void drawPads(App &a, int x, int y, int w, int h) {
     if (isBlack(p)) continue;
     const bool lit = a.audio.lit(t->slot, p);
     const bool inScale = std::count(SCALES[k.scale].steps.begin(), SCALES[k.scale].steps.end(), ((p - k.root) % 12 + 12) % 12);
+    {
+      const Track *tp = t;
+      mouse::zone(kx + wi * ww + 1, ky, ww - 2, kh, [&a, tp, p](int) { a.audio.preview(*tp, p, 0.75f); });
+    }
     gfx::round(kx + wi * ww + 1, ky, ww - 2, kh, 4, lit ? C::accent : inScale ? C::keyWhite : mix(C::keyWhite, C::dim, 0.55f));
     if (p % 12 == 0) gfx::text(kx + wi * ww + ww / 2, ky + kh - 14, noteName(p), 11, C::black, TCenter, true);
     wi++;
@@ -80,6 +89,8 @@ void drawPads(App &a, int x, int y, int w, int h) {
   for (int p = base; p <= base + 24; p++) {
     if (isBlack(p)) {
       const bool lit = a.audio.lit(t->slot, p);
+      const Track *tp = t;
+      mouse::zone(kx + wi * ww - ww / 3, ky, ww * 2 / 3, kh * 6 / 10, [&a, tp, p](int) { a.audio.preview(*tp, p, 0.75f); });
       gfx::round(kx + wi * ww - ww / 3, ky, ww * 2 / 3, kh * 6 / 10, 3, lit ? C::accent : C::keyBlack);
     } else wi++;
   }
@@ -90,7 +101,10 @@ void drawPads(App &a, int x, int y, int w, int h) {
     const int bx = x + 20 + col * (bw + gap), by = ky + kh + 20 + (1 - row) * (bh + gap);
     auto notes = degreeNotes(*t, d);
     bool lit = a.held[buttonOf(row, col)];
+    mouse::zone(bx, by, bw, bh, [&a, row, col](int) { inputPads(a, buttonOf(row, col), true); },
+                [&a, row, col] { inputPads(a, buttonOf(row, col), false); });
     gfx::round(bx, by, bw, bh, 12, lit ? tc : mix(C::raised, tc, 0.18f));
+    if (mouse::over(bx, by, bw, bh) && !lit) gfx::roundFrame(bx, by, bw, bh, 12, tc, 2);
     static const char *roman[8] = {"I", "II", "III", "IV", "V", "VI", "VII", "I"};
     gfx::text(bx + 14, by + 20, k.chord ? roman[d] : std::to_string(d + 1), 14, lit ? C::black : C::dim, TLeft, true);
     gfx::text(bx + bw / 2, by + bh / 2 + 6, degreeLabel(*t, d), 26, lit ? C::black : C::text, TCenter, true);

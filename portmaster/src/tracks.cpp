@@ -3,6 +3,7 @@
 #include <cmath>
 
 #include "app.h"
+#include "mouse.h"
 
 static const char *typeIcon(TrackType t) {
   switch (t) {
@@ -129,6 +130,17 @@ void drawTracks(App &a, int x, int y, int w, int h) {
     }
     // Steps: the bar this row shows (expanded) or the cursor's bar.
     const int base = exp ? dr.bar * 16 : a.tScroll;
+    {  // Mouse: the name selects the track; a step moves the cursor there (click it again: A).
+      auto tap = [&a](int b) { if (a.virtualButton) a.virtualButton(b, true), a.virtualButton(b, false); };
+      mouse::zone(x + 8, ry + 3, nameW - 4, rh - 6, [&a, r](int) { a.selectTrack(r); });
+      mouse::zone(gx, ry, visible * cw, rh, [&a, r, base, gx, cw, steps, tap](int) {
+        const int s = std::clamp(base + (mouse::x - gx) / std::max(1, cw), 0, steps - 1);
+        const bool same = a.track == r && a.tStep == s;
+        if (a.track != r) a.selectTrack(r);
+        a.tStep = s;
+        if (same) tap(A);
+      });
+    }
     const int partSteps = (int)std::ceil(part / step);
     const auto it = pat->notes.find(t.id);
     const int mine = stepPitch(a, t);

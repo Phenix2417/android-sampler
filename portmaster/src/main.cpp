@@ -29,6 +29,7 @@
 #include "leds.h"
 #include "midi.h"
 #include "android.h"
+#include "mouse.h"
 
 static App app;
 static volatile sig_atomic_t gotSignal = 0;
@@ -39,8 +40,30 @@ static const char *PAGE_ICONS[PAGE_COUNT] = {"view-agenda-outline", "piano", "gr
 // ---------------------------------------------------------------------------------------------
 // Drawing the frame around the pages
 
+static void tapButton(int b) {
+  if (app.virtualButton) app.virtualButton(b, true), app.virtualButton(b, false);
+}
+
+static void goPage(int p) {
+  App &a = app;
+  if (a.page == PPads) a.audio.allOff();
+  a.page = p;
+  if (a.page == PRoll) a.focusRoll();
+}
+
 static void drawTop(int W) {
   App &a = app;
+  // Mouse: transport (play / stop), tempo (scroll), PAT / SONG, the track (scroll: next / previous).
+  mouse::zone(12, 10, 44, 36, [](int) { app.togglePlay(); });
+  mouse::zone(200, 8, 90, 40, [](int) {}, {}, [](int d) {
+    app.edit([d](Project &q) { q.bpm = std::clamp(std::round(q.bpm) + d, 40.0, 300.0); }, "bpm");
+  });
+  mouse::zone(300, 14, 62, 28, [](int) { app.edit([](Project &q) { q.songMode = !q.songMode; }); });
+  auto stepTrack = [](int d) {
+    const int n = (int)app.p.tracks.size();
+    if (n) app.selectTrack(((app.track + d) % n + n) % n);
+  };
+  if (a.cur()) mouse::zone(W - 186, 12, 174, 32, [stepTrack](int) { stepTrack(1); }, {}, [stepTrack](int d) { stepTrack(-d); });
   gfx::rect(0, 0, W, 56, C::panel);
   const bool rec = a.audio.recording(), play = a.audio.playing();
   // Armed: solid red. Recording (and the count-in): blinking red, as on the MPK's REC button.
@@ -78,10 +101,14 @@ static void drawTabs(int W) {
   gfx::rect(0, y + h - 1, W, 1, C::line);
   drawButton(L1, 24, y + h / 2, 30, C::dim);
   drawButton(R1, W - 24, y + h / 2, 30, C::dim);
+  mouse::zone(0, y, 48, h, [](int) { goPage((app.page + PAGE_COUNT - 1) % PAGE_COUNT); });
+  mouse::zone(W - 48, y, 48, h, [](int) { goPage((app.page + 1) % PAGE_COUNT); });
   const int tw = (W - 96) / PAGE_COUNT;
   for (int i = 0; i < PAGE_COUNT; i++) {
     const int tx = 48 + i * tw;
     const bool on = i == a.page;
+    mouse::zone(tx, y, tw, h, [i](int) { goPage(i); }, {}, [](int d) { goPage((app.page - d + PAGE_COUNT) % PAGE_COUNT); });
+    if (!on && mouse::over(tx, y, tw, h)) gfx::round(tx + 3, y + 5, tw - 6, h - 10, 12, mix(C::bg, C::line, 0.5f));
     if (on) gfx::round(tx + 3, y + 5, tw - 6, h - 10, 12, mix(C::bg, C::accent, C::isLight() ? 0.18f : 0.3f));
     if (on) gfx::rect(tx + 14, y + h - 6, tw - 28, 3, C::accent);
     gfx::icon(PAGE_ICONS[i], tx + tw / 2, y + 22, 26, on ? C::accent : C::dim);
@@ -338,6 +365,12 @@ static void drawHints(int W, int H) {
     static const char *names[] = {"", "", "", "", "", "", "", "", "L1", "R1", "L2", "R2", "SEL", "START", "L3", "R3", "MENU", "LS ↕", "LS ↕", "LS ↔", "LS ↔"};
     const int bw = buttonWidth(h.first, 24);
     if (x + bw + tw + 20 > right) break;
+    const bool dir = h.first <= Right || h.first >= SUp;  // "Change" etc.: describes, not a button to click
+    if (!dir) {
+      const Btn hb = h.first;
+      mouse::zone(x - 4, y + 2, bw + tw + 14, 36, [hb](int) { tapButton(hb); });
+      if (mouse::over(x - 4, y + 2, bw + tw + 14, 36)) gfx::round(x - 4, y + 4, bw + tw + 14, 32, 8, C::raised);
+    }
     drawButton(h.first, x + bw / 2, y + 20, 24, C::text);
     gfx::text(x + bw + 6, y + 20, h.second, 14, C::dim);
     x += bw + tw + 24;
@@ -362,6 +395,9 @@ static void drawMenu(int W, int H) {
   const int mh = visible * rh + 70;
   const int mx = (W - mw) / 2, my = (H - mh) / 2;
   gfx::round(mx, my, mw, mh, 16, C::panel);
+  // Mouse: outside closes; a row runs; the wheel moves.
+  mouse::zone(0, 0, W, H, [](int) { tapButton(B); });
+  mouse::zone(mx, my, mw, mh, [](int) {}, {}, [](int d) { tapButton(d > 0 ? Up : Down); });
   gfx::text(mx + 24, my + 30, a.menuTitle, 19, C::text, TLeft, true, mw - 140);
   a.menuSel = std::clamp(a.menuSel, 0, n - 1);
   // Whole pages (BANK > goes to the next): the page the selected row is on, its number top right.
@@ -374,6 +410,8 @@ static void drawMenu(int W, int H) {
   for (int i = first; i < first + visible; i++) {
     const int ry = my + 56 + (i - first) * rh;
     const bool on = i == a.menuSel;
+    mouse::zone(mx + 12, ry, mw - 24, rh - 4, [i](int) { app.menuSel = i; tapButton(A); }, {}, [](int d) { tapButton(d > 0 ? Up : Down); });
+    if (!on && mouse::over(mx + 12, ry, mw - 24, rh - 4)) gfx::round(mx + 12, ry, mw - 24, rh - 4, 10, mix(C::panel, C::raised, 0.6f));
     if (on) gfx::round(mx + 12, ry, mw - 24, rh - 4, 10, C::raised), gfx::roundFrame(mx + 12, ry, mw - 24, rh - 4, 10, C::accent, 2);
     int lx = mx + 30;
     if (!a.menu[i].icon.empty()) gfx::icon(a.menu[i].icon, lx + 10, ry + rh / 2 - 2, 20, on ? C::text : C::dim), lx += 32;
@@ -411,6 +449,11 @@ static void drawBrowser(int x, int y, int w, int h) {
   for (int i = first; i < n && i < first + visible; i++) {
     const int ry = top + (i - first) * rh;
     const bool on = i == a.browseSel;
+    mouse::zone(x + 12, ry, w - 24, rh - 4, [i](int) {
+      if (app.browseSel == i) tapButton(A);  // click the selected one: open / load
+      else app.browseSel = i;
+    }, {}, [](int d) { tapButton(d > 0 ? Up : Down); });
+    if (!on && mouse::over(x + 12, ry, w - 24, rh - 4)) gfx::round(x + 12, ry, w - 24, rh - 4, 10, C::panel);
     if (on) gfx::round(x + 12, ry, w - 24, rh - 4, 10, C::raised), gfx::roundFrame(x + 12, ry, w - 24, rh - 4, 10, C::accent, 2);
     const auto &it = a.browseItems[i];
     gfx::icon(it.first == ".." ? "arrow-up" : it.second ? "folder" : "file-music", x + 40, ry + rh / 2 - 2, 22, it.second ? C::accent : C::text);
@@ -443,7 +486,7 @@ static void draw(int W, int H) {
     }
     case PProject: drawList(a, PProject, projectRows(a), 0, y + 6, W, h - 6); break;
   }
-  if (a.browsing) drawBrowser(0, y, W, h);
+  if (a.browsing) mouse::zone(0, y, W, h, [](int) {}), drawBrowser(0, y, W, h);
   if (a.cloud.open) drawCloud(a, 0, y, W, h);
   drawHints(W, H);
   if (a.upd.available && !SDL_TICKS_PASSED(SDL_GetTicks(), a.upd.noticeUntil) && a.menu.empty()) {
@@ -474,6 +517,7 @@ static void draw(int W, int H) {
     gfx::round((W - tw) / 2, H - 100, tw, 44, 22, C::text);
     gfx::text(W / 2, H - 78, a.toast, 17, C::bg, TCenter, true);
   }
+  mouse::draw();
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -931,10 +975,19 @@ int main(int argc, char **argv) {
         case SDL_CONTROLLERBUTTONDOWN:
         case SDL_CONTROLLERBUTTONUP: {
           Btn b = fromController(e.cbutton.button);
+          mouse::hide();
           if (b != BTN_COUNT) setButton(b, e.type == SDL_CONTROLLERBUTTONDOWN);
           break;
         }
         case SDL_CONTROLLERAXISMOTION: axis(e.caxis.axis, e.caxis.value); break;
+        case SDL_MOUSEMOTION:
+        case SDL_MOUSEBUTTONDOWN:
+        case SDL_MOUSEBUTTONUP:
+        case SDL_MOUSEWHEEL: {
+          const int b = mouse::event(e);
+          if (b != BTN_COUNT) tapButton(b);
+          break;
+        }
         case SDL_KEYDOWN:
         case SDL_KEYUP: {
           if (e.key.repeat) break;

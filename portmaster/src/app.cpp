@@ -1,4 +1,5 @@
 #include "app.h"
+#include "mouse.h"
 
 #include <dirent.h>
 #include <sys/stat.h>
@@ -365,7 +366,28 @@ void drawList(App &a, int pageId, const std::vector<Row> &rows, int x, int y, in
       continue;
     }
     const bool on = i == sel;
-    gfx::round(x + 12, ry + 4, w - 24, rh - 8, 10, on ? C::raised : C::panel);
+    // Mouse: a click selects the row; on the selected row it presses A (toggles flip at once).
+    // Value rows: the left / right part of the value steps it down / up. The wheel moves.
+    {
+      auto tap = [&a](int b) { if (a.virtualButton) a.virtualButton(b, true), a.virtualButton(b, false); };
+      const int kind = r.kind;
+      const bool adjusts = (bool)r.adjust, acts = (bool)r.press || (kind == 3 && adjusts);
+      mouse::zone(x + 12, ry + 4, w - 24, rh - 8, [&a, pageId, i, kind, acts, tap](int) {
+        int &s = a.listSel[pageId];
+        const bool was = s == i;
+        s = i;
+        if (acts && (was || kind == 3)) tap(A);
+      }, {}, [tap](int d) { tap(d > 0 ? Up : Down); });
+      if (kind == 0 && adjusts) {
+        const int vw = 200, vx0 = x + w - 24 - vw;
+        mouse::zone(vx0, ry + 4, vw / 2, rh - 8, [&a, pageId, i, tap](int) { a.listSel[pageId] = i; tap(Left); }, {},
+                    [&a, pageId, i, tap](int d) { a.listSel[pageId] = i; tap(d > 0 ? Right : Left); });
+        mouse::zone(vx0 + vw / 2, ry + 4, vw - vw / 2, rh - 8, [&a, pageId, i, tap](int) { a.listSel[pageId] = i; tap(Right); }, {},
+                    [&a, pageId, i, tap](int d) { a.listSel[pageId] = i; tap(d > 0 ? Right : Left); });
+      }
+    }
+    const bool hover = !on && mouse::over(x + 12, ry + 4, w - 24, rh - 8);
+    gfx::round(x + 12, ry + 4, w - 24, rh - 8, 10, on ? C::raised : hover ? mix(C::panel, C::raised, 0.6f) : C::panel);
     if (on) gfx::roundFrame(x + 12, ry + 4, w - 24, rh - 8, 10, C::accent, 2);
     int lx = x + 28;
     if (r.swatch.a) {

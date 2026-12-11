@@ -3,6 +3,7 @@
 #include <cmath>
 
 #include "app.h"
+#include "mouse.h"
 #include "midi.h"
 
 static bool isBlack(int p) { int k = p % 12; return k == 1 || k == 3 || k == 6 || k == 8 || k == 10; }
@@ -68,6 +69,16 @@ void drawRoll(App &a, int x, int y, int w, int h) {
     const int pitch = a.rTop - r;
     if (pitch < 0 || (pads && pitch < PAD_BASE)) break;
     const int ry = gy + r * rowH;
+    {  // Mouse: a key / pad plays it and picks the row; a cell moves the cursor (click it again: A).
+      Track *tp = t;
+      mouse::zone(x, ry, keyW - 2, rowH, [&a, tp, pitch](int) { a.rRow = pitch; a.audio.preview(*tp, pitch, 0.75f); });
+      mouse::zone(gx, ry, gw, rowH, [&a, pitch, gx, cw, cells](int) {
+        const int c = std::clamp(a.rScrollX + (mouse::x - gx) / std::max(1, cw), 0, cells - 1);
+        const bool same = a.rRow == pitch && a.rStep == c;
+        a.rRow = pitch, a.rStep = c;
+        if (same && a.virtualButton) a.virtualButton(A, true), a.virtualButton(A, false);
+      });
+    }
     const bool lit = a.audio.lit(t->slot, pitch);
     // Key / pad name
     if (pads) {
