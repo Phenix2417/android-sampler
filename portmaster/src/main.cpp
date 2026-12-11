@@ -788,13 +788,9 @@ int main(int argc, char **argv) {
   if (!ren) ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE);
   int ow, oh;
   SDL_GetRendererOutputSize(ren, &ow, &oh);
-  // Laid out for a height of 720 (the CubeXX); wider screens get more width. On phones that's
-  // too small, so Android uses a smaller layout height = bigger everything (Project page: Size).
-#ifdef __ANDROID__
-  int uiH = 540;
-#else
-  int uiH = 720;
-#endif
+  // Laid out for a height of 720 (the CubeXX); wider screens get more width. A smaller layout
+  // height = bigger everything (Project page: Screen size). Default: Medium (600).
+  int uiH = 600;
   if (const int s = std::atoi(readFile(app.root + "/conf/ui_height.txt").c_str()); s >= 400 && s <= 900) uiH = s;
   if (const char *e = std::getenv("GB_UI_H")) uiH = std::atoi(e);
   H = app.uiH = uiH;
