@@ -12,6 +12,8 @@
 #include <ctime>
 
 #include <algorithm>
+#include <thread>
+#include <atomic>
 #include <csignal>
 #include <cstdio>
 #include <cctype>
@@ -190,47 +192,109 @@ static Battery battery() {
 }
 
 // Wi-Fi: -1 off / not connected, else signal 0-4 (checked every 3 s).
-static int wifiLevel() {
-  static int level = -1;
-  static unsigned at = 0;
-  if (at && SDL_GetTicks() - at < 3000) return level;
-  at = SDL_GetTicks() | 1;
-#ifdef __ANDROID__
-  level = androidWifiLevel();
-#else
-  // Off (-1) when no wireless interface is up; otherwise bars from the signal level in dBm
-  // (/proc/net/wireless: "wlan0: 0000   58.  -52.  ..."), the same thresholds as Android.
-  // Drivers differ on the link-quality scale (70 or 100), so it is only a fallback.
-  level = -1;
-  const char *path = std::getenv("GB_WIRELESS");
-  std::ifstream f(path ? path : "/proc/net/wireless");
+#ifndef __ANDROID__
+static std::string firstLine(const std::string &path) {
+  std::ifstream f(path);
+  std::string l;
+  std::getline(f, l);
+  return l;
+}
+
+static int barsFromDbm(double dbm) {
+  if (dbm > 0) dbm -= 256;  // some drivers print it unsigned
+  return dbm >= -55 ? 4 : dbm >= -66 ? 3 : dbm >= -77 ? 2 : dbm >= -88 ? 1 : 0;
+}
+
+// Signal of one interface in dBm (0 = unknown): /proc/net/wireless when the driver fills it
+// (many cfg80211 drivers don't), else iw, else wpa_cli.
+static double wifiDbm(const std::string &dev) {
+  std::ifstream f("/proc/net/wireless");
   std::string line;
   while (std::getline(f, line)) {
     const size_t c = line.find(':');
     if (c == std::string::npos || line.find('|') != std::string::npos) continue;
     std::string name = line.substr(0, c);
     name.erase(0, name.find_first_not_of(' '));
-    if (!path) {  // interface down, or up but not associated → off
-      std::ifstream st("/sys/class/net/" + name + "/operstate");
-      std::string state;
-      if (!(st >> state) || state != "up") continue;
-    }
+    if (name != dev) continue;
     std::istringstream ss(line.substr(c + 1));
     std::string status;
     double quality = 0, dbm = 0;
-    if (!(ss >> status >> quality)) continue;
-    int bars;
-    if (ss >> dbm && dbm != 0) {
-      if (dbm > 0) dbm -= 256;  // some drivers print it unsigned
-      bars = dbm >= -55 ? 4 : dbm >= -66 ? 3 : dbm >= -77 ? 2 : dbm >= -88 ? 1 : 0;
-    } else {
-      bars = std::clamp((int)std::lround(quality / (quality > 70 ? 100.0 : 70.0) * 4), 0, 4);
-    }
-    level = std::max(level, bars);
+    if (ss >> status >> quality >> dbm && dbm != 0) return dbm;
   }
-  if (const char *t = std::getenv("GB_TEST_WIFI")) level = std::atoi(t);
-#endif
+  auto run = [](const std::string &cmd, const char *key) -> double {
+    double v = 0;
+    if (FILE *p = popen((cmd + " 2>/dev/null").c_str(), "r")) {
+      char buf[256];
+      while (fgets(buf, sizeof buf, p))
+        if (const char *k = std::strstr(buf, key)) v = std::atof(k + std::strlen(key));
+      pclose(p);
+    }
+    return v;
+  };
+  if (const double v = run("iw dev " + dev + " link", "signal:")) return v;
+  return run("wpa_cli -i " + dev + " signal_poll", "RSSI=");
+}
+
+// -1 off / not connected, else 0-4 bars. Runs on its own thread (iw / wpa_cli can be slow).
+static int readWifi() {
+  if (const char *path = std::getenv("GB_WIRELESS")) {  // tests: a fake /proc/net/wireless
+    std::ifstream f(path);
+    std::string line;
+    int level = -1;
+    while (std::getline(f, line)) {
+      const size_t c = line.find(':');
+      if (c == std::string::npos || line.find('|') != std::string::npos) continue;
+      std::istringstream ss(line.substr(c + 1));
+      std::string status;
+      double quality = 0, dbm = 0;
+      if (!(ss >> status >> quality)) continue;
+      level = std::max(level, ss >> dbm && dbm != 0 ? barsFromDbm(dbm) : std::clamp((int)std::lround(quality / (quality > 70 ? 100.0 : 70.0) * 4), 0, 4));
+    }
+    return level;
+  }
+  int level = -1;
+  DIR *d = opendir("/sys/class/net");
+  if (!d) return -1;
+  while (dirent *e = readdir(d)) {
+    const std::string dev = e->d_name, base = "/sys/class/net/" + dev;
+    if (dev[0] == '.') continue;
+    struct stat st;
+    if (stat((base + "/wireless").c_str(), &st) != 0 && stat((base + "/phy80211").c_str(), &st) != 0) continue;
+    const std::string state = firstLine(base + "/operstate");
+    const bool up = state == "up" || (state != "down" && state != "dormant" && firstLine(base + "/carrier") == "1");
+    if (!up) continue;
+    const double dbm = wifiDbm(dev);
+    level = std::max(level, dbm < 0 || dbm > 0 ? barsFromDbm(dbm) : 4);  // connected, strength unknown: full
+  }
+  closedir(d);
   return level;
+}
+#endif
+
+static int wifiLevel() {
+#ifdef __ANDROID__
+  static int level = -1;
+  static unsigned at = 0;
+  if (at && SDL_GetTicks() - at < 3000) return level;
+  at = SDL_GetTicks() | 1;
+  level = androidWifiLevel();
+  return level;
+#else
+  if (const char *t = std::getenv("GB_TEST_WIFI")) return std::atoi(t);
+  static std::atomic<int> level{-2};
+  static bool started = false;
+  if (!started) {
+    started = true;
+    level = readWifi();
+    std::thread([] {
+      for (;;) {
+        SDL_Delay(3000);
+        level = readWifi();
+      }
+    }).detach();
+  }
+  return level;
+#endif
 }
 
 // Clock, Wi-Fi and battery, at the right of the bottom bar (like a phone's status bar).
