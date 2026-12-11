@@ -78,7 +78,11 @@ int androidWifiLevel() {
   jmethodID m = j.method("wifiLevel", "()I");
   if (!m) return -1;
   const int r = j.env->CallIntMethod(j.act, m);
-  return j.env->ExceptionCheck() ? -1 : r;
+  if (j.env->ExceptionCheck()) {
+    j.env->ExceptionClear();
+    return -1;
+  }
+  return r;
 }
 
 bool androidIsNight() {

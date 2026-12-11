@@ -198,17 +198,35 @@ static int wifiLevel() {
 #ifdef __ANDROID__
   level = androidWifiLevel();
 #else
-  // /proc/net/wireless: "wlan0: 0000   58.  -52.  ..." (link quality out of 70).
+  // Off (-1) when no wireless interface is up; otherwise bars from the signal level in dBm
+  // (/proc/net/wireless: "wlan0: 0000   58.  -52.  ..."), the same thresholds as Android.
+  // Drivers differ on the link-quality scale (70 or 100), so it is only a fallback.
   level = -1;
-  std::ifstream f("/proc/net/wireless");
+  const char *path = std::getenv("GB_WIRELESS");
+  std::ifstream f(path ? path : "/proc/net/wireless");
   std::string line;
   while (std::getline(f, line)) {
     const size_t c = line.find(':');
-    if (c == std::string::npos || line.find("Inter") != std::string::npos) continue;
+    if (c == std::string::npos || line.find('|') != std::string::npos) continue;
+    std::string name = line.substr(0, c);
+    name.erase(0, name.find_first_not_of(' '));
+    if (!path) {  // interface down, or up but not associated → off
+      std::ifstream st("/sys/class/net/" + name + "/operstate");
+      std::string state;
+      if (!(st >> state) || state != "up") continue;
+    }
     std::istringstream ss(line.substr(c + 1));
     std::string status;
-    double quality = 0;
-    if (ss >> status >> quality) level = std::clamp((int)std::lround(quality / 70.0 * 4), 0, 4);
+    double quality = 0, dbm = 0;
+    if (!(ss >> status >> quality)) continue;
+    int bars;
+    if (ss >> dbm && dbm != 0) {
+      if (dbm > 0) dbm -= 256;  // some drivers print it unsigned
+      bars = dbm >= -55 ? 4 : dbm >= -66 ? 3 : dbm >= -77 ? 2 : dbm >= -88 ? 1 : 0;
+    } else {
+      bars = std::clamp((int)std::lround(quality / (quality > 70 ? 100.0 : 70.0) * 4), 0, 4);
+    }
+    level = std::max(level, bars);
   }
   if (const char *t = std::getenv("GB_TEST_WIFI")) level = std::atoi(t);
 #endif

@@ -125,22 +125,33 @@ public class GrooveboxActivity extends SDLActivity {
 
     /** From native: bytes for a device's control (DAW) port. */
     // Wi-Fi for the status bar: -1 not on Wi-Fi, else signal 0-4.
+    /** Wi-Fi bars 0-4 as the system shows them; -1 when Wi-Fi is off or not connected. */
+    @SuppressWarnings("deprecation")
     public int wifiLevel() {
         try {
+            android.net.wifi.WifiManager wm = (android.net.wifi.WifiManager) getApplicationContext().getSystemService(WIFI_SERVICE);
+            if (wm == null || !wm.isWifiEnabled()) return -1;
             android.net.ConnectivityManager cm = (android.net.ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
-            android.net.Network n = cm.getActiveNetwork();
-            android.net.NetworkCapabilities nc = n == null ? null : cm.getNetworkCapabilities(n);
-            if (nc == null || !nc.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI)) return -1;
-            int strength = nc.getSignalStrength();  // dBm, Android 10+
-            if (strength == android.net.NetworkCapabilities.SIGNAL_STRENGTH_UNSPECIFIED) {
-                android.net.wifi.WifiManager wm = (android.net.wifi.WifiManager) getApplicationContext().getSystemService(WIFI_SERVICE);
-                strength = wm.getConnectionInfo().getRssi();
+            // Any Wi-Fi network, not only the default one (a VPN or mobile data can be the default).
+            int rssi = Integer.MIN_VALUE;
+            boolean connected = false;
+            for (android.net.Network n : cm.getAllNetworks()) {
+                android.net.NetworkCapabilities nc = cm.getNetworkCapabilities(n);
+                if (nc == null || !nc.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI)) continue;
+                connected = true;
+                int s = nc.getSignalStrength();
+                if (s != android.net.NetworkCapabilities.SIGNAL_STRENGTH_UNSPECIFIED && s < 0) rssi = Math.max(rssi, s);
             }
-            if (strength >= -55) return 4;
-            if (strength >= -66) return 3;
-            if (strength >= -77) return 2;
-            if (strength >= -88) return 1;
-            return 0;
+            android.net.wifi.WifiInfo info = wm.getConnectionInfo();
+            if (info != null && info.getNetworkId() != -1) connected = true;
+            if (!connected) return -1;
+            if (rssi == Integer.MIN_VALUE && info != null && info.getRssi() > -127 && info.getRssi() < 0) rssi = info.getRssi();
+            if (rssi == Integer.MIN_VALUE) return 4;  // connected, strength not reported
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                int max = wm.getMaxSignalLevel();
+                return max <= 0 ? 0 : Math.round(wm.calculateSignalLevel(rssi) * 4f / max);
+            }
+            return android.net.wifi.WifiManager.calculateSignalLevel(rssi, 5);
         } catch (Exception e) {
             return -1;
         }
