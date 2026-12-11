@@ -13,15 +13,15 @@ static bool cellOf(Btn b, int &row, int &col) {
     case Down: row = 0, col = 1; return true;
     case Up: row = 1, col = 0; return true;
     case Right: row = 1, col = 1; return true;
-    case X: row = 0, col = 2; return true;
-    case A: row = 0, col = 3; return true;
-    case Y: row = 1, col = 2; return true;
-    case B: row = 1, col = 3; return true;
+    case Y: row = 0, col = 2; return true;  // Y / B below, X / A above (as on the CubeXX's face)
+    case B: row = 0, col = 3; return true;
+    case X: row = 1, col = 2; return true;
+    case A: row = 1, col = 3; return true;
     default: return false;
   }
 }
 static Btn buttonOf(int row, int col) {
-  static const Btn m[2][4] = {{Left, Down, X, A}, {Up, Right, Y, B}};
+  static const Btn m[2][4] = {{Left, Down, Y, B}, {Up, Right, X, A}};
   return m[row][col];
 }
 
