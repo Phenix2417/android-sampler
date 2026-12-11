@@ -359,10 +359,14 @@ static int drawStatus(int W, int y) {
     gfx::text(x, y + 20, pct, 15, col, TRight, true);
     x -= gfx::textWidth(pct, 15, true) + 2;
     const int step = std::clamp((b.level + 5) / 10 * 10, 10, 100);
-    std::string icon = b.charging ? "battery-charging" : "battery";
-    if (step < 100) icon += "-" + std::to_string(step);
-    else if (b.charging) icon += "-100";
-    gfx::icon(icon, x - 11, y + 20, 22, col);
+    if (b.charging) {  // charging: a solid battery with the flash cut out of it
+      gfx::icon("battery", x - 11, y + 20, 22, col);
+      gfx::icon("flash", x - 11, y + 21, 14, C::panel);
+    } else {
+      std::string icon = "battery";
+      if (step < 100) icon += "-" + std::to_string(step);
+      gfx::icon(icon, x - 11, y + 20, 22, col);
+    }
     x -= 30;
   }
   {  // Wi-Fi, before the battery
