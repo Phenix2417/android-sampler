@@ -481,8 +481,7 @@ int buttonWidth(Btn b, int s) {
   static const char *names[] = {"", "", "", "", "", "", "", "", "L1", "R1", "L2", "R2", "SEL", "START", "L3", "R3", "MENU"};
   if (b <= Y) return s;
   if (b == L3 || b == R3) return s + 6;
-  if (b == SUp || b == SDown) return s + 12;
-  if (b == SLeft || b == SRight) return s + 20;
+  if (b >= SUp && b <= SRight) return s;  // the arrows are inside the stick
   return gfx::textWidth(names[b], s / 2, true) + 12;
 }
 
@@ -505,8 +504,10 @@ void drawButton(Btn b, int cx, int cy, int s, Color) {
     }
     case A: case B: case X: case Y: {
       static const char *letters[] = {"A", "B", "X", "Y"};
-      buttonBody(cx - r, cy - r, s, s, r);
-      if (b == A || b == B) gfx::round(cx - r, cy - r, s, s, r, hex("#b0156a"));  // magenta, like the CubeXX's A / B
+      // One clean circle (A / B: magenta, like the CubeXX's; X / Y: dark with a grey edge), so
+      // nothing shows around it like a second, offset circle.
+      if (b == A || b == B) gfx::round(cx - r, cy - r, r * 2, r * 2, r, hex("#b0156a"));
+      else buttonBody(cx - r, cy - r, r * 2, r * 2, r);
       gfx::text(cx, cy + 1, letters[b - A], s * 3 / 5, white, TCenter, true);
       return;
     }
@@ -514,13 +515,14 @@ void drawButton(Btn b, int cx, int cy, int s, Color) {
       const bool press = b == L3 || b == R3, horiz = b == SLeft || b == SRight;
       const int w = buttonWidth(b, s), ccx = cx - w / 2 + (press ? 3 : 0) + r;
       buttonBody(ccx - r, cy - r, s, s, r);
-      // Stick press: "L3" / "R3" in the circle; stick moves: "L" / "R" with arrows.
+      // Stick press: "L3" / "R3" in the circle; stick moves: "L" with arrows on the rim, inside
+      // the circle (visible on both themes): up / down or left / right.
       if (press) gfx::text(ccx, cy + 1, b == R3 ? "R3" : "L3", s * 2 / 5, white, TCenter, true);
-      else gfx::text(ccx, cy + 1, "L", s * 3 / 5, white, TCenter, true);
-      if (!press) {
-        const float ax = ccx + r + 6.5f;
-        if (!horiz) whiteTri(ax, cy - 5.5f, 0, -1, 4.5f), whiteTri(ax, cy + 5.5f, 0, 1, 4.5f);
-        else whiteTri(ax - 1, cy, -1, 0, 4.5f), whiteTri(ax + 8, cy, 1, 0, 4.5f);
+      else {
+        gfx::text(ccx, cy + 1, "L", s * 2 / 5, white, TCenter, true);
+        const float in = r - s * 0.16f, t = std::max(2.5f, s * 0.13f);
+        if (!horiz) whiteTri(ccx, cy - in, 0, -1, t), whiteTri(ccx, cy + in, 0, 1, t);
+        else whiteTri(ccx - in, cy, -1, 0, t), whiteTri(ccx + in, cy, 1, 0, t);
       }
       return;
     }

@@ -130,7 +130,7 @@ static std::vector<std::pair<Btn, std::string>> hints() {
   switch (a.page) {
     case PTracks: return {{A, "Step on/off"}, {B, "Clear"}, {X, "Mute"}, {Y, "Track menu"}, {R2, t && hasPads(t->type) ? "Sound" : "Note"}, {Guide, "Menu"}};
     case PRoll: return {{A, "Note on/off"}, {B, "Delete"}, {X, "Hold: length / velocity"}, {Y, "Menu"}, {R2, "Grid"}};
-    case PPads: return {{A, "Play"}, {R2, t && hasPads(t->type) ? "Bank" : "Octave"}, {SUp, "Velocity"}, {SLeft, "Track"}, {L3, "Record"}};
+    case PPads: return {{R2, t && hasPads(t->type) ? "Bank" : "Octave"}, {SUp, "Velocity"}, {SLeft, "Track"}, {L3, "Record"}};
     case PMixer:
     case PSound: return {{Left, "Change"}, {R2, "Faster"}, {A, "Choose"}, {X, "Prev track"}, {Y, "Next track"}};
     case PSong: return {{A, "Choose"}, {Left, "Change"}, {Y, "Options"}, {Start, "Play/stop"}};
