@@ -21,6 +21,7 @@ jobs:
           cat > /etc/apt/sources.list.d/arm64.list <<'LIST'
           deb [arch=arm64] http://ports.ubuntu.com/ubuntu-ports jammy main restricted universe multiverse
           deb [arch=arm64] http://ports.ubuntu.com/ubuntu-ports jammy-updates main restricted universe multiverse
+          deb [arch=arm64] http://ports.ubuntu.com/ubuntu-ports jammy-security main restricted universe multiverse
           LIST
           apt-get update
           apt-get install -y --no-install-recommends git ca-certificates cmake make pkg-config zip g++-aarch64-linux-gnu libsdl2-dev:arm64 curl
