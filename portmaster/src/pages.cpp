@@ -565,9 +565,10 @@ std::vector<Row> projectRows(App &a) {
   qz.adjust = [&a](int) { a.edit([](Project &q) { q.quantizeRecording = !q.quantizeRecording; }); };
   rows.push_back(qz);
   static const char *CI[3] = {"Off", "1 bar", "2 bars"};
-  Row ci{"Count-in before recording", CI[std::clamp(p.countIn, 0, 2)], 3};
+  Row ci{"Count-in before recording", CI[std::clamp(p.countIn, 0, 2)]};
   ci.icon = "timer-outline";
   ci.adjust = [&a](int d) { a.edit([&](Project &q) { q.countIn = (std::clamp(q.countIn, 0, 2) + (d < 0 ? 2 : 1)) % 3; }); };
+  ci.press = [f = ci.adjust] { f(1); };
   rows.push_back(ci);
 
   rows.push_back({"Files (saved automatically)", "", 2});
@@ -639,6 +640,7 @@ std::vector<Row> projectRows(App &a) {
   rows.push_back(cp);
   Row del{"Delete this project…", "", 1};
   del.icon = "delete";
+  del.tint = C::rec;
   del.press = [&a] {
     a.openMenu("Delete " + a.p.name + "?", {{"Keep it", [] {}, "close"},
                                             {"Delete", [&a] {
@@ -661,14 +663,21 @@ std::vector<Row> projectRows(App &a) {
     for (auto &d : devs) list += (list.empty() ? "" : ", ") + d;
     Row md{"Connected", devs.empty() ? "None (plug it into USB-C)" : list, 1};
     md.icon = "piano";
+    if (!devs.empty()) md.tint = C::good;
     md.press = [&a] {
-      a.openMenu("MIDI keyboard", {{"Keys play the selected track", [] {}, ""},
-                                   {"Pads (channel 10) play the drum track", [] {}, ""},
-                                   {"Mod wheel: DJ filter", [] {}, ""},
-                                   {"Knobs 1-4: volume, pan, filter, resonance", [] {}, ""},
-                                   {"Knobs 5-8: delay, reverb, tempo, master", [] {}, ""},
-                                   {"Sustain pedal holds notes", [] {}, ""},
-                                   {"Record: SELECT + X or L3", [] {}, ""}});
+      a.openMenu("MIDI keyboard", {{"Keys play the selected track", [] {}, "piano"},
+                                   {"Pads (channel 10) play the drum / sampler track", [] {}, "grid"},
+                                   {"Mod wheel: DJ filter", [] {}, "tune-vertical"},
+                                   {"Knobs 1-4: volume, pan, filter, resonance", [] {}, "knob"},
+                                   {"Knobs 5-8: delay, reverb, master, tempo", [] {}, "knob"},
+                                   {"MPK SHIFT + knobs: arpeggiator", [] {}, "knob"},
+                                   {"Hold BANK <: pad shortcuts (wheel: bank)", [] {}, "grid"},
+                                   {"Hold BANK >: knob banks (wheel: bank)", [] {}, "knob"},
+                                   {"BANK < + TAP TEMPO: quick menu", [] {}, "menu"},
+                                   {"BANK < + BANK >: this page's menu", [] {}, "menu"},
+                                   {"Wheel: move, press: choose", [] {}, "rotate-right"},
+                                   {"PLAY / REC: play, arm and record", [] {}, "record"},
+                                   {"Sustain pedal holds notes", [] {}, "music-note"}});
     };
     rows.push_back(md);
     Row ml{"Last message", a.midiLast && !a.midiLast().empty() ? a.midiLast() : "—", 1};
@@ -677,8 +686,12 @@ std::vector<Row> projectRows(App &a) {
   }
 
   rows.push_back({"Updates", "", 2});
-  Row up{"Check for updates", a.upd.status.empty() ? "Build " + std::to_string(buildNumber()) : a.upd.status, 1};
+  const std::string &us = a.upd.status;
+  Row up{"Check for updates", us.empty() ? "Build " + std::to_string(buildNumber()) : us == "Up to date" ? "Build " + std::to_string(buildNumber()) + " · up to date" : us, 1};
   up.icon = "update";
+  if (us == "Up to date" || us.rfind("Installed", 0) == 0) up.tint = C::good;
+  else if (us.find("available") != std::string::npos || us.find("…") != std::string::npos) up.tint = C::accent;
+  else if (us.rfind("Can't", 0) == 0 || us.rfind("Update failed", 0) == 0) up.tint = C::rec;
   up.press = [&a] { checkUpdate(a, false); };
   rows.push_back(up);
 
@@ -688,12 +701,13 @@ std::vector<Row> projectRows(App &a) {
   int si = 0;
   for (int i = 0; i < 4; i++)
     if (a.uiH == SIZES[i]) si = i;
-  Row sz{"Screen size", SIZE_NAMES[si], 3};
+  Row sz{"Screen size", SIZE_NAMES[si]};
   sz.icon = "magnify-plus-outline";
   sz.adjust = [&a, si](int d) {
     a.uiH = SIZES[(si + (d < 0 ? 3 : 1)) % 4];
     std::ofstream(a.root + "/conf/ui_height.txt") << a.uiH;
   };
+  sz.press = [f = sz.adjust] { f(1); };
   rows.push_back(sz);
   rows.push_back({"Controls", "", 2});
   Row sw{"Swap A/B and X/Y", a.swapAB ? "On" : "Off", 3};
@@ -701,17 +715,25 @@ std::vector<Row> projectRows(App &a) {
   sw.adjust = [&a](int) { a.swapAB = !a.swapAB; a.say(a.swapAB ? "A/B and X/Y swapped" : "A/B and X/Y not swapped"); };
   rows.push_back(sw);
   rows.push_back({"Stick lights", "", 2});
-  Row lo{a.ledsFound ? "Lights follow the music" : "Lights (not found on this device)", a.ledsOn ? "On" : "Off", 3};
-  lo.icon = "led-on";
-  lo.adjust = [&a](int) { a.ledsOn = !a.ledsOn; };
+  const bool leds = a.ledsFound;
+  auto noLeds = [&a] { a.say("No stick lights on this device"); };
+  Row lo{leds ? "Lights follow the music" : "Lights (not found on this device)", leds && a.ledsOn ? "On" : "Off", 3};
+  lo.icon = leds ? "led-on" : "led-off";
+  lo.off = !leds;
+  if (leds) lo.adjust = [&a](int) { a.ledsOn = !a.ledsOn; a.say(a.ledsOn ? "Lights on" : "Lights off"); };
+  else lo.press = noLeds;
   rows.push_back(lo);
   Row lb{"Light brightness", pct(a.ledBright)};
+  lb.icon = "brightness-6";
   lb.meter = a.ledBright;
-  lb.adjust = [&a](int d) { a.ledBright = std::clamp(a.ledBright + (d > 0 ? 0.05f : -0.05f) * (std::abs(d) >= 10 ? 4 : 1), 0.05f, 1.0f); };
+  lb.off = !leds || !a.ledsOn;
+  if (leds) lb.adjust = [&a](int d) { a.ledBright = std::clamp(a.ledBright + (d > 0 ? 0.05f : -0.05f) * (std::abs(d) >= 10 ? 4 : 1), 0.05f, 1.0f); };
   rows.push_back(lb);
   Row lt{"Test the lights", "", 1};
   lt.icon = "lightbulb-on-outline";
-  lt.press = [&a] {
+  lt.off = !leds;
+  if (!leds) lt.press = noLeds;
+  else lt.press = [&a] {
     a.ledTest = true;
     a.ledTestStart = SDL_GetTicks();
     a.say("Red, green, blue, white, then each light in turn");

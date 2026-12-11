@@ -26,6 +26,8 @@ struct Row {
   std::string icon;
   Color swatch{0, 0, 0, 0};
   float meter = -1;  // 0..1 draws a bar under the value
+  Color tint{0, 0, 0, 0};  // the status colour (value text, or label + icon for e.g. Delete)
+  bool off = false;        // not available here: greyed out
 };
 
 // Freesound browser (Sound page): search with an on-screen keyboard, put a sound on a pad.

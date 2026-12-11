@@ -373,28 +373,31 @@ void drawList(App &a, int pageId, const std::vector<Row> &rows, int x, int y, in
       lx += 26;
     }
     if (!r.icon.empty()) {
-      gfx::icon(r.icon, lx + 10, ry + rh / 2, 22, on ? C::text : C::dim);
+      const bool tintLabel = r.tint.a && r.kind == 1 && r.value.empty();
+      gfx::icon(r.icon, lx + 10, ry + rh / 2, 22, r.off ? C::line : tintLabel ? r.tint : on ? C::text : C::dim);
       lx += 30;
     }
-    gfx::text(lx, ry + rh / 2, r.label, 19, C::text, TLeft, false, w / 2 - (lx - x));
+    const bool tintLabel = r.tint.a && r.kind == 1 && r.value.empty();
+    gfx::text(lx, ry + rh / 2, r.label, 19, r.off ? C::dim : tintLabel ? r.tint : C::text, TLeft, false, w / 2 - (lx - x));
     const int vx = x + w - 30;
     if (r.kind == 3) {
-      const bool v = r.value == "On";
-      gfx::round(vx - 52, ry + 15, 52, 22, 11, v ? C::accent : C::line);
-      gfx::round(v ? vx - 22 : vx - 50, ry + 17, 18, 18, 9, C::white);
+      const bool v = r.value == "On" && !r.off;
+      gfx::round(vx - 52, ry + 15, 52, 22, 11, v ? (r.tint.a ? r.tint : C::accent) : C::line);
+      gfx::round(v ? vx - 22 : vx - 50, ry + 17, 18, 18, 9, r.off ? C::panel : C::white);
     } else if (r.kind == 0) {
-      if (on) {
+      if (on && !r.off) {
         gfx::icon("chevron-left", vx - 14 - gfx::textWidth(r.value, 19, true) - 16, ry + rh / 2, 22, C::accent);
         gfx::icon("chevron-right", vx - 4, ry + rh / 2, 22, C::accent);
       }
-      gfx::text(on ? vx - 18 : vx, ry + rh / 2, r.value, 19, on ? C::white : C::text, TRight, true);
+      const bool arrows = on && !r.off;
+      gfx::text(arrows ? vx - 18 : vx, ry + rh / 2, r.value, 19, r.off ? C::dim : r.tint.a ? r.tint : arrows ? C::accent : C::text, TRight, true);
       if (r.meter >= 0) {
         const int mw = 120, mx = x + w / 2 - 40;
         gfx::round(mx, ry + rh / 2 - 3, mw, 6, 3, C::line);
-        gfx::round(mx, ry + rh / 2 - 3, std::max(6, int(mw * std::clamp(r.meter, 0.0f, 1.0f))), 6, 3, on ? C::accent : C::dim);
+        gfx::round(mx, ry + rh / 2 - 3, std::max(6, int(mw * std::clamp(r.meter, 0.0f, 1.0f))), 6, 3, r.off ? C::line : on ? C::accent : C::dim);
       }
     } else {
-      if (!r.value.empty()) gfx::text(vx, ry + rh / 2, r.value, 17, C::dim, TRight, false, w / 2 - 40);
+      if (!r.value.empty()) gfx::text(vx, ry + rh / 2, r.value, 17, r.tint.a && !r.off ? r.tint : C::dim, TRight, r.tint.a && !r.off, w / 2 - 40);
       else gfx::icon("chevron-right", vx - 4, ry + rh / 2, 22, on ? C::accent : C::dim);
     }
   }
