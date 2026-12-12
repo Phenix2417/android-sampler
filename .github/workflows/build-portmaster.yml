@@ -24,7 +24,7 @@ jobs:
           deb [arch=arm64] http://ports.ubuntu.com/ubuntu-ports jammy-security main restricted universe multiverse
           LIST
           apt-get update
-          apt-get install -y --no-install-recommends git ca-certificates cmake make pkg-config zip g++-aarch64-linux-gnu libsdl2-dev:arm64 curl
+          apt-get install -y --no-install-recommends git ca-certificates cmake make pkg-config zip g++-aarch64-linux-gnu libsdl2-dev:arm64 curl gcc libc6-dev bc flex bison python3 libssl-dev
           curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg -o /usr/share/keyrings/githubcli-archive-keyring.gpg
           echo "deb [arch=amd64 signed-by=/usr/share/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" > /etc/apt/sources.list.d/github-cli.list
           apt-get update && apt-get install -y gh
@@ -37,7 +37,9 @@ jobs:
           cmake --build build -j4
           aarch64-linux-gnu-strip build/groovebox
           file build/groovebox || true
-          portmaster/build_package.sh build/groovebox $PWD/out
+          # CubeXX USB patch (kernel module + overlay tools). If it fails, the app is still released.
+          (portmaster/cubexx-usb/build.sh > cubexx-build.log 2>&1 && echo "CubeXX USB patch built") || { tail -40 cubexx-build.log; echo "::warning::CubeXX USB patch didn't build; packaging without it"; }
+          portmaster/build_package.sh build/groovebox $PWD/out $PWD/portmaster/cubexx-usb/out
 
       - name: Release
         env:

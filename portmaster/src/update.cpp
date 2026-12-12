@@ -73,6 +73,8 @@ void installUpdate(App &a) {
         "rm -rf " + R + "/assets.new " + R + "/assets.old; cp -r groovebox/assets " + R + "/assets.new; "
         "mv " + R + "/assets " + R + "/assets.old; mv " + R + "/assets.new " + R + "/assets; rm -rf " + R + "/assets.old; "
         "for f in port.json README.md gameinfo.xml screenshot.png; do cp -f groovebox/$f " + R + "/ 2>/dev/null || true; done; "
+        // The CubeXX USB patch files (installed only from the Project page, so nothing changes yet).
+        "if [ -d groovebox/cubexx-usb ]; then rm -rf " + R + "/cubexx-usb; cp -r groovebox/cubexx-usb " + R + "/; fi; "
         "cp -f Groovebox.sh " + R + "/../Groovebox.sh; chmod +x " + R + "/../Groovebox.sh; "
         "cd /; rm -rf \"$T\"";
     const int rc = std::system(("sh -c " + shellQuote(cmd) + " 2>&1").c_str());

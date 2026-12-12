@@ -1,6 +1,9 @@
 // List pages: Song, Mixer, Sound (instrument), Project.
 #include <algorithm>
 #include <fstream>
+#include <sstream>
+#include <cstdlib>
+#include <unistd.h>
 #include <cmath>
 #include <cstdio>
 
@@ -593,6 +596,51 @@ std::vector<Row> soundRows(App &a) {
 // ---------------------------------------------------------------------------------------------
 // Project: tempo, files, settings.
 
+#ifndef __ANDROID__
+namespace cubexxPatch {
+static std::string readAll(const std::string &f) {
+  std::ifstream in(f);
+  std::stringstream ss;
+  ss << in.rdbuf();
+  return ss.str();
+}
+bool onCubeXX() {
+  static int is = -1;
+  if (is < 0) is = std::getenv("GB_TEST_CUBEXX") || readAll("/proc/device-tree/model").find("CubeXX") != std::string::npos;  // GB_TEST_CUBEXX: tests
+  return is == 1;
+}
+bool available(App &a) { return access((a.root + "/cubexx-usb/install.sh").c_str(), R_OK) == 0; }
+bool installed() {
+  return access("/userdata/system/cubexx_hostcharge.ko", R_OK) == 0 &&
+         readAll("/userdata/system/custom.sh").find("# cubexx-usb") != std::string::npos;
+}
+// "Installed · Charge + USB host" / "Installed · not running" / "Not installed" (checked once a second)
+static unsigned statusAt = 0;
+std::string status() {
+  unsigned &last = statusAt;
+  static std::string s;
+  if (last && SDL_GetTicks() - last < 1000) return s;
+  last = SDL_GetTicks() | 1;
+  if (!installed()) return s = "Not installed";
+  std::string mode = readAll("/tmp/cubexx-usb-mode");
+  while (!mode.empty() && (mode.back() == '\n' || mode.back() == ' ')) mode.pop_back();
+  s = mode == "charge" ? "Installed · Charge + USB host" : mode == "battery" ? "Installed · Battery USB host"
+    : mode == "stock" ? "Installed · Stock" : "Installed · not running";
+  return s;
+}
+// Runs install.sh / uninstall.sh from the package; returns its last line for a toast.
+std::string run(App &a, const char *script) {
+  const std::string cmd = "sh '" + a.root + "/cubexx-usb/" + script + "' > /tmp/cubexx-patch.log 2>&1";
+  const int rc = std::system(cmd.c_str());
+  std::string out = readAll("/tmp/cubexx-patch.log"), line;
+  std::stringstream ss(out);
+  for (std::string l; std::getline(ss, l);) if (!l.empty()) line = l;
+  statusAt = 0;  // re-read the status on the next frame
+  return line.empty() ? (rc == 0 ? "Done" : "Failed") : line;
+}
+}  // namespace cubexxPatch
+#endif
+
 std::vector<Row> projectRows(App &a) {
   std::vector<Row> rows;
   Project &p = a.p;
@@ -729,6 +777,32 @@ std::vector<Row> projectRows(App &a) {
     ml.icon = "music-note";
     rows.push_back(ml);
   }
+
+#ifndef __ANDROID__
+  // RG CubeXX only: the USB patch (USB host while charging + SELECT + M mode menu), shipped in
+  // cubexx-usb/ next to the app and installed only when you choose it here.
+  if (cubexxPatch::onCubeXX()) {
+    rows.push_back({"CubeXX USB patch", "", 2});
+    const std::string st = cubexxPatch::status();
+    Row cx{"USB host while charging", st, 1};
+    cx.icon = "usb";
+    if (st.rfind("Installed", 0) == 0) cx.tint = C::good;
+    cx.press = [&a] {
+      const bool have = cubexxPatch::available(a), inst = cubexxPatch::installed();
+      std::vector<MenuItem> items;
+      if (have)
+        items.push_back({inst ? "Reinstall / update the patch" : "Install the patch", [&a] { a.say(cubexxPatch::run(a, "install.sh")); }, "download"});
+      else
+        items.push_back({"Not in this package (cubexx-usb folder missing)", [] {}, "alert-circle-outline"});
+      if (inst) items.push_back({"Uninstall (USB back to stock)", [&a] { a.say(cubexxPatch::run(a, "uninstall.sh")); }, "delete"});
+      items.push_back({"USB host (MIDI keyboard) while charging", [] {}, "information-outline"});
+      items.push_back({"SELECT + M: USB mode menu", [] {}, "menu"});
+      items.push_back({"Kernel module, starts at boot", [] {}, "chip"});
+      a.openMenu("CubeXX USB patch", items);
+    };
+    rows.push_back(cx);
+  }
+#endif
 
   rows.push_back({"Updates", "", 2});
   const std::string &us = a.upd.status;
