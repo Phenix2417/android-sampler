@@ -103,6 +103,8 @@ struct App {
   // Pads page
   int padBank = 0;
   int velIdx = 1;  // Pads: soft / medium / hard
+  bool soundFocus = false;   // Pads page: buttons work the Sound part (R2 switches) instead of the pads
+  bool padsCompact = false;  // drawPads: no title line, fit the pads in a short area
   // Right stick: DJ filter on the selected track while held.
   bool sweeping = false;
   int sweepTrack = -1;

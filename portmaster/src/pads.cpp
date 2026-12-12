@@ -33,13 +33,17 @@ void drawPads(App &a, int x, int y, int w, int h) {
   if (!t) return;
   const Color tc = hex(trackColor(a.track));
   if (hasPads(t->type)) {
-    const int gap = 10, pw = (w - 40 - gap * 3) / 4, ph = (h - 70 - gap * 3) / 4;
-    gfx::text(x + 20, y + 26, t->name, 18, C::text, TLeft, true, 300);
-    static const char *V[3] = {"soft", "medium", "hard"};
-    gfx::text(x + w - 20, y + 26, std::string(a.padBank ? "A09–A16 (L2: lower)" : "A01–A08 (R2: upper)") + " · " + V[a.velIdx], 15, C::dim, TRight);
+    // Compact (under the sound part on the CubeXX): no title line, smaller gaps.
+    const int head = a.padsCompact ? 6 : 56, gap = a.padsCompact ? 6 : 10;
+    const int pw = (w - 40 - gap * 3) / 4, ph = (h - head - (a.padsCompact ? 8 : 14) - gap * 3) / 4;
+    if (!a.padsCompact) {
+      gfx::text(x + 20, y + 26, t->name, 18, C::text, TLeft, true, 300);
+      static const char *V[3] = {"soft", "medium", "hard"};
+      gfx::text(x + w - 20, y + 26, std::string(a.padBank ? "A09–A16 (L2: lower)" : "A01–A08 (R2: upper)") + " · " + V[a.velIdx], 15, C::dim, TRight);
+    }
     for (int pad = 0; pad < 16; pad++) {
       const int row = pad / 4, col = pad % 4;
-      const int px = x + 20 + col * (pw + gap), py = y + 56 + (3 - row) * (ph + gap);
+      const int px = x + 20 + col * (pw + gap), py = y + head + (3 - row) * (ph + gap);
       const Pad &d = t->pads[pad];
       const bool lit = a.audio.lit(t->slot, PAD_BASE + pad);
       const bool inBank = row / 2 == a.padBank;
@@ -54,9 +58,15 @@ void drawPads(App &a, int x, int y, int w, int h) {
                   [&a, row, col] { inputPads(a, buttonOf(row % 2, col), false); });
       if (mouse::over(px, py, pw, ph) && pad != a.pad()) gfx::roundFrame(px, py, pw, ph, 12, C::dim, 2);
       if (pad == a.pad()) gfx::roundFrame(px, py, pw, ph, 12, C::head, 3);
-      gfx::text(px + 12, py + 18, padName(pad), 13, lit ? C::black : C::dim, TLeft, true);
-      gfx::text(px + 12, py + ph - 20, d.label.empty() ? "Empty" : d.label, 16, lit ? C::black : d.label.empty() ? C::line : C::text, TLeft, true, pw - 20);
-      if (inBank) drawButton(buttonOf(row % 2, col), px + pw - 24, py + 24, 28, lit ? C::black : C::text);
+      if (a.padsCompact && ph < 64) {  // short pads: name and label on one line
+        gfx::text(px + 10, py + ph / 2, padName(pad), 12, lit ? C::black : C::dim, TLeft, true);
+        gfx::text(px + 46, py + ph / 2, d.label.empty() ? "" : d.label, 15, lit ? C::black : C::text, TLeft, true, pw - 46 - (inBank ? 40 : 8));
+        if (inBank) drawButton(buttonOf(row % 2, col), px + pw - 20, py + ph / 2, 24, lit ? C::black : C::text);
+      } else {
+        gfx::text(px + 12, py + 18, padName(pad), 13, lit ? C::black : C::dim, TLeft, true);
+        gfx::text(px + 12, py + ph - 20, d.label.empty() ? "Empty" : d.label, 16, lit ? C::black : d.label.empty() ? C::line : C::text, TLeft, true, pw - 20);
+        if (inBank) drawButton(buttonOf(row % 2, col), px + pw - 24, py + 24, 28, lit ? C::black : C::text);
+      }
     }
     return;
   }
@@ -65,10 +75,12 @@ void drawPads(App &a, int x, int y, int w, int h) {
   char info[128];
   std::snprintf(info, sizeof info, "%s %s · %s%s · oct %d", noteName(k.root).substr(0, noteName(k.root).size() - 2).c_str(),
                 SCALES[k.scale].name, (k.prog > 0 ? std::string(PROGRESSIONS[k.prog].name) : k.chord == 0 ? std::string("notes") : k.chord == 1 ? std::string("triads") : k.chord == 2 ? std::string("7th chords") : k.chord == 3 ? std::string("9th chords") : std::string(CHORD_TYPES[k.chord].name) + " chords").c_str(), k.arp ? (std::string(" · arp ") + ARP_NAMES[k.arp]).c_str() : "", k.octave);
-  gfx::text(x + 20, y + 26, t->name, 18, C::text, TLeft, true, 220);
-  gfx::text(x + w - 20, y + 26, info, 15, C::dim, TRight);
+  if (!a.padsCompact) {
+    gfx::text(x + 20, y + 26, t->name, 18, C::text, TLeft, true, 220);
+    gfx::text(x + w - 20, y + 26, info, 15, C::dim, TRight);
+  }
   const int base = 12 * (k.octave + 1);
-  const int kx = x + 20, ky = y + 52, kw = w - 40, kh = 150;
+  const int kx = x + 20, ky = a.padsCompact ? y + 6 : y + 52, kw = w - 40, kh = a.padsCompact ? std::min(150, h * 45 / 100) : 150;
   const int whites = 15;
   const int ww = kw / whites;
   // White keys
@@ -95,10 +107,11 @@ void drawPads(App &a, int x, int y, int w, int h) {
     } else wi++;
   }
   // Degree buttons
-  const int gap = 10, bw = (w - 40 - gap * 3) / 4, bh = (h - kh - 90 - gap) / 2;
+  const int gap = a.padsCompact ? 6 : 10, bw = (w - 40 - gap * 3) / 4;
+  const int bh = a.padsCompact ? (h - (ky - y) - kh - 10 - 8 - gap) / 2 : (h - kh - 90 - gap) / 2;
   for (int d = 0; d < 8; d++) {
     const int row = d / 4, col = d % 4;
-    const int bx = x + 20 + col * (bw + gap), by = ky + kh + 20 + (1 - row) * (bh + gap);
+    const int bx = x + 20 + col * (bw + gap), by = ky + kh + (a.padsCompact ? 10 : 20) + (1 - row) * (bh + gap);
     auto notes = degreeNotes(*t, d);
     bool lit = a.held[buttonOf(row, col)];
     mouse::zone(bx, by, bw, bh, [&a, row, col](int) { inputPads(a, buttonOf(row, col), true); },
