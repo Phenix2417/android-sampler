@@ -104,7 +104,9 @@ struct App {
   int padBank = 0;
   int velIdx = 1;  // Pads: soft / medium / hard
   bool soundFocus = false;   // Pads page: buttons work the Sound part (R2 switches) instead of the pads
-  bool padsCompact = false;  // drawPads: no title line, fit the pads in a short area
+  bool padsCompact = false;
+  int smpParam = 0;          // sample editor: 0 start, 1 end, 2 level, 3 tune (what - / + changes)
+  int smpRow = 0, smpCol = 0;  // sample editor: the button the D-pad has picked  // drawPads: no title line, fit the pads in a short area
   // Right stick: DJ filter on the selected track while held.
   bool sweeping = false;
   int sweepTrack = -1;
@@ -190,6 +192,22 @@ void inputRoll(App &a, Btn b);
 void rollKnobNames(bool shift, const char *out[8]);
 void rollKnob(App &a, int k, int delta, bool shift);      // the MPK's knobs on the piano roll
 void rollKnobValues(App &a, bool shift, std::string out[8]);  // what they show on the knob panel
+// Slices of the selected pad's sample (chop.cpp), for the sample editor on the Pads page.
+struct ChopView { int src = 0, n = 0, sel = 0; double frames = 0, end = 0; std::vector<double> marks; };
+ChopView chopView(App &a);
+void chopSplit(App &a);
+void chopJoin(App &a);
+void chopExtract(App &a);
+void chopErase(App &a);
+void chopPlay(App &a);
+void chopNudge(App &a, int dir, bool end);
+void chopInto(App &a, int type);  // 1 threshold, 2-4 regions 4 / 8 / 16
+// The sample editor (sampler.cpp): the phone app's sampler screen, on the Pads page.
+int drawSampler(App &a, int x, int y, int w, int h);    // tool rows, waveform, adjuster
+void drawPadRow(App &a, int x, int y, int w, int h);    // LOAD / CHOP / NOTE ON / CHOKE / CLEAR
+void inputSampler(App &a, Btn b);                       // buttons while the sound part has focus
+void fastSampler(App &a, Btn b);                        // left stick there
+std::vector<std::pair<Btn, std::string>> samplerHints(App &a);
 void cubexxPatchPrompt(App &a);  // CubeXX: offer the USB patch on the first start of a new build
 bool cubexxPatchNew(App &a);     // CubeXX: this package has a patch that isn't installed / is newer
 void cubexxPatchAsk(App &a, std::function<void()> then);  // ask to install / update it

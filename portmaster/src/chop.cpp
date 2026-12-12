@@ -229,6 +229,31 @@ void nudge(App &a, int dir, bool end) {
 }
 }  // namespace
 
+// For the sample editor on the Pads page (sampler.cpp): the selected pad's slice run, and the
+// slice tools acting on the selected pad's slice.
+ChopView chopView(App &a) {
+  Run r = findRun(a);
+  ChopView v;
+  v.src = r.src, v.n = r.n, v.frames = r.frames, v.marks = r.marks, v.end = r.end;
+  v.sel = r.n ? std::clamp(a.pad() - r.src, 0, r.n - 1) : 0;
+  return v;
+}
+static void selectFromPad(App &a) {
+  Run r = findRun(a);
+  if (r.n) a.chopSel = std::clamp(a.pad() - r.src, 0, r.n - 1);
+}
+static void padFromSel(App &a) {
+  Run r = findRun(a);
+  if (r.n) a.pad() = r.src + std::clamp(a.chopSel, 0, r.n - 1);
+}
+void chopSplit(App &a) { selectFromPad(a); split(a); padFromSel(a); }
+void chopJoin(App &a) { selectFromPad(a); merge(a); padFromSel(a); }
+void chopExtract(App &a) { selectFromPad(a); extract(a); }
+void chopErase(App &a) { selectFromPad(a); erase(a); padFromSel(a); }
+void chopPlay(App &a) { selectFromPad(a); playSlice(a, a.chopSel); }
+void chopNudge(App &a, int dir, bool end) { selectFromPad(a); nudge(a, dir, end); }
+void chopInto(App &a, int type) { chopBy(a, type); }
+
 void openChop(App &a) {
   Run r = findRun(a);
   if (r.n == 0) return a.say("Load a sample on this pad first");

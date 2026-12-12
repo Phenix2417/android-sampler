@@ -147,6 +147,7 @@ static std::vector<std::pair<Btn, std::string>> hints() {
     case PTracks: return {{A, "Step on/off"}, {B, "Clear"}, {X, "Mute"}, {Y, "Track menu"}, {R2, t && hasPads(t->type) ? "Sound" : "Note"}, {Guide, "Menu"}};
     case PRoll: return {{A, "Note on/off"}, {B, "Delete"}, {X, "Hold: length / velocity"}, {Y, "Menu"}, {R2, "Grid"}};
     case PPads:
+      if (a.soundFocus && t && hasPads(t->type)) return samplerHints(a);
       if (a.soundFocus) return {{R2, "Pads"}, {Up, "Move"}, {Left, "Change"}, {A, "Choose"}, {X, "Prev track"}, {Y, "Next track"}};
       return {{R2, "Sound"}, {L2, t && hasPads(t->type) ? "Bank" : "Octave"}, {SUp, "Velocity"}, {SLeft, "Track"}};
     case PMixer:
@@ -547,26 +548,44 @@ static void draw(int W, int H) {
     case PPads: {
       // The part the buttons work (R2 switches) gets an accent frame.
       auto focusFrame = [&a](bool sound, int fx, int fy, int fw, int fh) {
-        if (sound == a.soundFocus) gfx::roundFrame(fx + 4, fy + 2, fw - 8, fh - 4, 12, alpha(C::accent, 170), 2);
+        if (sound == a.soundFocus) gfx::roundFrame(fx + 2, fy + 1, fw - 4, fh - 2, 12, alpha(C::accent, 170), 2);
       };
       Track *t = a.cur();
-      const int sh0 = soundHeaderHeight(a);
+      const bool pads = t && hasPads(t->type);
+      const int rowH = h >= 520 ? 50 : 42;  // the pad row (LOAD / CHOP / NOTE ON / CHOKE / CLEAR)
       if (W >= 1000) {
-        // Wide: sound (waveform + settings) on the left, the pads on the right.
+        // Wide: the sample editor (or synth settings) on the left; pad row + pads on the right.
         const int pw = std::clamp(h + 20, 400, W / 2), sw = W - pw;
-        drawSoundHeader(a, 0, y, sw, sh0);
-        drawList(a, PSound, soundRows(a), 0, y + sh0 + 4, sw, h - sh0 - 4);
+        if (pads) drawSampler(a, 0, y, sw, h);
+        else drawList(a, PSound, soundRows(a), 0, y + 4, sw, h - 4);
         gfx::rect(sw, y + 10, 1, h - 20, C::line);
-        drawPads(a, sw, y, pw, h);
-        focusFrame(true, 0, y, sw, h);
-        focusFrame(false, sw, y, pw, h);
+        if (pads) {
+          drawPadRow(a, sw, y + 4, pw, rowH);
+          a.padsCompact = true;
+          drawPads(a, sw, y + 4 + rowH, pw, h - 4 - rowH);
+          a.padsCompact = false;
+          focusFrame(true, 0, y, sw, h);
+          focusFrame(true, sw, y + 2, pw, rowH + 2);
+          focusFrame(false, sw, y + 6 + rowH, pw, h - 6 - rowH);
+        } else {
+          drawPads(a, sw, y, pw, h);
+          focusFrame(true, 0, y, sw, h);
+          focusFrame(false, sw, y, pw, h);
+        }
+      } else if (pads) {
+        // Square, like the phone app: sample editor on top, the pad row, then the pads.
+        const int padsH = h * 38 / 100, top = h - padsH - rowH;
+        drawSampler(a, 0, y, W, top);
+        drawPadRow(a, 0, y + top, W, rowH);
+        a.padsCompact = true;
+        drawPads(a, 0, y + top + rowH, W, padsH);
+        a.padsCompact = false;
+        focusFrame(true, 0, y, W, top + rowH);
+        focusFrame(false, 0, y + top + rowH, W, padsH);
       } else {
-        // Square: sound on top (waveform + settings, scrolling), the pads below.
-        const bool pads = t && hasPads(t->type);
-        const int top = pads ? h * 46 / 100 : h * 40 / 100;
-        const int sh = sh0 ? std::min(sh0, top / 3) : 0;
-        drawSoundHeader(a, 0, y, W, sh);
-        drawList(a, PSound, soundRows(a), 0, y + sh, W, top - sh);
+        // Square, synth / SoundFont: settings on top (scrolling), keyboard + chord pads below.
+        const int top = h * 40 / 100;
+        drawList(a, PSound, soundRows(a), 0, y, W, top);
         gfx::rect(12, y + top + 1, W - 24, 1, C::line);
         a.padsCompact = true;
         drawPads(a, 0, y + top + 2, W, h - top - 2);
@@ -767,6 +786,8 @@ static void press(Btn b) {
       return;
     }
     if (a.soundFocus) {
+      Track *t = a.cur();
+      if (t && hasPads(t->type)) return inputSampler(a, b);
       if (b == X || b == Y) return a.selectTrack(a.track + (b == Y ? 1 : -1));
       return inputList(a, PSound, soundRows(a), b);
     }
@@ -814,6 +835,7 @@ static void fast(App &a, Btn b) {
       return;
     }
     case PPads:
+      if (a.soundFocus && a.cur() && hasPads(a.cur()->type)) return fastSampler(a, b);
       if (a.soundFocus) {  // the sound list: same big moves as the list pages
         const std::vector<Row> rows = soundRows(a);
         if (b == SLeft || b == SRight) inputList(a, PSound, rows, b == SRight ? R2 : L2);
