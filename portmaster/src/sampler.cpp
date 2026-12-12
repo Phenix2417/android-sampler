@@ -172,6 +172,15 @@ std::vector<SBtn> sliceRow(App &a) {
   return r;
 }
 
+// Live chop on / off (the CHOP button, or X)
+void liveToggle(App &a) {
+  if (!a.liveChop && !canChop(a)) return a.say(hasSample(a) ? "Built-in kit sound: LOAD a sample file to chop" : "LOAD a sample first");
+  a.liveChop = !a.liveChop;
+  a.livePad = -1;
+  if (a.liveChop) a.smpRow = ROW_GRID, cursorTo(a, a.pad());  // straight onto the pad to hit
+  a.say(a.liveChop ? "Chop: A hits the pad, R2 cuts a slice on the next pad" : "Chop off");
+}
+
 std::vector<SBtn> padRow(App &a) {
   const auto bar = barButtons(a);
   std::vector<SBtn> r;
@@ -185,12 +194,7 @@ std::vector<SBtn> padRow(App &a) {
   add("EDIT", "content-cut", "CHOP");
   r.back().off = !canChop(a) && !a.liveChop;
   r.back().on = a.liveChop;
-  r.back().press = [&a] {  // live chop on this page (equal / at-the-hits slices: CHOP INTO)
-    a.liveChop = !a.liveChop;
-    a.livePad = -1;
-    if (a.liveChop) a.smpRow = ROW_GRID, cursorTo(a, a.pad());  // straight onto the pad to hit
-    a.say(a.liveChop ? "Chop: A hits the pad, R2 cuts a slice on the next pad" : "Chop off");
-  };
+  r.back().press = [&a] { liveToggle(a); };  // live chop on this page (equal / at-the-hits slices: CHOP INTO)
   add("NOTE ON", "gesture-tap-hold", "NOTE ON");
   add("CHOKE", "volume-variant-off", "CHOKE");
   add("CLEAR", "broom", "CLEAR");
@@ -543,8 +547,8 @@ void inputSampler(App &a, Btn b, bool down) {
       return;
     }
     case B: return chopPlay(a);  // hear the selected pad / slice
-    case X:
-    case Y: return a.selectTrack(a.track + (b == Y ? 1 : -1));
+    case X: return liveToggle(a);  // chop mode on / off
+    case Y: return a.selectTrack(a.track + 1);
     default: return;
   }
 }
@@ -672,12 +676,12 @@ std::vector<std::pair<Btn, std::string>> synthHints(App &a) {
 }
 
 std::vector<std::pair<Btn, std::string>> samplerHints(App &a) {
-  if (a.liveChop) return {{Up, "Move"}, {A, a.smpRow >= ROW_GRID ? "Hit pad" : "Press"}, {R2, "Cut slice"}, {L2, "Undo cut"}, {B, "Chop off"}, {X, "L2+X: delete pad"}};
+  if (a.liveChop) return {{Up, "Move"}, {A, a.smpRow >= ROW_GRID ? "Hit pad" : "Press"}, {R2, "Cut slice"}, {L2, "Undo cut"}, {X, "Chop off"}, {Y, "Next track"}};
   if (!a.smpStrip && a.smpRow == ROW_ADJ) a.smpRow = ROW_SLICE;
   if (!a.smpStrip && a.smpRow == ROW_TOOLS && a.smpCol <= 3) return {{Up, "Move"}, {L2, "-"}, {R2, "+"}, {SLeft, "Big - / +"}, {A, "Play"}};
-  if (!a.smpStrip && a.smpRow < ROW_GRID) return {{Up, "Move"}, {A, "Press"}, {B, "Play"}, {X, "Prev track"}, {Y, "Next track"}};
-  if (!a.smpStrip) return {{Up, "Move"}, {A, "Select + play"}, {SUp, "Velocity"}, {X, "Prev track"}, {L2, "L2+X: delete pad"}};
-  if (a.smpRow == ROW_ADJ) return {{Up, "Move"}, {Left, "- / +"}, {SLeft, "Big - / +"}, {A, "Play"}, {X, "Prev track"}, {Y, "Next track"}};
+  if (!a.smpStrip && a.smpRow < ROW_GRID) return {{Up, "Move"}, {A, "Press"}, {B, "Play"}, {X, "Chop"}, {Y, "Next track"}};
+  if (!a.smpStrip) return {{Up, "Move"}, {A, "Select + play"}, {SUp, "Velocity"}, {X, "Chop"}, {Y, "Next track"}};
+  if (a.smpRow == ROW_ADJ) return {{Up, "Move"}, {Left, "- / +"}, {SLeft, "Big - / +"}, {A, "Play"}, {X, "Chop"}, {Y, "Next track"}};
   if (a.smpRow >= ROW_GRID) return {{Up, "Move"}, {A, "Play pad"}, {L2, "-"}, {R2, "+"}, {SUp, "Velocity"}};
-  return {{Up, "Move"}, {A, "Press"}, {B, "Play"}, {X, "Prev track"}, {Y, "Next track"}};
+  return {{Up, "Move"}, {A, "Press"}, {B, "Play"}, {X, "Chop"}, {Y, "Next track"}};
 }
