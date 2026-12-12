@@ -178,7 +178,7 @@ void drawBtn(const SBtn &b, int x, int y, int w, int h, bool picked) {
   gfx::round(x, y + 3, w, h - 3, 8, lit ? mix(body, C::black, 0.3f) : C::line);
   gfx::round(x, y, w, h - 3, 8, body);
   if (lit && b.green) gfx::roundFrame(x, y, w, h - 3, 8, C::good, 2);
-  if (picked) gfx::roundFrame(x - 3, y - 3, w + 6, h + 4, 10, C::accent, 3);
+  if (picked) gfx::roundFrame(x - 3, y - 3, w + 6, h + 4, 10, cursorColor(), 3);
   const bool accentLit = lit && !b.green;
   const Color fg = b.off ? alpha(C::text, 80) : accentLit ? C::white : C::text;
   const bool label = h >= 40 && !b.label.empty();
@@ -310,7 +310,7 @@ int drawSampler(App &a, int x, int y, int w, int h) {
   if (a.smpStrip) {
     const bool picked = a.smpRow == ROW_ADJ;
     gfx::round(bx, cy, bw, adjH, 10, C::panel);
-    gfx::roundFrame(bx, cy, bw, adjH, 10, picked ? C::accent : C::line, picked ? 3 : 1);
+    gfx::roundFrame(bx, cy, bw, adjH, 10, picked ? cursorColor() : C::line, picked ? 3 : 1);
     const int pw = 54;
     gfx::icon("minus", bx + pw / 2, cy + adjH / 2, 22, C::text);
     gfx::icon("plus", bx + bw - pw / 2, cy + adjH / 2, 22, C::text);
@@ -352,7 +352,7 @@ void drawPadGrid(App &a, int x, int y, int w, int h, int cols) {
     gfx::round(px, py, pw, ph, 10, fill);
     if (pad == a.pad()) gfx::roundFrame(px, py, pw, ph, 10, C::text, 3);
     const bool cursor = a.smpRow >= ROW_GRID && padAt(a, a.smpRow, a.smpCol) == pad;
-    if (cursor) gfx::roundFrame(px - 3, py - 3, pw + 6, ph + 6, 12, C::accent, 3);
+    if (cursor) gfx::roundFrame(px - 3, py - 3, pw + 6, ph + 6, 12, cursorColor(), 3);
     if (ph >= 50) {
       const int fs = pw < 90 ? 13 : 15;
       gfx::text(px + 8, py + 15, padName(pad), 11, lit ? C::black : C::dim, TLeft, true);
@@ -463,7 +463,7 @@ int drawSynthTop(App &a, int x, int y, int w, int h) {
     const bool picked = a.smpRow == 1;
     const int ph = std::min(46, y + h - cy - 4);
     gfx::round(bx, cy, bw, ph, 10, picked ? C::raised : C::panel);
-    if (picked) gfx::roundFrame(bx, cy, bw, ph, 10, C::accent, 3);
+    if (picked) gfx::roundFrame(bx, cy, bw, ph, 10, cursorColor(), 3);
     gfx::icon("sine-wave", bx + 22, cy + ph / 2, 22, C::dim);
     gfx::text(bx + 44, cy + ph / 2, pr->label, 18, C::text, TLeft, false, bw / 3);
     gfx::text(bx + bw - 40, cy + ph / 2, pr->value, 18, picked ? C::accent : C::text, TRight, true, bw / 2);

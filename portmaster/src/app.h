@@ -216,6 +216,8 @@ int drawSynthTop(App &a, int x, int y, int w, int h);   // synth tracks: SCALE /
 void fastSampler(App &a, Btn b);                        // left stick on the Pads page
 std::vector<std::pair<Btn, std::string>> samplerHints(App &a);
 std::vector<std::pair<Btn, std::string>> synthHints(App &a);
+// The Pads page cursor outline (yellow; a deeper yellow on the light theme so it shows on white).
+inline Color cursorColor() { return C::isLight() ? hex("#e6b800") : hex("#ffd60a"); }
 void cubexxPatchPrompt(App &a);  // CubeXX: offer the USB patch on the first start of a new build
 bool cubexxPatchNew(App &a);     // CubeXX: this package has a patch that isn't installed / is newer
 void cubexxPatchAsk(App &a, std::function<void()> then);  // ask to install / update it
