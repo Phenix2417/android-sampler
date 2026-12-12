@@ -113,7 +113,7 @@ void drawPads(App &a, int x, int y, int w, int h) {
     const int row = d / 4, col = d % 4;
     const int bx = x + 20 + col * (bw + gap), by = ky + kh + (a.padsCompact ? 10 : 20) + (1 - row) * (bh + gap);
     auto notes = degreeNotes(*t, d);
-    bool lit = a.held[buttonOf(row, col)];
+    bool lit = a.held[buttonOf(row, col)] || a.degreeLit[d];
     mouse::zone(bx, by, bw, bh, [&a, row, col](int) { inputPads(a, buttonOf(row, col), true); },
                 [&a, row, col] { inputPads(a, buttonOf(row, col), false); });
     gfx::round(bx, by, bw, bh, 12, lit ? tc : mix(C::raised, tc, 0.18f));

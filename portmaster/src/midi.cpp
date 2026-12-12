@@ -1220,6 +1220,27 @@ void handleMidi(App &a, Midi &m) {
       continue;
     }
     if ((hi == 0x80 || (hi == 0x90 && e.d2 == 0)) && shiftNotes.erase((ch << 8) | e.d1)) continue;
+    {  // Pads page, synth track: the controller's pads play the 8 chord pads (pad n = button n,
+       // bank B / pads 9-16 the same 8), like the sampler's pads play its pads.
+      static std::map<int, std::pair<int, int>> chordPads;  // key -> (track index, degree)
+      const int key = (ch << 8) | e.d1;
+      if ((hi == 0x80 || (hi == 0x90 && e.d2 == 0)) && chordPads.count(key)) {
+        const auto [cti, deg] = chordPads[key];
+        chordPads.erase(key);
+        if (cti < (int)a.p.tracks.size()) a.audio.degreeUp(a.p.tracks[cti], 300 + deg);
+        a.degreeLit[deg] = false;
+        continue;
+      }
+      Track *ct = a.cur();
+      if (hi == 0x90 && e.d2 > 0 && ch == 9 && e.d1 >= 36 && e.d1 <= 51 && a.page == PPads && ct && !hasPads(ct->type)) {
+        const int deg = (e.d1 - 36) % 8;
+        chordPads[key] = {a.track, deg};
+        a.audio.degreeDown(*ct, 300 + deg, 0, degreeNotes(*ct, deg), std::max(0.05f, e.d2 / 127.0f));
+        a.degreeLit[deg] = true;
+        lastPlayed = degreeLabel(*ct, deg);
+        continue;
+      }
+    }
     if (hi == 0x90 && e.d2 > 0) {
       int ti, pitch;
       noteTarget(a, e.status, e.d1, ti, pitch);

@@ -414,7 +414,61 @@ void inputSampler(App &a, Btn b, bool down) {
   }
 }
 
-// Synth / SoundFont tracks: the settings list, then the 8 chord pads (cursor rows 1 and 2).
+// Synth / SoundFont tracks, one page like the sampler: cursor row 0 the SCALE / CHORD / ARP /
+// PROG buttons, row 1 the preset (left / right change it, A: all sound settings), rows 2-3 the
+// chord pads (A plays, held = held). The buttons and A on the preset open the settings sheet.
+namespace {
+const Row *presetRow(const std::vector<Row> &rows) {
+  for (const Row &r : rows)
+    if (r.label == "Preset" || r.label == "Instrument" || r.label == "SoundFont file") return &r;
+  return nullptr;
+}
+const Row *barRow(const std::vector<Row> &rows) {
+  for (const Row &r : rows)
+    if (r.kind == 4 && !r.btns.empty()) return &r;
+  return nullptr;
+}
+int indexOf(const std::vector<Row> &rows, const Row *r) { return r ? int(r - rows.data()) : 0; }
+void openSheet(App &a) { a.soundSheet = true; a.audio.allOff(); }
+}  // namespace
+
+int drawSynthTop(App &a, int x, int y, int w, int h) {
+  const std::vector<Row> rows = soundRows(a);
+  const int bx = x + 10, bw = w - 20, bh = std::min(48, h / 2 - 6);
+  int cy = y + 4;
+  if (const Row *bar = barRow(rows)) {
+    std::vector<SBtn> row;
+    for (const RowBtn &rb : bar->btns) {
+      SBtn b{rb.icon, rb.label, rb.led, rb.off};
+      auto fn = rb.press;
+      b.press = [&a, fn] { if (fn) fn(); openSheet(a); };
+      row.push_back(b);
+    }
+    drawRow(a, row, 0, bx, cy, bw, bh);
+    cy += bh + 6;
+  }
+  if (const Row *pr = presetRow(rows)) {
+    const bool picked = a.smpRow == 1;
+    const int ph = std::min(46, y + h - cy - 4);
+    gfx::round(bx, cy, bw, ph, 10, picked ? C::raised : C::panel);
+    if (picked) gfx::roundFrame(bx, cy, bw, ph, 10, C::head, 2);
+    gfx::icon("sine-wave", bx + 22, cy + ph / 2, 22, C::dim);
+    gfx::text(bx + 44, cy + ph / 2, pr->label, 18, C::text, TLeft, false, bw / 3);
+    gfx::text(bx + bw - 40, cy + ph / 2, pr->value, 18, picked ? C::accent : C::text, TRight, true, bw / 2);
+    gfx::icon("chevron-left", bx + bw - 54 - gfx::textWidth(pr->value, 18, true), cy + ph / 2, 22, C::dim);
+    gfx::icon("chevron-right", bx + bw - 22, cy + ph / 2, 22, C::dim);
+    auto adj = pr->adjust;
+    const int pi = indexOf(rows, pr);
+    mouse::zone(bx, cy, bw / 2, ph, [&a, pi](int) { a.listSel[PSound] = pi; openSheet(a); });
+    if (adj) {
+      mouse::zone(bx + bw / 2, cy, bw / 4, ph, [adj](int) { adj(-1); });
+      mouse::zone(bx + bw * 3 / 4, cy, bw - bw * 3 / 4, ph, [adj](int) { adj(1); });
+    }
+    cy += ph + 4;
+  }
+  return cy - y;
+}
+
 void inputSynthPage(App &a, Btn b, bool down) {
   Track *t = a.cur();
   if (!t) return;
@@ -423,38 +477,49 @@ void inputSynthPage(App &a, Btn b, bool down) {
     if (b == A && heldDeg >= 0) a.audio.degreeUp(*t, 200 + heldDeg), heldDeg = -1;
     return;
   }
+  const std::vector<Row> rows = soundRows(a);
+  if (a.soundSheet) {  // the settings sheet: the list; B closes it
+    if (b == B) { a.soundSheet = false; return; }
+    if (b == X || b == Y) return a.selectTrack(a.track + (b == Y ? 1 : -1));
+    return inputList(a, PSound, rows, b);
+  }
   if (b == L2 || b == R2) {  // octave
     a.edit([&](Project &q) { auto &k = q.tracks[a.track].keys; k.octave = std::clamp(k.octave + (b == R2 ? 1 : -1), 0, 8); }, "oct");
     return;
   }
   if (b == X || b == Y) return a.selectTrack(a.track + (b == Y ? 1 : -1));
-  const std::vector<Row> rows = soundRows(a);
-  if (a.smpRow <= 0) {  // in the list
-    a.smpRow = 0;
-    if (b == Down) {
-      int last = (int)rows.size() - 1;
-      while (last > 0 && rows[last].kind == 2) last--;
-      if (a.listSel[PSound] >= last) { a.smpRow = 1; a.degreeCursor = 4 + std::clamp(a.smpCol, 0, 3); return; }
-    }
-    a.degreeCursor = -1;
-    return inputList(a, PSound, rows, b);
-  }
-  a.smpCol = std::clamp(a.smpCol, 0, 3);
+  const Row *bar = barRow(rows);
+  const int barN = bar ? (int)bar->btns.size() : 0;
+  a.smpRow = std::clamp(a.smpRow, bar ? 0 : 1, 3);
+  const int n = a.smpRow == 0 ? barN : a.smpRow == 1 ? 1 : 4;
+  a.smpCol = std::clamp(a.smpCol, 0, std::max(0, n - 1));
   switch (b) {
-    case Up: a.smpRow--; break;
-    case Down: a.smpRow = 2; break;
-    case Left: a.smpCol = std::max(0, a.smpCol - 1); break;
-    case Right: a.smpCol = std::min(3, a.smpCol + 1); break;
-    case A: {
-      static const float VEL[3] = {0.45f, 0.75f, 1.0f};
-      const int d = (a.smpRow == 1 ? 4 : 0) + a.smpCol;
-      heldDeg = d;
-      a.audio.degreeDown(*t, 200 + d, 0, degreeNotes(*t, d), VEL[std::clamp(a.velIdx, 0, 2)]);
+    case Up: a.smpRow = std::max(bar ? 0 : 1, a.smpRow - 1); break;
+    case Down: a.smpRow = std::min(3, a.smpRow + 1); break;
+    case Left:
+    case Right:
+      if (a.smpRow == 1) {
+        if (const Row *pr = presetRow(rows)) if (pr->adjust) pr->adjust(b == Right ? 1 : -1);
+      } else a.smpCol = std::clamp(a.smpCol + (b == Right ? 1 : -1), 0, n - 1);
       break;
-    }
+    case A:
+      if (a.smpRow == 0 && bar && a.smpCol < barN) {
+        if (bar->btns[a.smpCol].press) bar->btns[a.smpCol].press();
+        openSheet(a);
+      } else if (a.smpRow == 1) {
+        a.listSel[PSound] = indexOf(rows, presetRow(rows));
+        openSheet(a);
+      } else if (a.smpRow >= 2) {
+        static const float VEL[3] = {0.45f, 0.75f, 1.0f};
+        const int d = (a.smpRow == 2 ? 4 : 0) + a.smpCol;
+        heldDeg = d;
+        a.audio.degreeDown(*t, 200 + d, 0, degreeNotes(*t, d), VEL[std::clamp(a.velIdx, 0, 2)]);
+      }
+      break;
     default: break;
   }
-  a.degreeCursor = a.smpRow <= 0 ? -1 : (a.smpRow == 1 ? 4 : 0) + a.smpCol;
+  a.smpCol = std::clamp(a.smpCol, 0, std::max(0, (a.smpRow == 0 ? barN : a.smpRow == 1 ? 1 : 4) - 1));
+  a.degreeCursor = a.smpRow >= 2 ? (a.smpRow == 2 ? 4 : 0) + a.smpCol : -1;
 }
 
 void fastSampler(App &a, Btn b) {
@@ -462,6 +527,13 @@ void fastSampler(App &a, Btn b) {
   a.velIdx = std::clamp(a.velIdx + (b == SUp ? 1 : -1), 0, 2);
   static const char *v[3] = {"Soft", "Medium", "Hard"};
   a.say(std::string("Velocity: ") + v[a.velIdx]);
+}
+
+std::vector<std::pair<Btn, std::string>> synthHints(App &a) {
+  if (a.soundSheet) return {{Up, "Move"}, {Left, "Change"}, {A, "Choose"}, {B, "Done"}, {X, "Prev track"}, {Y, "Next track"}};
+  if (a.smpRow == 1) return {{Up, "Move"}, {Left, "Preset"}, {A, "All settings"}, {L2, "Octave"}};
+  if (a.smpRow >= 2) return {{Up, "Move"}, {A, "Play"}, {L2, "Octave"}, {X, "Prev track"}, {Y, "Next track"}};
+  return {{Up, "Move"}, {Left, "Pick"}, {A, "Open"}, {L2, "Octave"}};
 }
 
 std::vector<std::pair<Btn, std::string>> samplerHints(App &a) {

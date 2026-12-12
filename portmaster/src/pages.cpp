@@ -578,8 +578,7 @@ std::vector<Row> soundRows(App &a) {
       return 2;
     };
     struct B { const char *label, *icon, *row; bool led; };
-    const B bs[5] = {{"SOUND", "waveform", t->type == TrackType::Synth ? "Preset" : "SoundFont file", false},
-                     {"SCALE", "stairs-up", "Scale", k.scale != 0},
+    const B bs[4] = {{"SCALE", "stairs-up", "Scale", k.scale != 0},
                      {"CHORD", "layers-triple-outline", "Chord", k.chord > 0},
                      {"ARP", "chart-line-variant", "Arpeggiator", k.arp > 0},
                      {"PROG", "view-column", "Progression (buttons 1-4)", k.prog > 0}};

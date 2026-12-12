@@ -56,6 +56,7 @@ static int nextPage(int p, int d) {
 
 static void goPage(int p) {
   App &a = app;
+  a.soundSheet = false;
   if (a.page == PPads) a.audio.allOff();
   a.page = pageShown(p) ? p : PPads;
   if (a.page == PRoll) a.focusRoll();
@@ -147,7 +148,7 @@ static std::vector<std::pair<Btn, std::string>> hints() {
     case PRoll: return {{A, "Note on/off"}, {B, "Delete"}, {X, "Hold: length / velocity"}, {Y, "Menu"}, {R2, "Grid"}};
     case PPads:
       if (t && hasPads(t->type)) return samplerHints(a);
-      return {{Up, "Move"}, {Left, "Change"}, {A, "Choose / play"}, {L2, "Octave"}, {X, "Prev track"}, {Y, "Next track"}};
+      return synthHints(a);
     case PMixer:
     case PSound: return {{Left, "Change"}, {R2, "Faster"}, {A, "Choose"}, {X, "Prev track"}, {Y, "Next track"}};
     case PSong: return {{A, "Choose"}, {Left, "Change"}, {Y, "Options"}, {Start, "Play/stop"}};
@@ -553,9 +554,11 @@ static void draw(int W, int H) {
         drawSampler(a, 0, y, W, top);
         drawPadRow(a, 0, y + top, W, rowH);
         drawPadGrid(a, 0, y + top + rowH, W, padsH, 8);
+      } else if (a.soundSheet) {  // all the sound settings (from a button or the preset)
+        drawList(a, PSound, soundRows(a), 0, y + 4, W, h - 4);
       } else {
-        const int top = h * 40 / 100;
-        drawList(a, PSound, soundRows(a), 0, y, W, top);
+        // SCALE / CHORD / ARP / PROG + preset, then keyboard + chord pads
+        const int top = drawSynthTop(a, 0, y, W, std::min(h * 30 / 100, 112));
         a.padsCompact = true;
         drawPads(a, 0, y + top + 2, W, h - top - 2);
         a.padsCompact = false;

@@ -107,7 +107,9 @@ struct App {
   int smpParam = 0;          // sample editor: 0 start, 1 end, 2 level, 3 tune (what - / + changes)
   int smpRow = 0, smpCol = 0;  // Pads page cursor (one cursor over every button and pad; see sampler.cpp)
   int padCols = 4;             // Pads page: pads per row (4 square, 8 wide)
-  int degreeCursor = -1;       // drawPads: the chord pad the cursor is on (-1 none)  // drawPads: no title line, fit the pads in a short area
+  int degreeCursor = -1;       // drawPads: the chord pad the cursor is on (-1 none)
+  bool degreeLit[8] = {};      // chord pads held from a MIDI controller's pads (lit on screen)
+  bool soundSheet = false;     // Pads page (synth tracks): all the sound settings, full page (B closes)  // drawPads: no title line, fit the pads in a short area
   // Right stick: DJ filter on the selected track while held.
   bool sweeping = false;
   int sweepTrack = -1;
@@ -209,8 +211,10 @@ void drawPadRow(App &a, int x, int y, int w, int h);    // LOAD / CHOP / NOTE ON
 void drawPadGrid(App &a, int x, int y, int w, int h, int cols);  // the 16 pads, cols per row
 void inputSampler(App &a, Btn b, bool down);            // Pads page buttons (sample tracks)
 void inputSynthPage(App &a, Btn b, bool down);          // Pads page buttons (synth tracks)
+int drawSynthTop(App &a, int x, int y, int w, int h);   // synth tracks: SCALE / CHORD / ARP / PROG + preset
 void fastSampler(App &a, Btn b);                        // left stick on the Pads page
 std::vector<std::pair<Btn, std::string>> samplerHints(App &a);
+std::vector<std::pair<Btn, std::string>> synthHints(App &a);
 void cubexxPatchPrompt(App &a);  // CubeXX: offer the USB patch on the first start of a new build
 bool cubexxPatchNew(App &a);     // CubeXX: this package has a patch that isn't installed / is newer
 void cubexxPatchAsk(App &a, std::function<void()> then);  // ask to install / update it
