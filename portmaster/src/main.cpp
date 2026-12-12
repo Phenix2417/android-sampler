@@ -347,13 +347,43 @@ static int wifiLevel() {
 #endif
 }
 
-// Clock, Wi-Fi and battery, at the right of the bottom bar (like a phone's status bar).
+// CubeXX USB-C mode + state written by cubexx-autohost.sh ("charge power"), or "" when
+// the helper isn't running. Read at most twice a second.
+static std::string usbState() {
+  static unsigned last = 0;
+  static std::string s;
+  if (last && SDL_GetTicks() - last < 500) return s;
+  last = SDL_GetTicks();
+  s.clear();
+  std::ifstream f("/tmp/cubexx-usb-state");
+  std::getline(f, s);
+  return s;
+}
+
+// Clock, Wi-Fi, battery and USB, at the right of the bottom bar (like a phone's status bar).
 static int drawStatus(int W, int y) {
   char clock[16];
   const std::time_t now = std::time(nullptr);
   std::strftime(clock, sizeof clock, "%I:%M %p", std::localtime(&now));
   const char *shown = clock[0] == '0' ? clock + 1 : clock;  // 5:22 PM
   int x = W - 14;
+  {  // USB-C mode + state from cubexx-autohost.sh (CubeXX USB host while charging), after the battery
+    // "<mode> <status>": mode charge / battery / stock, status midi / power / idle
+    const std::string usb = usbState();
+    const std::string mode = usb.substr(0, usb.find(' '));
+    const std::string st = usb.find(' ') == std::string::npos ? "" : usb.substr(usb.find(' ') + 1);
+    if (!mode.empty()) {
+      // The icon shows the mode (flash = Charge + USB host, USB = Battery USB host,
+      // plug = Stock); its colour the
+      // state: blue = MIDI device, green = power coming in, yellow = CubeXX powering USB, grey = idle
+      const Color col = st == "midi" ? hex("#60a5fa")
+                      : st == "power" ? hex("#4ade80")
+                      : mode == "battery" ? hex("#fbbf24")
+                      : C::dim;
+      gfx::icon(mode == "charge" ? "flash" : mode == "battery" ? "usb" : "power-plug", x - 11, y + 20, 22, col);
+      x -= 30;
+    }
+  }
   const Battery b = battery();
   if (b.level >= 0) {
     const std::string pct = std::to_string(b.level) + "%";
