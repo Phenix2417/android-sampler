@@ -211,7 +211,9 @@ void chopErase(App &a);
 void chopPlay(App &a);
 void chopNudge(App &a, int dir, bool end);
 void chopInto(App &a, int type);
-bool chopCutAt(App &a, double frame);  // live chop: the selected pad ends at frame, the next pad starts there
+bool chopCutAt(App &a, double frame);
+bool chopDeleteSlice(App &a, int pad);  // a slice of several: joins the one before (slice 1: the next)
+  // live chop: the selected pad ends at frame, the next pad starts there
   // 1 threshold, 2-4 regions 4 / 8 / 16
 // The sample editor (sampler.cpp): the phone app's sampler screen, on the Pads page.
 int drawSampler(App &a, int x, int y, int w, int h);    // tool rows, waveform, adjuster

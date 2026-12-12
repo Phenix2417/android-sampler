@@ -485,6 +485,7 @@ void inputSampler(App &a, Btn b, bool down) {
     if (t->pads[pad].label.empty()) return a.say(padName(pad) + " is already empty");
     a.audio.padUp(*t, pad);
     if (a.livePad == pad) a.livePad = -1;
+    if (t->type == TrackType::Sampler && chopDeleteSlice(a, pad)) return cursorTo(a, a.pad());
     a.edit([&](Project &q) { Pad &x = q.tracks[a.track].pads[pad]; x = Pad(); x.version = 0; });
     return a.say(padName(pad) + " deleted (undo brings it back)");
   }

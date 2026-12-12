@@ -431,3 +431,19 @@ bool chopCutAt(App &a, double f) {
   a.pad() = r.src + k + 1;
   return true;
 }
+
+bool chopDeleteSlice(App &a, int pad) {
+  const int keep = a.pad();
+  a.pad() = pad;
+  Run r = findRun(a);
+  if (r.n < 2) { a.pad() = keep; return false; }  // not one of several slices: the caller clears the pad
+  const int k = pad - r.src;
+  auto m = r.marks;
+  m.erase(m.begin() + (k > 0 ? k : 1));  // joins the slice before it; slice 1 joins the next one
+  a.chopType = 0;
+  apply(a, r, m, r.end);
+  a.pad() = r.src + std::max(0, k - 1);
+  a.chopSel = a.pad() - r.src;
+  a.say(padName(pad) + (k > 0 ? " joined to " + padName(pad - 1) : " joined to " + padName(pad + 1)));
+  return true;
+}
