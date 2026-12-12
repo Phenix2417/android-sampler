@@ -544,16 +544,15 @@ static void draw(int W, int H) {
     case PTracks: drawTracks(a, 0, y, W, h); break;
     case PRoll: drawRoll(a, 0, y, W, h); break;
     case PPads: {
-      // One page, one column, like the phone app: sample editor, pad row, pads (8 per row on
-      // wide screens, 4 on the CubeXX). Synth tracks: settings, then keyboard + chord pads.
+      // One page, one column, like the phone app: sample editor, pad row, the 16 pads in two
+      // rows of 8. Synth tracks: settings, then keyboard + chord pads.
       Track *t = a.cur();
-      const bool wide = W >= 1000;
       if (t && hasPads(t->type)) {
         const int rowH = h >= 520 ? 50 : 42;
-        const int padsH = wide ? h * 30 / 100 : h * 38 / 100, top = h - padsH - rowH;
+        const int padsH = h * 30 / 100, top = h - padsH - rowH;
         drawSampler(a, 0, y, W, top);
         drawPadRow(a, 0, y + top, W, rowH);
-        drawPadGrid(a, 0, y + top + rowH, W, padsH, wide ? 8 : 4);
+        drawPadGrid(a, 0, y + top + rowH, W, padsH, 8);
       } else {
         const int top = h * 40 / 100;
         drawList(a, PSound, soundRows(a), 0, y, W, top);

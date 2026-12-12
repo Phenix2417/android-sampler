@@ -351,9 +351,10 @@ void drawPadGrid(App &a, int x, int y, int w, int h, int cols) {
     if (pad == a.pad()) gfx::roundFrame(px, py, pw, ph, 10, C::text, 3);
     const bool cursor = a.smpRow >= ROW_GRID && padAt(a, a.smpRow, a.smpCol) == pad;
     if (cursor) gfx::roundFrame(px - 3, py - 3, pw + 6, ph + 6, 12, C::head, 2);
-    if (ph >= 56) {
-      gfx::text(px + 10, py + 16, padName(pad), 12, lit ? C::black : C::dim, TLeft, true);
-      gfx::text(px + 10, py + ph - 18, d.label.empty() ? "" : d.label, 15, lit ? C::black : C::text, TLeft, true, pw - 16);
+    if (ph >= 50) {
+      const int fs = pw < 90 ? 13 : 15;
+      gfx::text(px + 8, py + 15, padName(pad), 11, lit ? C::black : C::dim, TLeft, true);
+      gfx::text(px + 8, py + ph - 16, d.label.empty() ? "" : d.label, fs, lit ? C::black : C::text, TLeft, true, pw - 12);
     } else {
       gfx::text(px + 8, py + ph / 2, padName(pad), 11, lit ? C::black : C::dim, TLeft, true);
       gfx::text(px + 40, py + ph / 2, d.label, 14, lit ? C::black : C::text, TLeft, true, pw - 46);
