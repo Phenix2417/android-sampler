@@ -1,0 +1,10 @@
+out/
+gen/
+kernel/
+module/*.o
+module/*.ko
+module/*.mod.c
+module/.*.cmd
+module/Module.symvers
+module/modules.order
+module/.tmp_versions/
