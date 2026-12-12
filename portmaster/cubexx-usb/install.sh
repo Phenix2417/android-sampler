@@ -22,6 +22,7 @@ if ! grep -q '# cubexx-usb' $C; then
     printf '[ "$1" = start ] && /userdata/system/cubexx-autohost.sh start >/dev/null 2>&1 &  # cubexx-usb\n' >> $C
 fi
 chmod +x $C
+[ -f "$SRC/VERSION" ] && cp "$SRC/VERSION" $DST/cubexx-usb.version
 setsid $DST/cubexx-autohost.sh start >/dev/null 2>&1 </dev/null
 sleep 1
 lsmod | grep -q cubexx_hostcharge || [ "$(cat $DST/cubexx-usb-mode 2>/dev/null)" = stock ] || { echo "Installed, but the module didn't load"; exit 1; }

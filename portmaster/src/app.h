@@ -187,6 +187,7 @@ void inputRoll(App &a, Btn b);
 void rollKnobNames(bool shift, const char *out[8]);
 void rollKnob(App &a, int k, int delta, bool shift);      // the MPK's knobs on the piano roll
 void rollKnobValues(App &a, bool shift, std::string out[8]);  // what they show on the knob panel
+void cubexxPatchPrompt(App &a);  // CubeXX: offer to install / update the USB patch (at start)
 void drawPads(App &a, int x, int y, int w, int h);
 void openChop(App &a);
 void drawChop(App &a, int x, int y, int w, int h);

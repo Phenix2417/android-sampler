@@ -20,6 +20,8 @@ if [ -n "$3" ] && [ -f "$3/cubexx_hostcharge.ko" ]; then
   cp "$here/cubexx-usb/cubexx-autohost.sh" "$here/cubexx-usb/cubexx-menu.conf" "$here/cubexx-usb/install.sh" \
      "$here/cubexx-usb/uninstall.sh" "$here/cubexx-usb/README.md" "$stage/groovebox/cubexx-usb/"
   chmod +x "$stage/groovebox/cubexx-usb/"*.sh "$stage/groovebox/cubexx-usb/cubexx-menu" "$stage/groovebox/cubexx-usb/cubexx-osd"
+  # VERSION: a fingerprint of the patch, so the app can tell when a different one has arrived.
+  (cd "$stage/groovebox/cubexx-usb" && cat cubexx_hostcharge.ko cubexx-menu cubexx-osd cubexx-autohost.sh install.sh | sha256sum | cut -c1-12) > "$stage/groovebox/cubexx-usb/VERSION"
 fi
 chmod +x "$stage/groovebox/groovebox.aarch64" "$stage/Groovebox.sh"
 mkdir -p "$out"

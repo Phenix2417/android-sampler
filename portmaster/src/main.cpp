@@ -1099,6 +1099,13 @@ int main(int argc, char **argv) {
       }
     }
     repeatButtons();
+    {  // once, shortly after start: a new CubeXX USB patch in this package? (not in tests)
+      static bool asked = false;
+      if (!asked && (script.empty() || std::getenv("GB_TEST_CUBEXX")) && SDL_GetTicks() > 2500 && app.menu.empty() && !app.browsing) {
+        asked = true;
+        cubexxPatchPrompt(app);
+      }
+    }
     pollCloud(app);
     pollUpdate(app);
     // Theme (checked once a second): Android's dark-theme setting; on the CubeXX the time of day and

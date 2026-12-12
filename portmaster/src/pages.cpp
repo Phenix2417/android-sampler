@@ -638,7 +638,31 @@ std::string run(App &a, const char *script) {
   statusAt = 0;  // re-read the status on the next frame
   return line.empty() ? (rc == 0 ? "Done" : "Failed") : line;
 }
+static std::string firstLine(const std::string &f) {
+  std::string s = readAll(f);
+  return s.substr(0, s.find('\n'));
+}
 }  // namespace cubexxPatch
+
+// At start (CubeXX only): if this Groovebox package brought a patch that isn't installed, or a
+// different version of it, ask once whether to install / update it. "Not now" is remembered for
+// that version (conf/cubexx_patch_skip.txt); the Project page can still install it any time.
+void cubexxPatchPrompt(App &a) {
+  using namespace cubexxPatch;
+  if (!onCubeXX() || !available(a)) return;
+  const std::string pkg = firstLine(a.root + "/cubexx-usb/VERSION");
+  if (pkg.empty()) return;
+  const bool inst = installed();
+  if (inst && firstLine("/userdata/system/cubexx-usb.version") == pkg) return;
+  if (firstLine(a.root + "/conf/cubexx_patch_skip.txt") == pkg) return;
+  const std::string skipFile = a.root + "/conf/cubexx_patch_skip.txt";
+  a.openMenu(inst ? "A new CubeXX USB patch came with this update" : "CubeXX USB patch is available",
+             {{inst ? "Update the patch now" : "Install the patch now", [&a] { a.say(run(a, "install.sh")); }, "download"},
+              {"Not now (Project page can do it later)", [skipFile, pkg] { std::ofstream(skipFile) << pkg << "\n"; }, "close"},
+              {"Lets the CubeXX charge while it hosts USB", [] {}, "information-outline"}});
+}
+#else
+void cubexxPatchPrompt(App &) {}
 #endif
 
 std::vector<Row> projectRows(App &a) {
