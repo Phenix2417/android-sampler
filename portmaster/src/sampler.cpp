@@ -91,7 +91,7 @@ std::vector<SBtn> toolRow(App &a) {
   static const char *IC[4] = {"arrow-right", "arrow-left", "volume-high", "arrow-up-down"};
   static const char *LB[4] = {"START", "END", "LEVEL", "TUNE"};
   for (int i = 0; i < 4; i++) {
-    SBtn b{IC[i], LB[i], a.smpParam == i, i <= 1 && !has, true, i == 0 ? 'S' : i == 1 ? 'E' : i == 3 ? 'N' : 0};
+    SBtn b{IC[i], LB[i], a.smpStrip && a.smpParam == i, i <= 1 && !has, true, i == 0 ? 'S' : i == 1 ? 'E' : i == 3 ? 'N' : 0};
     b.press = [&a, i] { a.smpParam = i; };
     r.push_back(b);
   }
@@ -178,7 +178,7 @@ void drawBtn(const SBtn &b, int x, int y, int w, int h, bool picked) {
   gfx::round(x, y + 3, w, h - 3, 8, lit ? mix(body, C::black, 0.3f) : C::line);
   gfx::round(x, y, w, h - 3, 8, body);
   if (lit && b.green) gfx::roundFrame(x, y, w, h - 3, 8, C::good, 2);
-  if (picked) gfx::roundFrame(x - 2, y - 2, w + 4, h + 2, 10, C::head, 2);
+  if (picked) gfx::roundFrame(x - 3, y - 3, w + 6, h + 4, 10, C::accent, 3);
   const bool accentLit = lit && !b.green;
   const Color fg = b.off ? alpha(C::text, 80) : accentLit ? C::white : C::text;
   const bool label = h >= 40 && !b.label.empty();
@@ -253,7 +253,7 @@ int drawSampler(App &a, int x, int y, int w, int h) {
   {
     std::string right = std::string(PARAM_NAMES[a.smpParam]) + "  " + valueText(a);
     if (v.n > 1) right = "SLICE " + std::to_string(v.sel + 1) + "/" + std::to_string(v.n) + "   " + right;
-    gfx::text(bx + bw - 4, cy + headH / 2, right, 14, C::good, TRight, true);
+    gfx::text(bx + bw - 4, cy + headH / 2, right, 14, a.smpStrip ? C::good : C::accent, TRight, true);
   }
   cy += headH + 4;
 
@@ -310,7 +310,7 @@ int drawSampler(App &a, int x, int y, int w, int h) {
   if (a.smpStrip) {
     const bool picked = a.smpRow == ROW_ADJ;
     gfx::round(bx, cy, bw, adjH, 10, C::panel);
-    gfx::roundFrame(bx, cy, bw, adjH, 10, picked ? C::head : C::line, picked ? 2 : 1);
+    gfx::roundFrame(bx, cy, bw, adjH, 10, picked ? C::accent : C::line, picked ? 3 : 1);
     const int pw = 54;
     gfx::icon("minus", bx + pw / 2, cy + adjH / 2, 22, C::text);
     gfx::icon("plus", bx + bw - pw / 2, cy + adjH / 2, 22, C::text);
@@ -352,7 +352,7 @@ void drawPadGrid(App &a, int x, int y, int w, int h, int cols) {
     gfx::round(px, py, pw, ph, 10, fill);
     if (pad == a.pad()) gfx::roundFrame(px, py, pw, ph, 10, C::text, 3);
     const bool cursor = a.smpRow >= ROW_GRID && padAt(a, a.smpRow, a.smpCol) == pad;
-    if (cursor) gfx::roundFrame(px - 3, py - 3, pw + 6, ph + 6, 12, C::head, 2);
+    if (cursor) gfx::roundFrame(px - 3, py - 3, pw + 6, ph + 6, 12, C::accent, 3);
     if (ph >= 50) {
       const int fs = pw < 90 ? 13 : 15;
       gfx::text(px + 8, py + 15, padName(pad), 11, lit ? C::black : C::dim, TLeft, true);
@@ -377,15 +377,16 @@ void inputSampler(App &a, Btn b, bool down) {
   a.smpRow = std::clamp(a.smpRow, 0, rc - 1);
   const int n = rowSize(a, a.smpRow);
   a.smpCol = std::clamp(a.smpCol, 0, std::max(0, n - 1));
-  auto onGrid = [] {};  // moving onto a pad only moves the cursor; A selects (and plays) it
   switch (b) {
     case L2:
     case R2:
       if (a.smpStrip) return adjust(a, b == R2 ? 1 : -1, false);
-      // CubeXX: L2 / R2 move along the row (D-pad left / right adjust the value)
-      a.smpCol = std::clamp(a.smpCol + (b == R2 ? 1 : -1), 0, n - 1);
-      onGrid();
-      return;
+      // CubeXX: L2 / R2 change the button the cursor is on (START, END, LEVEL, TUNE)
+      if (a.smpRow == ROW_TOOLS && a.smpCol <= 3) {
+        a.smpParam = a.smpCol;
+        return adjust(a, b == R2 ? 1 : -1, false);
+      }
+      return a.say("L2 / R2 change START, END, LEVEL or TUNE: move onto one");
     case Up:
     case Down: {
       const int old = a.smpRow;
@@ -394,14 +395,14 @@ void inputSampler(App &a, Btn b, bool down) {
       // keep roughly the same horizontal spot between rows of different sizes
       const int on = rowSize(a, old), nn = rowSize(a, a.smpRow);
       if (on != nn) a.smpCol = std::clamp((a.smpCol * nn + nn / 2) / std::max(1, on), 0, nn - 1);
-      onGrid();
+      if (!a.smpStrip && a.smpRow == ROW_TOOLS && a.smpCol <= 3) a.smpParam = a.smpCol;
       return;
     }
     case Left:
     case Right:
-      if (a.smpRow == ROW_ADJ || !a.smpStrip) return adjust(a, b == Right ? 1 : -1, false);
+      if (a.smpRow == ROW_ADJ) return adjust(a, b == Right ? 1 : -1, false);
       a.smpCol = std::clamp(a.smpCol + (b == Right ? 1 : -1), 0, n - 1);
-      onGrid();
+      if (!a.smpStrip && a.smpRow == ROW_TOOLS && a.smpCol <= 3) a.smpParam = a.smpCol;  // its value shows
       return;
     case A: {
       if (a.smpRow == ROW_ADJ) return chopPlay(a);
@@ -413,6 +414,7 @@ void inputSampler(App &a, Btn b, bool down) {
         a.audio.padDown(*t, pad, VEL[std::clamp(a.velIdx, 0, 2)]);
         return;
       }
+      if (!a.smpStrip && a.smpRow == ROW_TOOLS && a.smpCol <= 3) return chopPlay(a);  // L2 / R2 change it
       const std::vector<SBtn> row = a.smpRow == ROW_TOOLS ? toolRow(a) : a.smpRow == ROW_SLICE ? sliceRow(a) : padRow(a);
       if (a.smpCol < (int)row.size() && !row[a.smpCol].off && row[a.smpCol].press) row[a.smpCol].press();
       return;
@@ -461,7 +463,7 @@ int drawSynthTop(App &a, int x, int y, int w, int h) {
     const bool picked = a.smpRow == 1;
     const int ph = std::min(46, y + h - cy - 4);
     gfx::round(bx, cy, bw, ph, 10, picked ? C::raised : C::panel);
-    if (picked) gfx::roundFrame(bx, cy, bw, ph, 10, C::head, 2);
+    if (picked) gfx::roundFrame(bx, cy, bw, ph, 10, C::accent, 3);
     gfx::icon("sine-wave", bx + 22, cy + ph / 2, 22, C::dim);
     gfx::text(bx + 44, cy + ph / 2, pr->label, 18, C::text, TLeft, false, bw / 3);
     gfx::text(bx + bw - 40, cy + ph / 2, pr->value, 18, picked ? C::accent : C::text, TRight, true, bw / 2);
@@ -548,8 +550,9 @@ std::vector<std::pair<Btn, std::string>> synthHints(App &a) {
 
 std::vector<std::pair<Btn, std::string>> samplerHints(App &a) {
   if (!a.smpStrip && a.smpRow == ROW_ADJ) a.smpRow = ROW_SLICE;
-  if (!a.smpStrip && a.smpRow < ROW_GRID) return {{Up, "Row"}, {L2, "Prev"}, {R2, "Next"}, {Left, "- / +"}, {A, "Press"}, {B, "Play"}};
-  if (!a.smpStrip) return {{Up, "Row"}, {L2, "Prev"}, {R2, "Next"}, {Left, "- / +"}, {A, "Select + play"}};
+  if (!a.smpStrip && a.smpRow == ROW_TOOLS && a.smpCol <= 3) return {{Up, "Move"}, {L2, "-"}, {R2, "+"}, {SLeft, "Big - / +"}, {A, "Play"}};
+  if (!a.smpStrip && a.smpRow < ROW_GRID) return {{Up, "Move"}, {A, "Press"}, {B, "Play"}, {X, "Prev track"}, {Y, "Next track"}};
+  if (!a.smpStrip) return {{Up, "Move"}, {A, "Select + play"}, {SUp, "Velocity"}, {X, "Prev track"}, {Y, "Next track"}};
   if (a.smpRow == ROW_ADJ) return {{Up, "Move"}, {Left, "- / +"}, {SLeft, "Big - / +"}, {A, "Play"}, {X, "Prev track"}, {Y, "Next track"}};
   if (a.smpRow >= ROW_GRID) return {{Up, "Move"}, {A, "Play pad"}, {L2, "-"}, {R2, "+"}, {SUp, "Velocity"}};
   return {{Up, "Move"}, {A, "Press"}, {B, "Play"}, {X, "Prev track"}, {Y, "Next track"}};

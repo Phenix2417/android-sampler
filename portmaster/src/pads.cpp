@@ -123,7 +123,7 @@ void drawPads(App &a, int x, int y, int w, int h) {
     gfx::text(bx + 14, by + 20, !rn.empty() ? rn : k.chord ? roman[d] : std::to_string(d + 1), 14, lit ? C::black : C::dim, TLeft, true);
     gfx::text(bx + bw / 2, by + bh / 2 + 6, degreeLabel(*t, d), 26, lit ? C::black : C::text, TCenter, true);
     if (a.padsCompact) {
-      if (d == a.degreeCursor) gfx::roundFrame(bx - 3, by - 3, bw + 6, bh + 6, 14, C::head, 2);
+      if (d == a.degreeCursor) gfx::roundFrame(bx - 3, by - 3, bw + 6, bh + 6, 14, C::accent, 3);
     } else drawButton(buttonOf(row, col), bx + bw - 22, by + 22, 22, lit ? C::black : C::text);
   }
 }
