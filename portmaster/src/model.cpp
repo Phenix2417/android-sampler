@@ -121,18 +121,19 @@ static int freeSlot(const Project &p) {
   return -1;
 }
 
-Track newTrack(const Project &p, TrackType type) {
+Track newTrack(const Project &p, TrackType type, bool kit) {
+  if (type == TrackType::Drum) type = TrackType::Sampler, kit = true;
   Track t;
   t.id = uid("t");
   t.slot = freeSlot(p);
   t.type = type;
   t.synth = SYNTH_DEFAULT;
-  const char *base = type == TrackType::Drum ? "Drums" : type == TrackType::Sampler ? "Sampler" : type == TrackType::Synth ? "Synth" : "SoundFont";
+  const char *base = kit ? "Drums" : type == TrackType::Sampler ? "Sampler" : type == TrackType::Synth ? "Synth" : "SoundFont";
   int n = 1;
   for (auto &x : p.tracks)
-    if (x.type == type) n++;
+    if (x.name.rfind(base, 0) == 0) n++;
   t.name = std::string(base) + " " + std::to_string(n);
-  if (type == TrackType::Drum)
+  if (kit)
     for (int i = 0; i < 8; i++) t.pads[i].label = KIT_NAMES[i], t.pads[i].version = 1;
   return t;
 }
@@ -156,7 +157,7 @@ Pattern newPattern(const Project &p, const Pattern *from) {
 Project initialProject() {
   Project p;
   p.name = "First beat";
-  Track drums = newTrack(p, TrackType::Drum);
+  Track drums = newTrack(p, TrackType::Sampler, true);
   p.tracks.push_back(drums);
   Track bass = newTrack(p, TrackType::Synth);
   bass.name = "Bass";
@@ -362,6 +363,7 @@ bool fromJson(const std::string &s, Project &out) {
       std::string type = jt.value("type", "drum");
       for (int i = 0; i < 4; i++)
         if (type == TYPE_NAMES[i]) t.type = (TrackType)i;
+      if (t.type == TrackType::Drum) t.type = TrackType::Sampler;  // drum tracks are sampler tracks now
       get(jt, "volume", t.volume);
       get(jt, "pan", t.pan);
       get(jt, "mute", t.mute);

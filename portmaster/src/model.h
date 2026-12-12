@@ -36,6 +36,7 @@ struct Pad {
 };
 
 enum class TrackType { Drum, Sampler, Synth, SoundFont };
+// Drum is only read from old projects: drum tracks are sampler tracks now (with the kit on their pads).
 inline bool hasPads(TrackType t) { return t == TrackType::Drum || t == TrackType::Sampler; }
 inline int typeCode(TrackType t) { return t == TrackType::Synth ? 1 : t == TrackType::SoundFont ? 4 : 0; }
 
@@ -61,7 +62,7 @@ struct Keys {
 struct Track {
   std::string id, name;
   int slot = 0;
-  TrackType type = TrackType::Drum;
+  TrackType type = TrackType::Sampler;
   float volume = 0.8f, pan = 0;
   bool mute = false, solo = false;
   Fx fx;
@@ -127,7 +128,7 @@ std::string trackColor(int index);
 std::string padColor(int pad);  // pad's colour on the Pads page, piano roll and MPK pads
 
 Project initialProject();
-Track newTrack(const Project &p, TrackType type);  // slot -1 when none is free
+Track newTrack(const Project &p, TrackType type, bool kit = false);  // slot -1 when none is free; kit: drum kit on pads 1-8
 Pattern newPattern(const Project &p, const Pattern *from);
 
 Pattern *activePattern(Project &p);

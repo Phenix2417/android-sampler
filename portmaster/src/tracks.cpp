@@ -233,19 +233,19 @@ void drawTracks(App &a, int x, int y, int w, int h) {
 static void trackMenu(App &a) {
   Track *t = a.cur();
   std::vector<MenuItem> items;
-  auto add = [&](TrackType type, const char *label, const char *icon) {
-    items.push_back({label, [&a, type] {
+  auto add = [&](TrackType type, const char *label, const char *icon, bool kit = false) {
+    items.push_back({label, [&a, type, kit] {
                        if (a.p.tracks.size() >= (size_t)MAX_TRACKS) return a.say("16 tracks at most");
                        a.edit([&](Project &q) {
-                         Track nt = newTrack(q, type);
+                         Track nt = newTrack(q, type, kit);
                          q.tracks.push_back(nt);
                        });
                        a.selectTrack((int)a.p.tracks.size() - 1);
                      },
                      icon});
   };
-  add(TrackType::Drum, "Add drum track (kit)", "grid");
-  add(TrackType::Sampler, "Add sampler track", "waveform");
+  add(TrackType::Sampler, "Add sampler track (drum kit)", "grid", true);
+  add(TrackType::Sampler, "Add sampler track (empty)", "waveform");
   add(TrackType::Synth, "Add synth track", "sine-wave");
   add(TrackType::SoundFont, "Add SoundFont track", "music-box-multiple");
   if (t) {

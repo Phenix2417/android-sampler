@@ -380,7 +380,7 @@ std::vector<Row> soundRows(App &a) {
       b.press = [&a, ti, pad] { a.edit([&](Project &q) { Pad &x = q.tracks[ti].pads[pad]; x = Pad(); x.version = 0; }); a.say("Pad cleared"); };
       bar.btns.push_back(b);
     }
-    if (t->type == TrackType::Drum) {
+    {  // KIT: the built-in drum sounds, on any sampler track
       RowBtn b{"KIT", "view-grid-outline"};
       b.press = [&a, ti, pad] {
         std::vector<MenuItem> items;
@@ -735,11 +735,11 @@ std::vector<Row> projectRows(App &a) {
   Row nw{"New project…", "", 1};
   nw.icon = "file-plus";
   nw.press = [&a, freshName] {
-    a.openMenu("New project", {{"Empty (one drum track)", [&a, freshName] {
+    a.openMenu("New project", {{"Empty (one sampler track with the drum kit)", [&a, freshName] {
                                   if (a.dirty) a.save();
                                   Project q;
                                   q.name = freshName();
-                                  q.tracks.push_back(newTrack(q, TrackType::Drum));
+                                  q.tracks.push_back(newTrack(q, TrackType::Sampler, true));
                                   Pattern x = newPattern(q, nullptr);
                                   q.patterns.push_back(x);
                                   q.activePattern = x.id;
