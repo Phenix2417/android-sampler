@@ -311,9 +311,7 @@ int drawSampler(App &a, int x, int y, int w, int h) {
         const double f = q.reverse ? qe - done : qs + done;
         const int px = X(f);
         if (px < wx || px > wx + ww) continue;
-        gfx::rect(px - 2, wy, 1, whh, alpha(C::black, 140));
         gfx::rect(px - 1, wy, 2, whh, C::white);
-        gfx::rect(px + 1, wy, 1, whh, alpha(C::black, 140));
       }
     }
     const int lx = X(v.end);
