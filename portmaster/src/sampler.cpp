@@ -21,6 +21,7 @@
 
 namespace {
 void cursorTo(App &a, int pad);
+void padMenu(App &a, int pad);
 struct SBtn {
   std::string icon, label;
   bool on = false, off = false;
@@ -148,26 +149,7 @@ std::vector<SBtn> sliceRow(App &a) {
   er.press = [&a] { chopErase(a); };
   r.push_back(er);
   SBtn more{"dots-horizontal", "MORE"};
-  more.press = [&a] {
-    Track *t = a.cur();
-    if (!t || !hasPads(t->type)) return;
-    const int ti = a.track, pad = a.pad();
-    const Pad &d = t->pads[pad];
-    const auto bar = barButtons(a);
-    std::vector<MenuItem> m;
-    if (const RowBtn *b = findBtn(bar, "FIND")) m.push_back({"Find on Freesound…", b->press, "cloud-search"});
-    if (const RowBtn *b = findBtn(bar, "KIT")) m.push_back({"Kit sound…", b->press, "view-grid-outline"});
-    if (!d.label.empty()) {
-      m.push_back({d.reverse ? "Play forward" : "Reverse", [&a, ti, pad] {
-                     a.edit([&](Project &q) { Pad &x = q.tracks[ti].pads[pad]; x.reverse = !x.reverse; });
-                     a.say(a.p.tracks[ti].pads[pad].reverse ? "Reversed" : "Forward");
-                   }, "swap-horizontal"});
-      m.push_back({std::string("Time lock (tune keeps length): ") + (d.timeLock ? "on" : "off"), [&a, ti, pad] {
-                     a.edit([&](Project &q) { Pad &x = q.tracks[ti].pads[pad]; x.timeLock = !x.timeLock; });
-                   }, "lock-clock"});
-    }
-    a.openMenu(padName(pad) + (d.label.empty() ? "" : "  " + d.label), m);
-  };
+  more.press = [&a] { padMenu(a, a.pad()); };
   r.push_back(more);
   return r;
 }
@@ -275,6 +257,9 @@ double livePos(App &a) {
   if (f >= qe) { a.livePad = -1; return -1; }
   return f;
 }
+int cursorPad(App &a) {  // the pad with the yellow outline (off the pads: the selected one)
+  return a.smpRow >= ROW_GRID ? padAt(a, std::clamp(a.smpRow, 0, rowCount(a) - 1), std::clamp(a.smpCol, 0, a.padCols - 1)) : a.pad();
+}
 void liveStart(App &a, int pad) { a.livePad = pad, a.liveMs = SDL_GetTicks(); }
 void cursorTo(App &a, int pad) {
   if (a.smpRow < ROW_GRID) return;
@@ -294,6 +279,51 @@ void liveCut(App &a) {
   liveStart(a, np);
   if (heldPad == old) heldPad = np;
   cursorTo(a, np);
+}
+
+// Delete a pad: on a sampler track a slice joins the slice before it (slice 1: the next one).
+void deletePad(App &a, int pad) {
+  Track *t = a.cur();
+  if (!t) return;
+  if (t->pads[pad].label.empty()) return a.say(padName(pad) + " is already empty");
+  a.audio.padUp(*t, pad);
+  if (a.livePad == pad) a.livePad = -1;
+  if (t->type == TrackType::Sampler && chopDeleteSlice(a, pad)) return cursorTo(a, a.pad());
+  a.edit([&](Project &q) { Pad &x = q.tracks[a.track].pads[pad]; x = Pad(); x.version = 0; });
+  a.say(padName(pad) + " deleted (undo brings it back)");
+}
+
+// Y (or MORE): everything about one pad
+void padMenu(App &a, int pad) {
+  Track *t = a.cur();
+  if (!t || !hasPads(t->type)) return;
+  a.pad() = pad;  // the bar's buttons act on the selected pad
+  const int ti = a.track;
+  const Pad &d = t->pads[pad];
+  const bool has = !d.label.empty(), sampler = t->type == TrackType::Sampler;
+  const auto bar = barButtons(a);
+  auto onOff = [](const char *name, bool on) { return std::string(name) + ": " + (on ? "on" : "off"); };
+  auto flip = [&a, ti, pad](bool Pad::*f, const char *on, const char *off) {
+    return [&a, ti, pad, f, on, off] {
+      a.edit([&](Project &q) { Pad &x = q.tracks[ti].pads[pad]; x.*f = !(x.*f); });
+      a.say(a.p.tracks[ti].pads[pad].*f ? on : off);
+    };
+  };
+  std::vector<MenuItem> m;
+  if (has) m.push_back({"Play", [&a, ti, pad] { a.audio.padDown(a.p.tracks[ti], pad); a.audio.padUp(a.p.tracks[ti], pad); }, "play"});
+  if (const RowBtn *b = findBtn(bar, "LOAD")) m.push_back({sampler ? "Load sample… (replaces the track's sample)" : "Load sample…", b->press, "folder-music-outline"});
+  if (const RowBtn *b = findBtn(bar, "FIND")) m.push_back({"Find on Freesound…", b->press, "cloud-search"});
+  if (const RowBtn *b = findBtn(bar, "KIT")) m.push_back({"Kit sound…", b->press, "view-grid-outline"});
+  if (has) {
+    m.push_back({onOff("Note on (plays while held)", d.gate), flip(&Pad::gate, "Note on: plays while held", "One-shot"), "gesture-tap-hold"});
+    m.push_back({onOff("Choke (stops the other choke pads)", d.mono), flip(&Pad::mono, "Choke on", "Choke off"), "volume-variant-off"});
+    m.push_back({onOff("Reverse", d.reverse), flip(&Pad::reverse, "Reversed", "Forward"), "swap-horizontal"});
+    m.push_back({onOff("Time lock (tune keeps length)", d.timeLock), flip(&Pad::timeLock, "Time lock on", "Time lock off"), "lock-clock"});
+    if (!d.file.empty()) m.push_back({"Copy to an empty pad", [&a] { chopExtract(a); }, "content-copy"});
+    const bool slice = sampler && chopView(a).n > 1;
+    m.push_back({slice ? "Delete (joins the slice before)" : "Delete", [&a, pad] { deletePad(a, pad); }, "delete-outline"});
+  }
+  a.openMenu(padName(pad) + (has ? "  " + d.label : "  (empty)"), m);
 }
 }  // namespace
 
@@ -485,13 +515,7 @@ void inputSampler(App &a, Btn b, bool down) {
   if (b == L2) l2Combo = false;
   if (b == X && a.held[L2]) {  // L2 + X: delete the pad with the yellow outline (off the pads: the selected one)
     l2Combo = true;
-    const int pad = a.smpRow >= ROW_GRID ? padAt(a, std::clamp(a.smpRow, 0, rowCount(a) - 1), std::clamp(a.smpCol, 0, a.padCols - 1)) : a.pad();
-    if (t->pads[pad].label.empty()) return a.say(padName(pad) + " is already empty");
-    a.audio.padUp(*t, pad);
-    if (a.livePad == pad) a.livePad = -1;
-    if (t->type == TrackType::Sampler && chopDeleteSlice(a, pad)) return cursorTo(a, a.pad());
-    a.edit([&](Project &q) { Pad &x = q.tracks[a.track].pads[pad]; x = Pad(); x.version = 0; });
-    return a.say(padName(pad) + " deleted (undo brings it back)");
+    return deletePad(a, cursorPad(a));
   }
   const int rc = rowCount(a);
   a.smpRow = std::clamp(a.smpRow, 0, rc - 1);
@@ -548,7 +572,7 @@ void inputSampler(App &a, Btn b, bool down) {
     }
     case B: return chopPlay(a);  // hear the selected pad / slice
     case X: return liveToggle(a);  // chop mode on / off
-    case Y: return a.selectTrack(a.track + 1);
+    case Y: return padMenu(a, cursorPad(a));  // everything about the outlined pad
     default: return;
   }
 }
@@ -676,12 +700,12 @@ std::vector<std::pair<Btn, std::string>> synthHints(App &a) {
 }
 
 std::vector<std::pair<Btn, std::string>> samplerHints(App &a) {
-  if (a.liveChop) return {{Up, "Move"}, {A, a.smpRow >= ROW_GRID ? "Hit pad" : "Press"}, {R2, "Cut slice"}, {L2, "Undo cut"}, {X, "Chop off"}, {Y, "Next track"}};
+  if (a.liveChop) return {{Up, "Move"}, {A, a.smpRow >= ROW_GRID ? "Hit pad" : "Press"}, {R2, "Cut slice"}, {L2, "Undo cut"}, {X, "Chop off"}, {Y, "Pad menu"}};
   if (!a.smpStrip && a.smpRow == ROW_ADJ) a.smpRow = ROW_SLICE;
   if (!a.smpStrip && a.smpRow == ROW_TOOLS && a.smpCol <= 3) return {{Up, "Move"}, {L2, "-"}, {R2, "+"}, {SLeft, "Big - / +"}, {A, "Play"}};
-  if (!a.smpStrip && a.smpRow < ROW_GRID) return {{Up, "Move"}, {A, "Press"}, {B, "Play"}, {X, "Chop"}, {Y, "Next track"}};
-  if (!a.smpStrip) return {{Up, "Move"}, {A, "Select + play"}, {SUp, "Velocity"}, {X, "Chop"}, {Y, "Next track"}};
-  if (a.smpRow == ROW_ADJ) return {{Up, "Move"}, {Left, "- / +"}, {SLeft, "Big - / +"}, {A, "Play"}, {X, "Chop"}, {Y, "Next track"}};
+  if (!a.smpStrip && a.smpRow < ROW_GRID) return {{Up, "Move"}, {A, "Press"}, {B, "Play"}, {X, "Chop"}, {Y, "Pad menu"}};
+  if (!a.smpStrip) return {{Up, "Move"}, {A, "Select + play"}, {SUp, "Velocity"}, {X, "Chop"}, {Y, "Pad menu"}};
+  if (a.smpRow == ROW_ADJ) return {{Up, "Move"}, {Left, "- / +"}, {SLeft, "Big - / +"}, {A, "Play"}, {X, "Chop"}, {Y, "Pad menu"}};
   if (a.smpRow >= ROW_GRID) return {{Up, "Move"}, {A, "Play pad"}, {L2, "-"}, {R2, "+"}, {SUp, "Velocity"}};
-  return {{Up, "Move"}, {A, "Press"}, {B, "Play"}, {X, "Chop"}, {Y, "Next track"}};
+  return {{Up, "Move"}, {A, "Press"}, {B, "Play"}, {X, "Chop"}, {Y, "Pad menu"}};
 }
