@@ -239,7 +239,9 @@ int drawSampler(App &a, int x, int y, int w, int h) {
   const int pad = a.pad();
   const Pad &d = t->pads[pad];
   const int m = 10, bx = x + m, bw = w - 2 * m;
-  const int bh = h >= 330 ? 46 : 38, adjH = h >= 330 ? 38 : 32, headH = 22;
+  // The - / + touch strip: on touch screens (wide, Android). The CubeXX has no touch: L2 / R2.
+  a.smpStrip = w >= 1000;
+  const int bh = h >= 330 ? 46 : 38, adjH = a.smpStrip ? (h >= 330 ? 38 : 32) : 0, headH = 22;
   int cy = y + 6;
   drawRow(a, toolRow(a), ROW_TOOLS, bx, cy, bw, bh, 3);
   cy += bh + 6;
@@ -256,7 +258,7 @@ int drawSampler(App &a, int x, int y, int w, int h) {
   cy += headH + 4;
 
   // Waveform
-  const int sliceH = bh, wh = std::max(30, y + h - cy - adjH - 6 - sliceH - 6 - 4);
+  const int sliceH = bh, wh = std::max(30, y + h - cy - adjH - (adjH ? 6 : 0) - sliceH - 6 - 4);
   gfx::round(bx, cy, bw, wh, 10, C::panel);
   const SampleInfo info = a.audio.sampleInfo(t->slot, pad);
   if (info.frames > 0 && v.n > 0) {
@@ -305,7 +307,7 @@ int drawSampler(App &a, int x, int y, int w, int h) {
   cy += wh + 6;
 
   // Adjuster: -  ||||  START 0 ms  ||||  +
-  {
+  if (a.smpStrip) {
     const bool picked = a.smpRow == ROW_ADJ;
     gfx::round(bx, cy, bw, adjH, 10, C::panel);
     gfx::roundFrame(bx, cy, bw, adjH, 10, picked ? C::head : C::line, picked ? 2 : 1);
@@ -321,7 +323,7 @@ int drawSampler(App &a, int x, int y, int w, int h) {
     mouse::zone(bx + bw - pw, cy, pw, adjH, [&a](int) { adjust(a, 1, false); });
     mouse::zone(bx + pw, cy, bw - 2 * pw, adjH, [](int) {}, {}, [&a](int dd) { adjust(a, dd > 0 ? 1 : -1, false); });
   }
-  cy += adjH + 6;
+  if (a.smpStrip) cy += adjH + 6;
   drawRow(a, sliceRow(a), ROW_SLICE, bx, cy, bw, sliceH, 0);
   cy += sliceH + 4;
   return cy - y;
@@ -377,10 +379,13 @@ void inputSampler(App &a, Btn b, bool down) {
   a.smpCol = std::clamp(a.smpCol, 0, std::max(0, n - 1));
   auto onGrid = [&] { if (a.smpRow >= ROW_GRID) a.pad() = padAt(a, a.smpRow, a.smpCol); };
   switch (b) {
+    case L2:
+    case R2: return adjust(a, b == R2 ? 1 : -1, false);  // - / + (the CubeXX's touch-strip-free way)
     case Up:
     case Down: {
       const int old = a.smpRow;
       a.smpRow = std::clamp(a.smpRow + (b == Down ? 1 : -1), 0, rc - 1);
+      if (a.smpRow == ROW_ADJ && !a.smpStrip) a.smpRow = std::clamp(a.smpRow + (b == Down ? 1 : -1), 0, rc - 1);
       // keep roughly the same horizontal spot between rows of different sizes
       const int on = rowSize(a, old), nn = rowSize(a, a.smpRow);
       if (on != nn) a.smpCol = std::clamp((a.smpCol * nn + nn / 2) / std::max(1, on), 0, nn - 1);
@@ -537,7 +542,9 @@ std::vector<std::pair<Btn, std::string>> synthHints(App &a) {
 }
 
 std::vector<std::pair<Btn, std::string>> samplerHints(App &a) {
+  if (!a.smpStrip && a.smpRow == ROW_ADJ) a.smpRow = ROW_SLICE;
+  if (!a.smpStrip && a.smpRow < ROW_GRID) return {{Up, "Move"}, {A, "Press"}, {L2, "-"}, {R2, "+"}, {SLeft, "Big - / +"}, {B, "Play"}};
   if (a.smpRow == ROW_ADJ) return {{Up, "Move"}, {Left, "- / +"}, {SLeft, "Big - / +"}, {A, "Play"}, {X, "Prev track"}, {Y, "Next track"}};
-  if (a.smpRow >= ROW_GRID) return {{Up, "Move"}, {A, "Play pad"}, {SUp, "Velocity"}, {X, "Prev track"}, {Y, "Next track"}};
+  if (a.smpRow >= ROW_GRID) return {{Up, "Move"}, {A, "Play pad"}, {L2, "-"}, {R2, "+"}, {SUp, "Velocity"}};
   return {{Up, "Move"}, {A, "Press"}, {B, "Play"}, {X, "Prev track"}, {Y, "Next track"}};
 }

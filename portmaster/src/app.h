@@ -107,6 +107,7 @@ struct App {
   int smpParam = 0;          // sample editor: 0 start, 1 end, 2 level, 3 tune (what - / + changes)
   int smpRow = 0, smpCol = 0;  // Pads page cursor (one cursor over every button and pad; see sampler.cpp)
   int padCols = 4;             // Pads page: pads per row (4 square, 8 wide)
+  bool smpStrip = true;        // Pads page: the - / + touch strip is shown (not on the CubeXX: L2 / R2 instead)
   int degreeCursor = -1;       // drawPads: the chord pad the cursor is on (-1 none)
   bool degreeLit[8] = {};      // chord pads held from a MIDI controller's pads (lit on screen)
   bool soundSheet = false;     // Pads page (synth tracks): all the sound settings, full page (B closes)  // drawPads: no title line, fit the pads in a short area
