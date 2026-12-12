@@ -271,12 +271,14 @@ int drawSampler(App &a, int x, int y, int w, int h) {
     // selected slice shaded green, like the phone app
     const int sx = std::max(wx, X(s0)), ex = std::min(wx + ww, X(e0));
     if (ex > sx) gfx::rect(sx, wy, ex - sx, whh, mix(C::panel, C::good, 0.28f));
+    // Waveform: one column per pixel, a solid shape like the phone app's
     std::vector<float> pk;
-    const int nb = std::max(1, ww / 2);
+    const int nb = std::max(1, ww);
     a.audio.peaks(t->slot, pad, (long long)vs, (long long)ve, nb, pk);
+    const Color waveCol = C::text;
     for (int i = 0; i < nb && i * 2 + 1 < (int)pk.size(); i++) {
       const int y0 = wy + whh / 2 - int(pk[i * 2 + 1] * whh / 2), y1 = wy + whh / 2 - int(pk[i * 2] * whh / 2);
-      gfx::rect(wx + i * 2, y0, 2, std::max(1, y1 - y0), C::text);
+      gfx::rect(wx + i, y0, 1, std::max(1, y1 - y0), waveCol);
     }
     // slice lines + numbers, S / E flags
     for (int k = 0; k < v.n; k++) {
@@ -311,7 +313,9 @@ int drawSampler(App &a, int x, int y, int w, int h) {
         const double f = q.reverse ? qe - done : qs + done;
         const int px = X(f);
         if (px < wx || px > wx + ww) continue;
-        gfx::rect(px - 1, wy, 2, whh, C::white);
+        // same colour as the waveform, with a little triangle on top (like the phone app)
+        gfx::rect(px - 1, wy, 2, whh, waveCol);
+        for (int r = 0; r < 7; r++) gfx::rect(px - 7 + r, wy + r, 14 - 2 * r, 1, waveCol);
       }
     }
     const int lx = X(v.end);
