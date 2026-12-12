@@ -256,6 +256,8 @@ void Audio::setArp(const Track &t) {
   arp_.gate = std::clamp(t.keys.arpGate, 10, 100) / 100.0;
   arp_.latch = t.keys.arpLatch;
   arp_.sync = t.keys.arpSync;
+  arp_.len = std::clamp(t.keys.arpLen, 1, 16);
+  arp_.grid = t.keys.arpGrid;
   if (wasLatch && !arp_.latch)  // latch off: let go of notes no longer held
     for (auto it = arpHeld_.begin(); it != arpHeld_.end();) it = arpPressed_.count(it->first) ? std::next(it) : arpHeld_.erase(it);
   if (!arp_.mode) arpHeld_.clear(), arpPressed_.clear();
@@ -272,6 +274,7 @@ bool Audio::arpMidiDown(const Track &t, int pitch, const std::vector<int> &notes
   setArp(t);
   const int key = 100000 + pitch;
   if (arp_.latch && arpPressed_.empty()) arpHeld_.clear();  // a new chord replaces the latched one
+  if (!arpHeld_.count(key)) arpSeq_[key] = ++arpCount_;
   arpHeld_[key] = notes.empty() ? std::vector<int>{pitch} : notes;
   arpPressed_.insert(key);
   return true;
@@ -291,6 +294,7 @@ void Audio::degreeDown(const Track &t, int button, int, const std::vector<int> &
     std::lock_guard<std::mutex> l(arpMutex_);
     setArp(t);
     if (arp_.latch && arpPressed_.empty()) arpHeld_.clear();
+    if (!arpHeld_.count(button)) arpSeq_[button] = ++arpCount_;
     arpHeld_[button] = notes;
     arpPressed_.insert(button);
     for (int n : notes) held_.insert({t.slot, n});
@@ -336,31 +340,48 @@ void Audio::degreeUp(const Track &t, int button) {
 }
 
 void Audio::arpLoop() {
-  int last = -1, lastSlot = -1, index = 0;
+  std::vector<int> on;  // notes the arp has sounding (Custom can play several at once)
+  int lastSlot = -1, index = 0;
   bool aligned = false;
   std::mt19937 rnd(7);
   Uint64 next = SDL_GetPerformanceCounter(), offAt = 0;
   const double freq = (double)SDL_GetPerformanceFrequency();
+  auto allOff = [&] {
+    for (int n : on) DawEngine::instance().noteOff(lastSlot, n);
+    on.clear();
+  };
   while (arpRun_) {
     std::vector<int> held;
     Arp s;
     {
       std::lock_guard<std::mutex> l(arpMutex_);
-      for (auto &kv : arpHeld_) held.insert(held.end(), kv.second.begin(), kv.second.end());
       s = arp_;
+      // PLAYED: in the order they were pressed; the others: low to high.
+      std::vector<std::pair<unsigned, const std::vector<int> *>> keys;
+      for (auto &kv : arpHeld_) keys.push_back({arpSeq_.count(kv.first) ? arpSeq_[kv.first] : 0, &kv.second});
+      if (s.mode == 5) std::sort(keys.begin(), keys.end(), [](auto &x, auto &y) { return x.first < y.first; });
+      for (auto &k : keys) held.insert(held.end(), k.second->begin(), k.second->end());
     }
-    std::sort(held.begin(), held.end());
-    held.erase(std::unique(held.begin(), held.end()), held.end());
-    // OCT: the held notes, then again an octave up, ... (1-4 octaves).
+    if (s.mode == 5) {  // drop repeats, keep the order
+      std::vector<int> u;
+      for (int n : held)
+        if (std::find(u.begin(), u.end(), n) == u.end()) u.push_back(n);
+      held = u;
+    } else {
+      std::sort(held.begin(), held.end());
+      held.erase(std::unique(held.begin(), held.end()), held.end());
+    }
+    // OCT: the held notes, then again an octave up, ... (1-4 octaves). Custom: rows = held notes.
     std::vector<int> notes;
-    for (int o = 0; o < s.octaves; o++)
+    const int octs = s.mode == 6 ? 1 : s.octaves;
+    for (int o = 0; o < octs; o++)
       for (int n : held)
         if (n + 12 * o <= 127) notes.push_back(n + 12 * o);
     const Uint64 now = SDL_GetPerformanceCounter();
     const double tick = 60.0 / std::max(20.0, bpm_) / PPQ;  // seconds per tick
-    if (last >= 0 && offAt && now >= offAt) DawEngine::instance().noteOff(lastSlot, last), last = -1;  // GATE
+    if (!on.empty() && offAt && now >= offAt) allOff();  // GATE
     if (notes.empty()) {
-      if (last >= 0) DawEngine::instance().noteOff(lastSlot, last), last = -1;
+      allOff();
       index = 0, aligned = false;
       next = now;
     } else if (now >= next) {
@@ -375,21 +396,30 @@ void Audio::arpLoop() {
           continue;
         }
       }
-      if (last >= 0) DawEngine::instance().noteOff(lastSlot, last);
+      allOff();
       const int n = (int)notes.size();
-      int pick;
-      if (s.mode == 1) pick = index % n;
-      else if (s.mode == 2) pick = n - 1 - index % n;
-      else if (s.mode == 3) {
-        const int cycle = std::max(1, 2 * n - 2);
-        const int k = index % cycle;
-        pick = n == 1 ? 0 : k < n ? k : cycle - k;
-      } else pick = (int)(rnd() % n);
+      std::vector<int> play;
+      if (s.mode == 6) {  // CUSTOM: the step's rows (row 1 = the lowest held note); empty = rest
+        const int step = index % std::max(1, s.len);
+        const int mask = step < (int)s.grid.size() ? s.grid[step] : 0;
+        for (int r = 0; r < 4; r++)
+          if ((mask >> r) & 1 && r < n) play.push_back(notes[r]);
+      } else {
+        int pick;
+        if (s.mode == 1 || s.mode == 5) pick = index % n;
+        else if (s.mode == 2) pick = n - 1 - index % n;
+        else if (s.mode == 3) {
+          const int cycle = std::max(1, 2 * n - 2);
+          const int k = index % cycle;
+          pick = n == 1 ? 0 : k < n ? k : cycle - k;
+        } else pick = (int)(rnd() % n);
+        play.push_back(notes[pick]);
+      }
       // SWING: even steps longer, odd steps shorter.
       const double len = s.stepTicks * (index % 2 == 0 ? 1 + s.swing : 1 - s.swing) * tick;
       index++;
-      last = notes[pick], lastSlot = s.slot;
-      DawEngine::instance().noteOn(s.slot, last, 0.85f);
+      lastSlot = s.slot;
+      for (int p : play) DawEngine::instance().noteOn(s.slot, p, 0.85f), on.push_back(p);
       next = now + (Uint64)(len * freq);
       offAt = s.gate < 0.999 ? now + (Uint64)(len * s.gate * freq) : 0;
     }

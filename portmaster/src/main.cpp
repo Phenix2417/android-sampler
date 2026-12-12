@@ -119,6 +119,7 @@ static void drawTabs(int W) {
 static std::vector<std::pair<Btn, std::string>> hints() {
   App &a = app;
   if (!a.menu.empty()) return {{A, "Choose"}, {B, "Close"}};
+  if (a.arpEdit) return {{Left, "Step"}, {Up, "Note"}, {A, "On / off"}, {X, "Clear step"}, {B, "Done"}, {Start, "Play/stop"}};
   if (a.chopOpen) return {{Left, "Slice"}, {A, "Play"}, {X, "Split"}, {Y, "Menu"}, {B, "Done"}, {Up, "Type"}, {SLeft, "Start"}, {SUp, "End"}, {R2, "Zoom"}};
   if (a.browsing) return {{A, "Open / load"}, {B, "Up a folder"}, {Start, "Close"}};
   if (a.cloud.open) {
@@ -513,6 +514,7 @@ static void draw(int W, int H) {
     case PProject: drawList(a, PProject, projectRows(a), 0, y + 6, W, h - 6); break;
   }
   if (a.chopOpen) drawChop(a, 0, y, W, h);
+  if (a.arpEdit) drawArpEdit(a, 0, y, W, h);
   if (a.browsing) mouse::zone(0, y, W, h, [](int) {}), drawBrowser(0, y, W, h);
   if (a.cloud.open) drawCloud(a, 0, y, W, h);
   drawHints(W, H);
@@ -590,6 +592,10 @@ static void press(Btn b) {
   }
   if (a.cloud.open) {
     inputCloud(a, b);
+    return;
+  }
+  if (a.arpEdit && !a.held[Select] && b != Start && b != Guide && b != L1 && b != R1) {
+    inputArpEdit(a, b);
     return;
   }
   if (a.chopOpen && !a.browsing && !a.held[Select] && b != Start && b != Guide && b != L1 && b != R1) {
@@ -986,6 +992,11 @@ int main(int argc, char **argv) {
     while (std::getline(ss, tok, ',')) script.push_back(tok);
   }
   const char *shot = std::getenv("GB_SHOT");
+  if (const char *c = std::getenv("GB_TEST_ARP")) {  // tests: the custom arp editor on track c
+    app.page = PSound;
+    app.selectTrack(std::atoi(c));
+    app.arpEdit = true;
+  }
   if (const char *c = std::getenv("GB_TEST_CHOP")) {  // tests: the chop editor on pad c (0-15)
     app.page = PSound;
     app.audio.sync(app.p);

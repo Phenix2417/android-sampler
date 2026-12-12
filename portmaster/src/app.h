@@ -121,6 +121,9 @@ struct App {
   int chopType = 0;       // 0 manual, 1 threshold, 2-4 regions 4 / 8 / 16
   int chopThresh = 50;    // threshold sensitivity 0-100
   bool chopZoom = false;  // false: whole sample, true: the selected slice
+  // Custom arpeggio editor: rows = held notes (1 = lowest), columns = steps
+  bool arpEdit = false;
+  int arpCol = 0, arpRow = 0;
   Updater upd;
   bool restart = false;
   std::function<std::vector<std::string>()> midiDevices;
@@ -179,6 +182,8 @@ void drawPads(App &a, int x, int y, int w, int h);
 void openChop(App &a);
 void drawChop(App &a, int x, int y, int w, int h);
 void inputChop(App &a, Btn b);
+void drawArpEdit(App &a, int x, int y, int w, int h);
+void inputArpEdit(App &a, Btn b);
 void inputPads(App &a, Btn b, bool down);
 std::vector<Row> songRows(App &a);
 std::vector<Row> mixerRows(App &a);

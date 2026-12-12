@@ -53,6 +53,8 @@ struct Keys {
   int arpSwing = 50;  // % (50 = straight, up to 75)
   int arpGate = 100;  // note length, % of a step (10-100)
   bool arpLatch = false, arpSync = false;  // keep playing after release; start on the beat
+  int arpLen = 8;                          // Custom: steps (4 / 8 / 12 / 16)
+  std::vector<int> arpGrid = {1, 2, 4, 8, 4, 2, 1, 0, 1, 2, 4, 8, 4, 2, 1, 0};  // Custom: per step, which held notes (bit 0 = lowest)
   int octave = 4;  // lowest octave played by the buttons (C4 = 60)
 };
 
@@ -112,7 +114,8 @@ struct ChordType { const char *name, *suffix; int steps; std::vector<int> iv; };
 extern const std::vector<ChordType> CHORD_TYPES;
 struct Progression { const char *name; std::vector<int> degrees; };
 extern const std::vector<Progression> PROGRESSIONS;  // [0] = off
-extern const char *ARP_NAMES[5];
+constexpr int ARP_MODES = 7;
+extern const char *ARP_NAMES[ARP_MODES];
 extern const char *ARP_RATES[5];
 extern const double ARP_RATE_TICKS[5];
 

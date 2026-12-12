@@ -534,7 +534,7 @@ static void arpKnob(App &a, int k, float v, int delta) {
     switch (k) {
       case 0: x.arpRate = delta ? std::clamp(x.arpRate + step, 0, 4) : std::min(4, (int)(v * 5)); msg = std::string("Arp division ") + ARP_RATES[x.arpRate]; break;
       case 1: x.arpSwing = delta ? std::clamp(x.arpSwing + delta, 50, 75) : 50 + (int)std::lround(v * 25); msg = "Arp swing " + std::to_string(x.arpSwing) + "%"; break;
-      case 2: x.arp = delta ? std::clamp(x.arp + step, 0, 4) : std::min(4, (int)(v * 5)); msg = std::string("Arp ") + ARP_NAMES[x.arp]; break;
+      case 2: x.arp = delta ? std::clamp(x.arp + step, 0, ARP_MODES - 1) : std::min(ARP_MODES - 1, (int)(v * ARP_MODES)); msg = std::string("Arp ") + ARP_NAMES[x.arp]; break;
       case 3: x.arpOct = delta ? std::clamp(x.arpOct + step, 1, 4) : 1 + std::min(3, (int)(v * 4)); msg = "Arp octaves " + std::to_string(x.arpOct); break;
       case 4: x.arpLatch = delta ? step > 0 : v > 0.5f; msg = std::string("Arp latch ") + (x.arpLatch ? "on" : "off"); break;
       case 5: x.arpSync = delta ? step > 0 : v > 0.5f; msg = std::string("Arp sync ") + (x.arpSync ? "on" : "off"); break;
@@ -744,7 +744,7 @@ static void drawKnobHelp(const App &a, int W, int H) {
   mixVals[6] = pct(a.p.masterVolume);
   mixVals[7] = std::to_string((int)std::round(a.p.bpm));
   static const char *mixNames[8] = {"Volume", "Pan", "Filter", "Resonance", "Delay", "Reverb", "Master", "BPM"};
-  const std::string arpVals[8] = {ARP_RATES[std::clamp(k.arpRate, 0, 4)], std::to_string(k.arpSwing) + "%", ARP_NAMES[std::clamp(k.arp, 0, 4)],
+  const std::string arpVals[8] = {ARP_RATES[std::clamp(k.arpRate, 0, 4)], std::to_string(k.arpSwing) + "%", ARP_NAMES[std::clamp(k.arp, 0, ARP_MODES - 1)],
                                std::to_string(k.arpOct) + (k.arpOct > 1 ? " oct" : " oct"), k.arpLatch ? "On" : "Off", k.arpSync ? "On" : "Off",
                                std::to_string(k.arpGate) + "%", std::to_string((int)std::round(a.p.bpm))};
   static const char *arpNames[8] = {"Division", "Swing", "Mode", "Oct", "Latch", "Sync", "Gate", "BPM"};

@@ -85,7 +85,7 @@ const std::vector<Progression> PROGRESSIONS = {
     {"I – vii° – vi – V", {0, 6, 5, 4}},
     {"I – IV – vii° – iii", {0, 3, 6, 2}},
 };
-const char *ARP_NAMES[5] = {"Off", "Up", "Down", "Up-down", "Random"};
+const char *ARP_NAMES[ARP_MODES] = {"Off", "Up", "Down", "Up-down", "Random", "Played", "Custom"};
 const char *ARP_RATES[5] = {"1/4", "1/8", "1/16", "1/32", "1/8 T"};
 const double ARP_RATE_TICKS[5] = {PPQ, PPQ / 2.0, PPQ / 4.0, PPQ / 8.0, PPQ / 3.0};
 
@@ -320,7 +320,8 @@ std::string toJson(const Project &p) {
                            {"keys", {{"scale", t.keys.scale}, {"root", t.keys.root}, {"chord", t.keys.chord}, {"arp", t.keys.arp},
                                      {"arpRate", t.keys.arpRate}, {"octave", t.keys.octave}, {"arpOct", t.keys.arpOct},
                                      {"arpSwing", t.keys.arpSwing}, {"arpGate", t.keys.arpGate}, {"arpLatch", t.keys.arpLatch},
-                                     {"arpSync", t.keys.arpSync}, {"strum", t.keys.strum}, {"prog", t.keys.prog}, {"prog7", t.keys.prog7}}}});
+                                     {"arpSync", t.keys.arpSync}, {"strum", t.keys.strum}, {"prog", t.keys.prog}, {"prog7", t.keys.prog7},
+                                     {"arpLen", t.keys.arpLen}, {"arpGrid", t.keys.arpGrid}}}});
   }
   for (auto &pat : p.patterns) {
     json notes = json::object();
@@ -390,6 +391,9 @@ bool fromJson(const std::string &s, Project &out) {
         get(k, "arpOct", t.keys.arpOct), get(k, "arpSwing", t.keys.arpSwing), get(k, "arpGate", t.keys.arpGate);
         get(k, "arpLatch", t.keys.arpLatch), get(k, "arpSync", t.keys.arpSync);
         get(k, "strum", t.keys.strum), get(k, "prog", t.keys.prog), get(k, "prog7", t.keys.prog7);
+        get(k, "arpLen", t.keys.arpLen), get(k, "arpGrid", t.keys.arpGrid);
+        t.keys.arpGrid.resize(16, 0);
+        t.keys.arp = std::clamp(t.keys.arp, 0, ARP_MODES - 1);
         t.keys.chord = std::clamp(t.keys.chord, 0, (int)CHORD_TYPES.size() - 1);
         t.keys.prog = std::clamp(t.keys.prog, 0, (int)PROGRESSIONS.size() - 1);
       }

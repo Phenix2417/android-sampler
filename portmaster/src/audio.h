@@ -86,7 +86,11 @@ private:
     int slot = -1, mode = 0, octaves = 1;
     double stepTicks = PPQ / 4.0, swing = 0, gate = 1;  // swing 0-0.5 of a step, gate 0.1-1
     bool latch = false, sync = false;
+    int len = 8;            // Custom: steps
+    std::vector<int> grid;  // Custom: held notes per step (bit 0 = lowest)
   };
+  std::map<int, unsigned> arpSeq_;  // Played: when each button / key was pressed
+  unsigned arpCount_ = 0;
   void setArp(const Track &t);             // takes the track's arp settings (arpMutex_ held)
   std::set<int> arpPressed_;               // buttons / keys physically down (latch)
   std::mutex arpMutex_;

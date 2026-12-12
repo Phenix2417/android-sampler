@@ -513,8 +513,17 @@ std::vector<Row> soundRows(App &a) {
     rows.push_back(p7);
   }
   Row ar{"Arpeggiator", ARP_NAMES[k.arp]};
-  ar.adjust = keySet("arp", [](Keys &x, int d) { x.arp = (x.arp + (d > 0 ? 1 : 4)) % 5; });
+  ar.adjust = keySet("arp", [](Keys &x, int d) { x.arp = (x.arp + (d > 0 ? 1 : ARP_MODES - 1)) % ARP_MODES; });
   rows.push_back(ar);
+  if (k.arp == 6) {
+    Row cl{"Custom steps", std::to_string(k.arpLen)};
+    cl.adjust = keySet("arpLen", [](Keys &x, int d) { x.arpLen = std::clamp(x.arpLen + (d > 0 ? 4 : -4), 4, 16); });
+    rows.push_back(cl);
+    Row ce{"Draw the custom pattern…", "", 1};
+    ce.icon = "dots-grid";
+    ce.press = [&a] { a.arpEdit = true; };
+    rows.push_back(ce);
+  }
   if (k.arp) {
     Row rate{"Arp rate", ARP_RATES[k.arpRate]};
     rate.adjust = keySet("arpRate", [](Keys &x, int d) { x.arpRate = (x.arpRate + (d > 0 ? 1 : 4)) % 5; });
@@ -528,10 +537,10 @@ std::vector<Row> soundRows(App &a) {
     Row ga{"Arp gate", std::to_string(k.arpGate) + "%"};
     ga.adjust = keySet("arpGate", [](Keys &x, int d) { x.arpGate = std::clamp(x.arpGate + (d > 0 ? 10 : -10), 10, 100); });
     rows.push_back(ga);
-    Row la{"Arp latch", k.arpLatch ? "On" : "Off"};
+    Row la{"Arp latch", k.arpLatch ? "On" : "Off", 3};
     la.adjust = keySet("arpLatch", [](Keys &x, int) { x.arpLatch = !x.arpLatch; });
     rows.push_back(la);
-    Row sy{"Arp sync (start on the beat)", k.arpSync ? "On" : "Off"};
+    Row sy{"Arp sync (start on the beat)", k.arpSync ? "On" : "Off", 3};
     sy.adjust = keySet("arpSync", [](Keys &x, int) { x.arpSync = !x.arpSync; });
     rows.push_back(sy);
   }
