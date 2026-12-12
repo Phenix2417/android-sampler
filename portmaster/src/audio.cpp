@@ -240,6 +240,7 @@ const std::vector<std::string> &Audio::sfPresets(int slot) const { return slots_
 void Audio::padDown(const Track &t, int pad, float vel) {
   DawEngine::instance().noteOn(t.slot, PAD_BASE + pad, vel);
   held_.insert({t.slot, PAD_BASE + pad});
+  if (t.slot >= 0 && t.slot < MAX_TRACKS && pad >= 0 && pad < 16) padHits_[t.slot][pad]++;
 }
 void Audio::padUp(const Track &t, int pad) {
   DawEngine::instance().noteOff(t.slot, PAD_BASE + pad);

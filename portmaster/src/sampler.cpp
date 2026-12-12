@@ -13,6 +13,8 @@
 #include <cstdio>
 #include <functional>
 
+#include <SDL.h>
+
 #include "app.h"
 #include "gfx.h"
 #include "mouse.h"
@@ -284,6 +286,34 @@ int drawSampler(App &a, int x, int y, int w, int h) {
       if (k == v.sel || v.n <= 16) {
         gfx::round(lx, wy, 18, 18, 4, k == v.sel ? C::good : C::line);
         gfx::text(lx + 9, wy + 9, std::to_string(k + 1), 11, C::white, TCenter, true);
+      }
+    }
+    // Playhead: a white line running through the sample while a pad of it plays (like the MPC
+    // Sample). Worked out from when the pad started, its tune and direction.
+    {
+      struct PH { unsigned hits = 0, startMs = 0; bool on = false, wasLit = false; };
+      static PH ph[MAX_TRACKS][16];
+      const unsigned now = SDL_GetTicks();
+      for (int k = 0; k < v.n; k++) {
+        const int p = v.src + k;
+        if (t->slot < 0 || t->slot >= MAX_TRACKS) break;
+        PH &h = ph[t->slot][p];
+        const bool lit = a.audio.lit(t->slot, PAD_BASE + p);
+        const unsigned hits = a.audio.padHits(t->slot, p);
+        if ((lit && !h.wasLit) || hits != h.hits) h.on = true, h.startMs = now;
+        h.wasLit = lit, h.hits = hits;
+        if (!h.on) continue;
+        const Pad &q = t->pads[p];
+        const double qs = q.start, qe = q.end < 0 ? (double)info.frames : q.end;
+        const double rate = q.timeLock ? 1.0 : std::pow(2.0, q.pitch / 12.0);
+        const double done = (now - h.startMs) / 1000.0 * info.sampleRate * rate;
+        if (done >= qe - qs || (q.gate && !lit)) { h.on = false; continue; }
+        const double f = q.reverse ? qe - done : qs + done;
+        const int px = X(f);
+        if (px < wx || px > wx + ww) continue;
+        gfx::rect(px - 2, wy, 1, whh, alpha(C::black, 140));
+        gfx::rect(px - 1, wy, 2, whh, C::white);
+        gfx::rect(px + 1, wy, 1, whh, alpha(C::black, 140));
       }
     }
     const int lx = X(v.end);

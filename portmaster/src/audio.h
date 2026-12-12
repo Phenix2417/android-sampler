@@ -22,6 +22,7 @@ public:
   // Live playing (buttons). Melodic tracks go through the track's keys (chord, arp).
   void padDown(const Track &t, int pad, float vel = 0.9f);
   void padUp(const Track &t, int pad);
+  unsigned padHits(int slot, int pad) const { return slot >= 0 && slot < MAX_TRACKS && pad >= 0 && pad < 16 ? padHits_[slot][pad] : 0; }  // pressed count (playhead restarts)
   void degreeDown(const Track &t, int button, int pitch, const std::vector<int> &notes, float vel = 0.85f);
   void degreeUp(const Track &t, int button);
   void preview(const Track &t, int pitch, float vel = 0.85f);  // short note
@@ -77,6 +78,7 @@ private:
   SlotState slots_[MAX_TRACKS];
   std::vector<double> lastSong_;
   bool started_ = false;
+  unsigned padHits_[MAX_TRACKS][16] = {};
   std::set<std::pair<int, int>> held_;  // (slot, pitch) held on buttons
   struct Preview { int slot, pitch; unsigned until; };
   std::vector<Preview> previews_;
