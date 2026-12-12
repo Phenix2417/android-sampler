@@ -247,7 +247,12 @@ static void padFromSel(App &a) {
   if (r.n) a.pad() = r.src + std::clamp(a.chopSel, 0, r.n - 1);
 }
 void chopSplit(App &a) { selectFromPad(a); split(a); padFromSel(a); }
-void chopJoin(App &a) { selectFromPad(a); merge(a); padFromSel(a); }
+void chopJoin(App &a) {
+  selectFromPad(a);
+  const Run r = findRun(a);
+  merge(a);
+  if (r.n) a.pad() = r.src + std::clamp(a.chopSel, 0, r.n - 1);  // the joined slice (its old pad may be empty now)
+}
 void chopExtract(App &a) { selectFromPad(a); extract(a); }
 void chopErase(App &a) { selectFromPad(a); erase(a); padFromSel(a); }
 void chopPlay(App &a) { selectFromPad(a); playSlice(a, a.chopSel); }
@@ -404,4 +409,25 @@ void inputChop(App &a, Btn b) {
     }
     default: break;
   }
+}
+
+bool chopCutAt(App &a, double f) {
+  Run r = findRun(a);
+  if (r.n == 0) return false;
+  const int k = std::clamp(a.pad() - r.src, 0, r.n - 1);
+  const double s = r.marks[k], e = k + 1 < r.n ? r.marks[k + 1] : r.end;
+  if (f - s < 256 || e - f < 256) return false;
+  if (r.src + r.n >= 16) { a.say("No pad left for another slice"); return false; }
+  auto m = r.marks;
+  m.push_back(f);
+  a.chopType = 0;
+  static unsigned cuts = 0;
+  const std::string key = "livecut" + std::to_string(++cuts);  // one undo step per cut
+  apply(a, r, m, r.end, key);
+  a.edit([&](Project &q) {  // the two halves choke each other, so the cut sounds seamless
+    Track &t = q.tracks[r.ti];
+    t.pads[r.src + k].mono = t.pads[r.src + k + 1].mono = true;
+  }, key);
+  a.pad() = r.src + k + 1;
+  return true;
 }

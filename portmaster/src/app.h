@@ -138,6 +138,11 @@ struct App {
   int chopType = 0;       // 0 manual, 1 threshold, 2-4 regions 4 / 8 / 16
   int chopThresh = 50;    // threshold sensitivity 0-100
   bool chopZoom = false;  // false: whole sample, true: the selected slice
+  // Live chop (Pads page, like the phone app): A hits the current pad, the next pad blinks,
+  // R2 cuts a new slice there while it plays.
+  bool liveChop = false;
+  int livePad = -1;        // the pad playing (-1: none)
+  unsigned liveMs = 0;     // when it started
   // Custom arpeggio editor: rows = held notes (1 = lowest), columns = steps
   bool arpEdit = false;
   int arpCol = 0, arpRow = 0;
@@ -205,7 +210,9 @@ void chopExtract(App &a);
 void chopErase(App &a);
 void chopPlay(App &a);
 void chopNudge(App &a, int dir, bool end);
-void chopInto(App &a, int type);  // 1 threshold, 2-4 regions 4 / 8 / 16
+void chopInto(App &a, int type);
+bool chopCutAt(App &a, double frame);  // live chop: the selected pad ends at frame, the next pad starts there
+  // 1 threshold, 2-4 regions 4 / 8 / 16
 // The sample editor (sampler.cpp): the phone app's sampler screen, on the Pads page.
 int drawSampler(App &a, int x, int y, int w, int h);    // tool rows, waveform, adjuster
 void drawPadRow(App &a, int x, int y, int w, int h);    // LOAD / CHOP / NOTE ON / CHOKE / CLEAR

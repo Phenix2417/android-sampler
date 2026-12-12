@@ -20,6 +20,7 @@
 #include "mouse.h"
 
 namespace {
+void cursorTo(App &a, int pad);
 struct SBtn {
   std::string icon, label;
   bool on = false, off = false;
@@ -182,8 +183,14 @@ std::vector<SBtn> padRow(App &a) {
   };
   add("LOAD", "folder-music-outline", "LOAD");
   add("EDIT", "content-cut", "CHOP");
-  r.back().off = !canChop(a);
-  r.back().press = [&a] { chopMenu(a); };  // chop on this page, not the full-screen editor
+  r.back().off = !canChop(a) && !a.liveChop;
+  r.back().on = a.liveChop;
+  r.back().press = [&a] {  // live chop on this page (equal / at-the-hits slices: CHOP INTO)
+    a.liveChop = !a.liveChop;
+    a.livePad = -1;
+    if (a.liveChop) a.smpRow = ROW_GRID, cursorTo(a, a.pad());  // straight onto the pad to hit
+    a.say(a.liveChop ? "Chop: A hits the pad, R2 cuts a slice on the next pad" : "Chop off");
+  };
   add("NOTE ON", "gesture-tap-hold", "NOTE ON");
   add("CHOKE", "volume-variant-off", "CHOKE");
   add("CLEAR", "broom", "CLEAR");
@@ -250,6 +257,40 @@ int rowSize(App &a, int row) {
 // The pad under a grid cursor position: top row = highest pads (A13-A16 / A09-A16).
 int padAt(App &a, int row, int col) { return (gridRows(a) - 1 - (row - ROW_GRID)) * a.padCols + col; }
 int heldPad = -1;  // the pad A is holding down
+
+// Live chop: where the pad that was hit is playing now (frames), -1 when it isn't.
+double livePos(App &a) {
+  Track *t = a.cur();
+  if (!t || a.livePad < 0 || a.livePad > 15) return -1;
+  const Pad &q = t->pads[a.livePad];
+  const SampleInfo info = a.audio.sampleInfo(t->slot, a.livePad);
+  if (info.frames <= 0 || q.reverse) return -1;
+  const double qe = q.end < 0 ? (double)info.frames : q.end;
+  const double rate = q.timeLock ? 1.0 : std::pow(2.0, q.pitch / 12.0);
+  const double f = q.start + (SDL_GetTicks() - a.liveMs) / 1000.0 * info.sampleRate * rate;
+  if (f >= qe) { a.livePad = -1; return -1; }
+  return f;
+}
+void liveStart(App &a, int pad) { a.livePad = pad, a.liveMs = SDL_GetTicks(); }
+void cursorTo(App &a, int pad) {
+  if (a.smpRow < ROW_GRID) return;
+  a.smpRow = ROW_GRID + gridRows(a) - 1 - pad / a.padCols;
+  a.smpCol = pad % a.padCols;
+}
+// R2 (or a tap on the blinking pad): a new slice starts where the sound is now, on the next pad,
+// and plays on from there.
+void liveCut(App &a) {
+  Track *t = a.cur();
+  const double f = livePos(a);
+  if (!t || f < 0 || a.livePad != a.pad()) return a.say("Hit the pad first (A), then R2 while it plays");
+  const int old = a.pad();
+  if (!chopCutAt(a, f)) return a.say("Too close to the slice edge");
+  const int np = a.pad();
+  a.audio.padDown(*t, np, 0.85f);
+  liveStart(a, np);
+  if (heldPad == old) heldPad = np;
+  cursorTo(a, np);
+}
 }  // namespace
 
 int drawSampler(App &a, int x, int y, int w, int h) {
@@ -400,17 +441,26 @@ void drawPadGrid(App &a, int x, int y, int w, int h, int cols) {
     if (lit) fill = d.label.empty() ? C::raised : pc;
     gfx::round(px, py, pw, ph, 10, fill);
     if (pad == a.pad()) gfx::roundFrame(px, py, pw, ph, 10, C::text, 3);
+    const bool next = a.liveChop && pad == a.pad() + 1;
+    if (next) {  // live chop: the pad the next slice goes to, blinking
+      if ((SDL_GetTicks() / 350) % 2 == 0) gfx::roundFrame(px, py, pw, ph, 10, C::text, 3);
+    }
     const bool cursor = a.smpRow >= ROW_GRID && padAt(a, a.smpRow, a.smpCol) == pad;
     if (cursor) gfx::roundFrame(px - 3, py - 3, pw + 6, ph + 6, 12, cursorColor(), 3);
     if (ph >= 50) {
       const int fs = pw < 90 ? 13 : 15;
       gfx::text(px + 8, py + 15, padName(pad), 11, lit ? C::black : C::dim, TLeft, true);
-      gfx::text(px + 8, py + ph - 16, d.label.empty() ? "" : d.label, fs, lit ? C::black : C::text, TLeft, true, pw - 12);
+      gfx::text(px + 8, py + ph - 16, next ? "NEXT" : d.label, fs, lit ? C::black : C::text, TLeft, true, pw - 12);
     } else {
       gfx::text(px + 8, py + ph / 2, padName(pad), 11, lit ? C::black : C::dim, TLeft, true);
-      gfx::text(px + 40, py + ph / 2, d.label, 14, lit ? C::black : C::text, TLeft, true, pw - 46);
+      gfx::text(px + 40, py + ph / 2, next ? "NEXT" : d.label, 14, lit ? C::black : C::text, TLeft, true, pw - 46);
     }
-    mouse::zone(px, py, pw, ph, [&a, t, pad](int) { a.pad() = pad; a.audio.padDown(*t, pad, 0.85f); },
+    mouse::zone(px, py, pw, ph, [&a, t, pad](int) {
+                  if (a.liveChop && pad == a.pad() + 1 && livePos(a) >= 0) return liveCut(a);
+                  a.pad() = pad;
+                  a.audio.padDown(*t, pad, 0.85f);
+                  if (a.liveChop) liveStart(a, pad);
+                },
                 [&a, t, pad] { a.audio.padUp(*t, pad); });
   }
 }
@@ -426,6 +476,15 @@ void inputSampler(App &a, Btn b, bool down) {
   a.smpRow = std::clamp(a.smpRow, 0, rc - 1);
   const int n = rowSize(a, a.smpRow);
   a.smpCol = std::clamp(a.smpCol, 0, std::max(0, n - 1));
+  if (a.liveChop) {
+    if (b == R2) return liveCut(a);
+    if (b == L2) {  // undo the last cut: this slice joins the one before
+      a.livePad = -1;
+      chopJoin(a);
+      return cursorTo(a, a.pad());
+    }
+    if (b == B) { a.liveChop = false; a.livePad = -1; return a.say("Chop off"); }
+  }
   switch (b) {
     case L2:
     case R2:
@@ -461,6 +520,7 @@ void inputSampler(App &a, Btn b, bool down) {
         a.pad() = pad;
         heldPad = pad;
         a.audio.padDown(*t, pad, VEL[std::clamp(a.velIdx, 0, 2)]);
+        if (a.liveChop) liveStart(a, pad);
         return;
       }
       if (!a.smpStrip && a.smpRow == ROW_TOOLS && a.smpCol <= 3) return chopPlay(a);  // L2 / R2 change it
@@ -598,6 +658,7 @@ std::vector<std::pair<Btn, std::string>> synthHints(App &a) {
 }
 
 std::vector<std::pair<Btn, std::string>> samplerHints(App &a) {
+  if (a.liveChop) return {{Up, "Move"}, {A, a.smpRow >= ROW_GRID ? "Hit pad" : "Press"}, {R2, "Cut slice"}, {L2, "Undo cut"}, {B, "Chop off"}};
   if (!a.smpStrip && a.smpRow == ROW_ADJ) a.smpRow = ROW_SLICE;
   if (!a.smpStrip && a.smpRow == ROW_TOOLS && a.smpCol <= 3) return {{Up, "Move"}, {L2, "-"}, {R2, "+"}, {SLeft, "Big - / +"}, {A, "Play"}};
   if (!a.smpStrip && a.smpRow < ROW_GRID) return {{Up, "Move"}, {A, "Press"}, {B, "Play"}, {X, "Prev track"}, {Y, "Next track"}};
