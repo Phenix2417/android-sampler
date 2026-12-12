@@ -380,7 +380,12 @@ void inputSampler(App &a, Btn b, bool down) {
   auto onGrid = [&] { if (a.smpRow >= ROW_GRID) a.pad() = padAt(a, a.smpRow, a.smpCol); };
   switch (b) {
     case L2:
-    case R2: return adjust(a, b == R2 ? 1 : -1, false);  // - / + (the CubeXX's touch-strip-free way)
+    case R2:
+      if (a.smpStrip) return adjust(a, b == R2 ? 1 : -1, false);
+      // CubeXX: L2 / R2 move along the row (D-pad left / right adjust the value)
+      a.smpCol = std::clamp(a.smpCol + (b == R2 ? 1 : -1), 0, n - 1);
+      onGrid();
+      return;
     case Up:
     case Down: {
       const int old = a.smpRow;
@@ -394,7 +399,7 @@ void inputSampler(App &a, Btn b, bool down) {
     }
     case Left:
     case Right:
-      if (a.smpRow == ROW_ADJ) return adjust(a, b == Right ? 1 : -1, false);
+      if (a.smpRow == ROW_ADJ || !a.smpStrip) return adjust(a, b == Right ? 1 : -1, false);
       a.smpCol = std::clamp(a.smpCol + (b == Right ? 1 : -1), 0, n - 1);
       onGrid();
       return;
@@ -543,7 +548,8 @@ std::vector<std::pair<Btn, std::string>> synthHints(App &a) {
 
 std::vector<std::pair<Btn, std::string>> samplerHints(App &a) {
   if (!a.smpStrip && a.smpRow == ROW_ADJ) a.smpRow = ROW_SLICE;
-  if (!a.smpStrip && a.smpRow < ROW_GRID) return {{Up, "Move"}, {A, "Press"}, {L2, "-"}, {R2, "+"}, {SLeft, "Big - / +"}, {B, "Play"}};
+  if (!a.smpStrip && a.smpRow < ROW_GRID) return {{Up, "Row"}, {L2, "Prev"}, {R2, "Next"}, {Left, "- / +"}, {A, "Press"}, {B, "Play"}};
+  if (!a.smpStrip) return {{Up, "Row"}, {L2, "Prev"}, {R2, "Next"}, {Left, "- / +"}, {A, "Play pad"}};
   if (a.smpRow == ROW_ADJ) return {{Up, "Move"}, {Left, "- / +"}, {SLeft, "Big - / +"}, {A, "Play"}, {X, "Prev track"}, {Y, "Next track"}};
   if (a.smpRow >= ROW_GRID) return {{Up, "Move"}, {A, "Play pad"}, {L2, "-"}, {R2, "+"}, {SUp, "Velocity"}};
   return {{Up, "Move"}, {A, "Press"}, {B, "Play"}, {X, "Prev track"}, {Y, "Next track"}};
