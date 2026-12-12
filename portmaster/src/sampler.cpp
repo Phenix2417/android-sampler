@@ -377,7 +377,7 @@ void inputSampler(App &a, Btn b, bool down) {
   a.smpRow = std::clamp(a.smpRow, 0, rc - 1);
   const int n = rowSize(a, a.smpRow);
   a.smpCol = std::clamp(a.smpCol, 0, std::max(0, n - 1));
-  auto onGrid = [&] { if (a.smpRow >= ROW_GRID) a.pad() = padAt(a, a.smpRow, a.smpCol); };
+  auto onGrid = [] {};  // moving onto a pad only moves the cursor; A selects (and plays) it
   switch (b) {
     case L2:
     case R2:
@@ -549,7 +549,7 @@ std::vector<std::pair<Btn, std::string>> synthHints(App &a) {
 std::vector<std::pair<Btn, std::string>> samplerHints(App &a) {
   if (!a.smpStrip && a.smpRow == ROW_ADJ) a.smpRow = ROW_SLICE;
   if (!a.smpStrip && a.smpRow < ROW_GRID) return {{Up, "Row"}, {L2, "Prev"}, {R2, "Next"}, {Left, "- / +"}, {A, "Press"}, {B, "Play"}};
-  if (!a.smpStrip) return {{Up, "Row"}, {L2, "Prev"}, {R2, "Next"}, {Left, "- / +"}, {A, "Play pad"}};
+  if (!a.smpStrip) return {{Up, "Row"}, {L2, "Prev"}, {R2, "Next"}, {Left, "- / +"}, {A, "Select + play"}};
   if (a.smpRow == ROW_ADJ) return {{Up, "Move"}, {Left, "- / +"}, {SLeft, "Big - / +"}, {A, "Play"}, {X, "Prev track"}, {Y, "Next track"}};
   if (a.smpRow >= ROW_GRID) return {{Up, "Move"}, {A, "Play pad"}, {L2, "-"}, {R2, "+"}, {SUp, "Velocity"}};
   return {{Up, "Move"}, {A, "Press"}, {B, "Play"}, {X, "Prev track"}, {Y, "Next track"}};
