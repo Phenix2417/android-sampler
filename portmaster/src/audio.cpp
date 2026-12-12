@@ -142,7 +142,7 @@ void Audio::shutdown() {
 
 static std::string padParamKey(const Pad &d) {
   char b[160];
-  std::snprintf(b, sizeof b, "%g|%g|%d|%d|%g|%g|%d", d.gain, d.pitch, d.gate, d.mono, d.start, d.end, d.timeLock);
+  std::snprintf(b, sizeof b, "%g|%g|%d|%d|%g|%g|%d|%d", d.gain, d.pitch, d.gate, d.mono, d.start, d.end, d.timeLock, d.loop);
   return b;
 }
 
@@ -193,7 +193,7 @@ void Audio::sync(Project &p) {
         if (s.padParams[i] != pk) {
           s.padParams[i] = pk;
           daw::PadParams pp;
-          pp.gain = d.gain, pp.pitchSemitones = d.pitch, pp.gate = d.gate, pp.mono = d.mono;
+          pp.gain = d.gain, pp.pitchSemitones = d.pitch, pp.gate = d.gate, pp.mono = d.mono, pp.loop = d.loop;
           pp.startFrame = (int64_t)d.start, pp.endFrame = (int64_t)d.end;
           if (d.reverse) {  // Start / End are kept in the sample's own direction: mirror them
             auto sd = e.samplerPadData(t.slot, i);

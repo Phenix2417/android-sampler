@@ -78,7 +78,7 @@ void SamplerInstrument::preview(int pad, int64_t s, int64_t e) {
 
 void SamplerInstrument::noteOff(int pitch) {
     const int pad = pitch - kPadBaseNote;
-    if (pad < 0 || pad >= kNumPads || !pads_[pad].params.gate) return;
+    if (pad < 0 || pad >= kNumPads || !(pads_[pad].params.gate || pads_[pad].params.loop)) return;
     for (auto &v : voices_) {
         if (v.active && v.pad == pad) release(v, true);
     }
@@ -133,6 +133,8 @@ void SamplerInstrument::start(int pad, float velocity, int64_t startOverride, in
     slot->sample = src;
     slot->position = static_cast<double>(s);
     slot->endFrame = e;
+    slot->loopStart = s;
+    slot->loop = p.params.loop;
     slot->rate = (static_cast<double>(src->sampleRate) / sampleRate_) * std::pow(2.0, (p.params.pitchSemitones + cents / 100.0) / 12.0);
     // Equal-power pan, unity at centre.
     const float angle = (std::clamp(pan, -1.0f, 1.0f) + 1.0f) * 0.78539816f;
@@ -172,8 +174,13 @@ void SamplerInstrument::render(float *left, float *right, int n) {
         const float *d = v.sample->data;
         const int64_t end = v.endFrame;
         for (int f = 0; f < n; ++f) {
-            const auto idx = static_cast<int64_t>(v.position);
-            if (idx >= end - 1) { finish(v); break; }
+            auto idx = static_cast<int64_t>(v.position);
+            if (idx >= end - 1) {
+                if (!v.loop || end - 1 - v.loopStart < 2) { finish(v); break; }
+                v.position -= static_cast<double>(end - 1 - v.loopStart);  // LOOP: back to the start
+                idx = static_cast<int64_t>(v.position);
+                if (idx >= end - 1 || idx < 0) { finish(v); break; }
+            }
             const float frac = static_cast<float>(v.position - static_cast<double>(idx));
             const float *a = d + idx * 2;
             float sl = a[0] + (a[2] - a[0]) * frac, sr = a[1] + (a[3] - a[1]) * frac;

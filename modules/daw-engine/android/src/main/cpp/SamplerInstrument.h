@@ -11,6 +11,7 @@ struct PadParams {
     bool mono = true;   // true: retrigger cuts the previous hit (choke)
     int64_t startFrame = 0;
     int64_t endFrame = -1;  // -1 = end of sample
+    bool loop = false;      // plays round (start..end) until the note ends
 };
 
 // 16-pad sampler (MPC style). Pad i responds to MIDI note 36 + i.
@@ -44,6 +45,8 @@ private:
         Sample *sample = nullptr;
         double position = 0.0;
         int64_t endFrame = 0;
+        int64_t loopStart = 0;
+        bool loop = false;
         double rate = 1.0;
         float gainL = 1.0f;
         float gainR = 1.0f;

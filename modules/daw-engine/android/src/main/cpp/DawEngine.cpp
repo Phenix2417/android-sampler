@@ -262,6 +262,7 @@ void DawEngine::samplerSetPadParams(int slot, int pad, const PadParams &p) {
     c.f[1] = p.pitchSemitones;
     c.f[2] = p.gate ? 1.0f : 0.0f;
     c.f[3] = p.mono ? 1.0f : 0.0f;
+    c.f[4] = p.loop ? 1.0f : 0.0f;
     push(c);
     if (validSlot(slot) && validPad(pad)) {
         padPitch_[slot][pad] = p.pitchSemitones;
@@ -649,6 +650,7 @@ void DawEngine::handle(const Command &c) {
                 p.pitchSemitones = c.f[1];
                 p.gate = c.f[2] != 0;
                 p.mono = c.f[3] != 0;
+                p.loop = c.f[4] != 0;
                 p.startFrame = static_cast<int64_t>(c.d0);
                 p.endFrame = static_cast<int64_t>(c.d1);
                 static_cast<SamplerInstrument *>(inst_[c.slot])->setPadParams(c.a, p);

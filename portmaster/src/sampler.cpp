@@ -316,6 +316,7 @@ void padMenu(App &a, int pad) {
   if (const RowBtn *b = findBtn(bar, "KIT")) m.push_back({"Kit sound…", b->press, "view-grid-outline"});
   if (has) {
     m.push_back({onOff("Note on (plays while held)", d.gate), flip(&Pad::gate, "Note on: plays while held", "One-shot"), "gesture-tap-hold"});
+    m.push_back({onOff("Loop (plays round while held)", d.loop), flip(&Pad::loop, "Loop on: plays round while held", "Loop off"), "repeat"});
     m.push_back({onOff("Choke (stops the other choke pads)", d.mono), flip(&Pad::mono, "Choke on", "Choke off"), "volume-variant-off"});
     m.push_back({onOff("Reverse", d.reverse), flip(&Pad::reverse, "Reversed", "Forward"), "swap-horizontal"});
     m.push_back({onOff("Time lock (tune keeps length)", d.timeLock), flip(&Pad::timeLock, "Time lock on", "Time lock off"), "lock-clock"});
@@ -400,7 +401,11 @@ int drawSampler(App &a, int x, int y, int w, int h) {
         const Pad &q = t->pads[p];
         const double qs = q.start, qe = q.end < 0 ? (double)info.frames : q.end;
         const double rate = q.timeLock ? 1.0 : std::pow(2.0, q.pitch / 12.0);
-        const double done = (now - h.startMs) / 1000.0 * info.sampleRate * rate;
+        double done = (now - h.startMs) / 1000.0 * info.sampleRate * rate;
+        if (q.loop && qe - qs > 1) {  // round and round while it plays
+          if (!lit) { h.on = false; continue; }
+          done = std::fmod(done, qe - qs);
+        }
         if (done >= qe - qs || (q.gate && !lit)) { h.on = false; continue; }
         const double f = q.reverse ? qe - done : qs + done;
         const int px = X(f);
@@ -513,9 +518,17 @@ void inputSampler(App &a, Btn b, bool down) {
     return;
   }
   if (b == L2) l2Combo = false;
-  if (b == X && a.held[L2]) {  // L2 + X: delete the pad with the yellow outline (off the pads: the selected one)
+  if (a.held[L2] && (b == A || b == B || b == X || b == Y)) {  // L2 + A / B / X / Y: the outlined pad
     l2Combo = true;
-    return deletePad(a, cursorPad(a));
+    const int pad = cursorPad(a);
+    if (b == X) return deletePad(a, pad);  // L2 + X: delete
+    if (t->pads[pad].label.empty()) return a.say(padName(pad) + " is empty");
+    bool Pad::*f = b == A ? &Pad::loop : b == B ? &Pad::reverse : &Pad::mono;
+    const int ti = a.track;
+    a.edit([&](Project &q) { Pad &x = q.tracks[ti].pads[pad]; x.*f = !(x.*f); });
+    const bool on = a.p.tracks[ti].pads[pad].*f;
+    const char *name = b == A ? "loop" : b == B ? "reverse" : "choke";
+    return a.say(padName(pad) + " " + name + (on ? " on" : " off"));
   }
   const int rc = rowCount(a);
   a.smpRow = std::clamp(a.smpRow, 0, rc - 1);
@@ -700,6 +713,13 @@ std::vector<std::pair<Btn, std::string>> synthHints(App &a) {
 }
 
 std::vector<std::pair<Btn, std::string>> samplerHints(App &a) {
+  if (a.held[L2]) {  // holding L2: what A / B / X / Y do to the outlined pad
+    Track *t = a.cur();
+    const int pad = cursorPad(a);
+    const Pad d = t ? t->pads[pad] : Pad();
+    auto st = [](const char *n, bool on) { return std::string(n) + (on ? " (on)" : ""); };
+    return {{A, st("Loop", d.loop)}, {B, st("Reverse", d.reverse)}, {Y, st("Choke", d.mono)}, {X, "Delete " + padName(pad)}};
+  }
   if (a.liveChop) return {{Up, "Move"}, {A, a.smpRow >= ROW_GRID ? "Hit pad" : "Press"}, {R2, "Cut slice"}, {L2, "Undo cut"}, {X, "Chop off"}, {Y, "Pad menu"}};
   if (!a.smpStrip && a.smpRow == ROW_ADJ) a.smpRow = ROW_SLICE;
   if (!a.smpStrip && a.smpRow == ROW_TOOLS && a.smpCol <= 3) return {{Up, "Move"}, {L2, "-"}, {R2, "+"}, {SLeft, "Big - / +"}, {A, "Play"}};
