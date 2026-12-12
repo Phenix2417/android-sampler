@@ -44,6 +44,47 @@ const std::vector<Scale> SCALES = {
     {"Minor pentatonic", {0, 3, 5, 7, 10}},
     {"Blues", {0, 3, 5, 6, 7, 10}},
 };
+const std::vector<ChordType> CHORD_TYPES = {
+    {"Off (single notes)", "", 0, {}},
+    {"Triads (from the scale)", "", 3, {}},
+    {"7th chords (from the scale)", "", 4, {}},
+    {"9th chords (from the scale)", "", 5, {}},
+    {"Major", "", 0, {0, 4, 7}},
+    {"Minor", "m", 0, {0, 3, 7}},
+    {"Diminished", "°", 0, {0, 3, 6}},
+    {"Augmented", "+", 0, {0, 4, 8}},
+    {"Sus2", "sus2", 0, {0, 2, 7}},
+    {"Sus4", "sus4", 0, {0, 5, 7}},
+    {"Power (5)", "5", 0, {0, 7}},
+    {"6", "6", 0, {0, 4, 7, 9}},
+    {"m6", "m6", 0, {0, 3, 7, 9}},
+    {"7", "7", 0, {0, 4, 7, 10}},
+    {"Maj7", "maj7", 0, {0, 4, 7, 11}},
+    {"m7", "m7", 0, {0, 3, 7, 10}},
+    {"mMaj7", "mM7", 0, {0, 3, 7, 11}},
+    {"dim7", "°7", 0, {0, 3, 6, 9}},
+    {"m7b5", "ø7", 0, {0, 3, 6, 10}},
+    {"7sus4", "7sus4", 0, {0, 5, 7, 10}},
+    {"add9", "add9", 0, {0, 4, 7, 14}},
+    {"madd9", "madd9", 0, {0, 3, 7, 14}},
+    {"9", "9", 0, {0, 4, 7, 10, 14}},
+    {"Maj9", "maj9", 0, {0, 4, 7, 11, 14}},
+    {"m9", "m9", 0, {0, 3, 7, 10, 14}},
+    {"11", "11", 0, {0, 4, 7, 10, 14, 17}},
+    {"13", "13", 0, {0, 4, 7, 10, 14, 21}},
+    {"Octave", "", 0, {0, 12}},
+};
+const std::vector<Progression> PROGRESSIONS = {
+    {"Off", {}},
+    {"I – V – vi – IV", {0, 4, 5, 3}},
+    {"I – vi – IV – V", {0, 5, 3, 4}},
+    {"vi – IV – I – V", {5, 3, 0, 4}},
+    {"ii – V – I", {1, 4, 0}},
+    {"I – IV – V", {0, 3, 4}},
+    {"I – vi – iii – vii°", {0, 5, 2, 6}},
+    {"I – vii° – vi – V", {0, 6, 5, 4}},
+    {"I – IV – vii° – iii", {0, 3, 6, 2}},
+};
 const char *ARP_NAMES[5] = {"Off", "Up", "Down", "Up-down", "Random"};
 const char *ARP_RATES[5] = {"1/4", "1/8", "1/16", "1/32", "1/8 T"};
 const double ARP_RATE_TICKS[5] = {PPQ, PPQ / 2.0, PPQ / 4.0, PPQ / 8.0, PPQ / 3.0};
@@ -279,7 +320,7 @@ std::string toJson(const Project &p) {
                            {"keys", {{"scale", t.keys.scale}, {"root", t.keys.root}, {"chord", t.keys.chord}, {"arp", t.keys.arp},
                                      {"arpRate", t.keys.arpRate}, {"octave", t.keys.octave}, {"arpOct", t.keys.arpOct},
                                      {"arpSwing", t.keys.arpSwing}, {"arpGate", t.keys.arpGate}, {"arpLatch", t.keys.arpLatch},
-                                     {"arpSync", t.keys.arpSync}}}});
+                                     {"arpSync", t.keys.arpSync}, {"strum", t.keys.strum}, {"prog", t.keys.prog}, {"prog7", t.keys.prog7}}}});
   }
   for (auto &pat : p.patterns) {
     json notes = json::object();
@@ -348,6 +389,9 @@ bool fromJson(const std::string &s, Project &out) {
         get(k, "arpRate", t.keys.arpRate), get(k, "octave", t.keys.octave);
         get(k, "arpOct", t.keys.arpOct), get(k, "arpSwing", t.keys.arpSwing), get(k, "arpGate", t.keys.arpGate);
         get(k, "arpLatch", t.keys.arpLatch), get(k, "arpSync", t.keys.arpSync);
+        get(k, "strum", t.keys.strum), get(k, "prog", t.keys.prog), get(k, "prog7", t.keys.prog7);
+        t.keys.chord = std::clamp(t.keys.chord, 0, (int)CHORD_TYPES.size() - 1);
+        t.keys.prog = std::clamp(t.keys.prog, 0, (int)PROGRESSIONS.size() - 1);
       }
       p.tracks.push_back(t);
     }

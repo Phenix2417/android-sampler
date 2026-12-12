@@ -493,10 +493,25 @@ std::vector<Row> soundRows(App &a) {
   Row ro{"Key", ROOTS[k.root]};
   ro.adjust = keySet("root", [](Keys &x, int d) { x.root = (x.root + (d > 0 ? 1 : 11)) % 12; });
   rows.push_back(ro);
-  static const char *CH[3] = {"Off (single notes)", "Triads", "7th chords"};
-  Row ch{"Chords", CH[k.chord]};
-  ch.adjust = keySet("chord", [](Keys &x, int d) { x.chord = (x.chord + (d > 0 ? 1 : 2)) % 3; });
+  Row ch{"Chord", CHORD_TYPES[std::clamp(k.chord, 0, (int)CHORD_TYPES.size() - 1)].name};
+  ch.icon = "music-note-plus";
+  ch.adjust = keySet("chord", [](Keys &x, int d) { const int n = (int)CHORD_TYPES.size(); x.chord = (x.chord + (d > 0 ? 1 : n - 1)) % n; });
   rows.push_back(ch);
+  if (k.chord > 0 || k.prog > 0) {
+    Row sm{"Strum (low to high)", k.strum ? std::to_string(k.strum) + " ms" : "Off"};
+    sm.icon = "gesture-swipe-right";
+    sm.adjust = keySet("strum", [](Keys &x, int d) { x.strum = std::clamp(x.strum + (d > 0 ? 10 : -10) * (std::abs(d) >= 10 ? 5 : 1), 0, 300); });
+    rows.push_back(sm);
+  }
+  Row pg{"Progression (buttons 1-4)", PROGRESSIONS[std::clamp(k.prog, 0, (int)PROGRESSIONS.size() - 1)].name};
+  pg.icon = "view-column";
+  pg.adjust = keySet("prog", [](Keys &x, int d) { const int n = (int)PROGRESSIONS.size(); x.prog = (x.prog + (d > 0 ? 1 : n - 1)) % n; });
+  rows.push_back(pg);
+  if (k.prog > 0) {
+    Row p7{"Progression 7ths", k.prog7 ? "On" : "Off", 3};
+    p7.adjust = keySet("prog7", [](Keys &x, int) { x.prog7 = !x.prog7; });
+    rows.push_back(p7);
+  }
   Row ar{"Arpeggiator", ARP_NAMES[k.arp]};
   ar.adjust = keySet("arp", [](Keys &x, int d) { x.arp = (x.arp + (d > 0 ? 1 : 4)) % 5; });
   rows.push_back(ar);

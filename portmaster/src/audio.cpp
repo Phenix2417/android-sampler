@@ -266,13 +266,13 @@ void Audio::arpSettings(const Track &t) {
   if (arp_.slot == t.slot || arpHeld_.empty()) setArp(t);
 }
 
-bool Audio::arpMidiDown(const Track &t, int pitch) {
+bool Audio::arpMidiDown(const Track &t, int pitch, const std::vector<int> &notes) {
   if (!t.keys.arp) return false;
   std::lock_guard<std::mutex> l(arpMutex_);
   setArp(t);
   const int key = 100000 + pitch;
   if (arp_.latch && arpPressed_.empty()) arpHeld_.clear();  // a new chord replaces the latched one
-  arpHeld_[key] = {pitch};
+  arpHeld_[key] = notes.empty() ? std::vector<int>{pitch} : notes;
   arpPressed_.insert(key);
   return true;
 }
@@ -296,8 +296,12 @@ void Audio::degreeDown(const Track &t, int button, int, const std::vector<int> &
     for (int n : notes) held_.insert({t.slot, n});
     return;
   }
-  for (int n : notes) {
-    DawEngine::instance().noteOn(t.slot, n, vel);
+  // STRUM: low to high, t.keys.strum ms apart (the first now, the rest from tick()).
+  const unsigned now = SDL_GetTicks();
+  for (size_t k = 0; k < notes.size(); k++) {
+    const int n = notes[k];
+    if (k == 0 || t.keys.strum <= 0) DawEngine::instance().noteOn(t.slot, n, vel);
+    else strum_.push_back({button, t.slot, n, vel, now + (unsigned)(k * t.keys.strum)});
     held_.insert({t.slot, n});
   }
   chordHeld_[button] = notes;
@@ -314,6 +318,7 @@ void Audio::degreeUp(const Track &t, int button) {
       if (!arp_.latch) arpHeld_.erase(it);
     }
   }
+  strum_.erase(std::remove_if(strum_.begin(), strum_.end(), [&](const Strum &s) { return s.button == button; }), strum_.end());
   auto it = chordHeld_.find(button);
   if (it == chordHeld_.end()) return;
   const int slot = chordSlot_[button];
@@ -408,6 +413,12 @@ void Audio::preview(const Track &t, int pitch, float vel) {
 
 void Audio::tick() {
   const unsigned now = SDL_GetTicks();
+  for (auto it = strum_.begin(); it != strum_.end();) {
+    if ((int)(now - it->at) >= 0) {
+      DawEngine::instance().noteOn(it->slot, it->pitch, it->vel);
+      it = strum_.erase(it);
+    } else ++it;
+  }
   for (auto it = previews_.begin(); it != previews_.end();) {
     if ((int)(now - it->until) >= 0) {
       if (!held_.count({it->slot, it->pitch})) DawEngine::instance().noteOff(it->slot, it->pitch);
@@ -420,6 +431,7 @@ void Audio::allOff() {
   DawEngine::instance().allNotesOff();
   held_.clear();
   chordHeld_.clear();
+  strum_.clear();
   std::lock_guard<std::mutex> l(arpMutex_);
   arpHeld_.clear();
   arpPressed_.clear();

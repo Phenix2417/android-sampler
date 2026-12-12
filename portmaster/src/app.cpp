@@ -5,6 +5,7 @@
 #include <sys/stat.h>
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <fstream>
@@ -311,36 +312,115 @@ void App::focusRoll() {
 // ---------------------------------------------------------------------------------------------
 // Melodic tracks: 8 buttons -> scale degrees (with chords)
 
-std::vector<int> degreeNotes(const Track &t, int degree) {
-  const auto &sc = SCALES[std::clamp(t.keys.scale, 0, (int)SCALES.size() - 1)].steps;
-  const int n = (int)sc.size();
-  auto note = [&](int d) { return 12 * (t.keys.octave + 1) + t.keys.root + sc[((d % n) + n) % n] + 12 * (int)std::floor(double(d) / n); };
-  std::vector<int> out = {note(degree)};
-  if (t.keys.chord >= 1 && n >= 5) {
-    out.push_back(note(degree + 2));
-    out.push_back(note(degree + 4));
-    if (t.keys.chord == 2) out.push_back(note(degree + 6));
+static const char *NOTE_N[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
+static const char *ROMAN[7] = {"I", "II", "III", "IV", "V", "VI", "VII"};
+
+// A progression's chord on a button: built from the key's scale (Major when the scale isn't a
+// 7-note one), 3 notes or 4 with 7ths; its numeral (lower case for minor, ° for diminished).
+static std::vector<int> progChord(const Track &t, int degree, bool sevenths, std::string *roman) {
+  static const std::vector<int> MAJOR = {0, 2, 4, 5, 7, 9, 11};
+  const auto &sc0 = SCALES[std::clamp(t.keys.scale, 0, (int)SCALES.size() - 1)].steps;
+  const auto &sc = sc0.size() == 7 ? sc0 : MAJOR;
+  const int n = 7;
+  auto note = [&](int k) { return 12 * (t.keys.octave + 1) + t.keys.root + sc[(degree + k) % n] + 12 * ((degree + k) / n); };
+  std::vector<int> out = {note(0), note(2), note(4)};
+  if (sevenths) out.push_back(note(6));
+  if (roman) {
+    const int third = out[1] - out[0], fifth = out[2] - out[0];
+    std::string r = ROMAN[degree % 7];
+    if (fifth == 6) {
+      for (auto &c : r) c = std::tolower(c);
+      r += "°";
+    } else if (third == 3)
+      for (auto &c : r) c = std::tolower(c);
+    *roman = r;
+  }
+  return out;
+}
+
+// What a chord type makes of one root note (MIDI keys and the buttons).
+std::vector<int> chordNotes(const Track &t, int rootPitch) {
+  const ChordType &ct = CHORD_TYPES[std::clamp(t.keys.chord, 0, (int)CHORD_TYPES.size() - 1)];
+  std::vector<int> out = {rootPitch};
+  if (ct.steps) {  // stacked in the scale's thirds, when the note is in the scale
+    const auto &sc = SCALES[std::clamp(t.keys.scale, 0, (int)SCALES.size() - 1)].steps;
+    const int n = (int)sc.size(), pc = ((rootPitch - t.keys.root) % 12 + 12) % 12;
+    const int idx = (int)(std::find(sc.begin(), sc.end(), pc) - sc.begin());
+    if (n >= 5 && idx < n) {
+      out.clear();
+      for (int k = 0; k < ct.steps; k++) {
+        const int d = idx + 2 * k;
+        out.push_back(rootPitch - sc[idx] + sc[d % n] + 12 * (d / n));
+      }
+    }
+  } else if (!ct.iv.empty()) {
+    out.clear();
+    for (int i : ct.iv) out.push_back(rootPitch + i);
   }
   for (auto &x : out) x = std::clamp(x, 0, 127);
   return out;
 }
 
-std::string degreeLabel(const Track &t, int degree) {
-  auto ns = degreeNotes(t, degree);
-  static const char *N[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
-  if (ns.size() < 3) return noteName(ns[0]);
-  const int a = ns[1] - ns[0], b = ns[2] - ns[0];
+std::vector<int> degreeNotes(const Track &t, int degree) {
+  if (t.keys.prog > 0 && t.keys.prog < (int)PROGRESSIONS.size()) {
+    // PROGRESSION: buttons 1-4 its chords, 5-8 the same chords with / without 7ths.
+    const auto &pr = PROGRESSIONS[t.keys.prog].degrees;
+    const int i = degree % 4;
+    if (i >= (int)pr.size()) return {};
+    return progChord(t, pr[i], t.keys.prog7 != (degree >= 4), nullptr);
+  }
+  const auto &sc = SCALES[std::clamp(t.keys.scale, 0, (int)SCALES.size() - 1)].steps;
+  const int n = (int)sc.size();
+  auto note = [&](int d) { return 12 * (t.keys.octave + 1) + t.keys.root + sc[((d % n) + n) % n] + 12 * (int)std::floor(double(d) / n); };
+  return chordNotes(t, std::clamp(note(degree), 0, 127));
+}
+
+// A chord's name from its notes (C, Dm, B°, Cmaj7, Am9…).
+std::string chordName(const std::vector<int> &ns) {
+  if (ns.empty()) return "";
+  if (ns.size() == 1) return noteName(ns[0]);
+  std::vector<int> iv;
+  for (int x : ns) iv.push_back(x - ns[0]);
+  for (size_t i = 4; i < CHORD_TYPES.size(); i++)
+    if (CHORD_TYPES[i].iv == iv) return std::string(NOTE_N[ns[0] % 12]) + CHORD_TYPES[i].suffix;
+  // Scale chords with other spellings: name by third / fifth / seventh.
+  const int a = iv.size() > 1 ? iv[1] : 0, b = iv.size() > 2 ? iv[2] : 0;
   std::string q = a == 4 && b == 7 ? "" : a == 3 && b == 7 ? "m" : a == 3 && b == 6 ? "°" : a == 4 && b == 8 ? "+" : "";
-  if (ns.size() == 4) {
-    const int c = ns[3] - ns[0];
+  if (iv.size() >= 4) {
+    const int c = iv[3];
     if (q == "" && c == 11) q = "maj7";
     else if (q == "" && c == 10) q = "7";
     else if (q == "m" && c == 10) q = "m7";
     else if (q == "°" && c == 10) q = "ø7";
-    else if (q == "m" && c == 11) q = "mMaj7";
+    else if (q == "°" && c == 9) q = "°7";
+    else if (q == "m" && c == 11) q = "mM7";
     else q += "7";
+    if (iv.size() >= 5) {  // 9th chords
+      if (q == "7") q = "9";
+      else if (q == "maj7") q = "maj9";
+      else if (q == "m7") q = "m9";
+      else q += "(9)";
+    }
   }
-  return std::string(N[ns[0] % 12]) + q;
+  return std::string(NOTE_N[ns[0] % 12]) + q;
+}
+
+std::string degreeLabel(const Track &t, int degree) {
+  auto ns = degreeNotes(t, degree);
+  if (ns.empty()) return "";
+  if (ns.size() == 1) return noteName(ns[0]);
+  return chordName(ns);
+}
+
+// The progression numeral on a button ("" when no progression).
+std::string degreeRoman(const Track &t, int degree) {
+  if (t.keys.prog <= 0 || t.keys.prog >= (int)PROGRESSIONS.size()) return "";
+  const auto &pr = PROGRESSIONS[t.keys.prog].degrees;
+  const int i = degree % 4;
+  if (i >= (int)pr.size()) return "";
+  std::string r;
+  progChord(t, pr[i], t.keys.prog7 != (degree >= 4), &r);
+  return r + (t.keys.prog7 != (degree >= 4) ? "7" : "");
 }
 
 // ---------------------------------------------------------------------------------------------

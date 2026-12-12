@@ -64,7 +64,7 @@ void drawPads(App &a, int x, int y, int w, int h) {
   const Keys &k = t->keys;
   char info[128];
   std::snprintf(info, sizeof info, "%s %s · %s%s · oct %d", noteName(k.root).substr(0, noteName(k.root).size() - 2).c_str(),
-                SCALES[k.scale].name, k.chord == 0 ? "notes" : k.chord == 1 ? "triads" : "7th chords", k.arp ? (std::string(" · arp ") + ARP_NAMES[k.arp]).c_str() : "", k.octave);
+                SCALES[k.scale].name, (k.prog > 0 ? std::string(PROGRESSIONS[k.prog].name) : k.chord == 0 ? std::string("notes") : k.chord == 1 ? std::string("triads") : k.chord == 2 ? std::string("7th chords") : k.chord == 3 ? std::string("9th chords") : std::string(CHORD_TYPES[k.chord].name) + " chords").c_str(), k.arp ? (std::string(" · arp ") + ARP_NAMES[k.arp]).c_str() : "", k.octave);
   gfx::text(x + 20, y + 26, t->name, 18, C::text, TLeft, true, 220);
   gfx::text(x + w - 20, y + 26, info, 15, C::dim, TRight);
   const int base = 12 * (k.octave + 1);
@@ -106,7 +106,8 @@ void drawPads(App &a, int x, int y, int w, int h) {
     gfx::round(bx, by, bw, bh, 12, lit ? tc : mix(C::raised, tc, 0.18f));
     if (mouse::over(bx, by, bw, bh) && !lit) gfx::roundFrame(bx, by, bw, bh, 12, tc, 2);
     static const char *roman[8] = {"I", "II", "III", "IV", "V", "VI", "VII", "I"};
-    gfx::text(bx + 14, by + 20, k.chord ? roman[d] : std::to_string(d + 1), 14, lit ? C::black : C::dim, TLeft, true);
+    const std::string rn = degreeRoman(*t, d);
+    gfx::text(bx + 14, by + 20, !rn.empty() ? rn : k.chord ? roman[d] : std::to_string(d + 1), 14, lit ? C::black : C::dim, TLeft, true);
     gfx::text(bx + bw / 2, by + bh / 2 + 6, degreeLabel(*t, d), 26, lit ? C::black : C::text, TCenter, true);
     drawButton(buttonOf(row, col), bx + bw - 22, by + 22, 22, lit ? C::black : C::text);
   }

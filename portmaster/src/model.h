@@ -43,7 +43,10 @@ inline int typeCode(TrackType t) { return t == TrackType::Synth ? 1 : t == Track
 struct Keys {
   int scale = 1;   // index in SCALES (0 = chromatic)
   int root = 0;    // pitch class
-  int chord = 0;   // 0 off, 1 triads, 2 sevenths
+  int chord = 0;   // index in CHORD_TYPES: 0 off, 1-3 from the scale (triad / 7th / 9th), then fixed chords
+  int strum = 0;   // ms between a chord's notes, low to high (0 = all at once)
+  int prog = 0;    // chord progression on the 8 buttons (index in PROGRESSIONS, 0 = off)
+  bool prog7 = false;  // progression chords with 7ths (the top row plays the other way)
   int arp = 0;     // 0 off, 1 up, 2 down, 3 up-down, 4 random
   int arpRate = 2; // index in ARP_RATES
   int arpOct = 1;     // octaves the arp climbs (1-4)
@@ -104,6 +107,11 @@ struct SynthParamDef { const char *label; const char *group; float min, max; boo
 extern const std::vector<SynthParamDef> SYNTH_PARAMS;
 struct Scale { const char *name; std::vector<int> steps; };
 extern const std::vector<Scale> SCALES;
+// Chords: 0 off; 1-3 stacked in the scale's thirds (steps = notes); then fixed intervals.
+struct ChordType { const char *name, *suffix; int steps; std::vector<int> iv; };
+extern const std::vector<ChordType> CHORD_TYPES;
+struct Progression { const char *name; std::vector<int> degrees; };
+extern const std::vector<Progression> PROGRESSIONS;  // [0] = off
 extern const char *ARP_NAMES[5];
 extern const char *ARP_RATES[5];
 extern const double ARP_RATE_TICKS[5];

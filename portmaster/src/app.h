@@ -211,3 +211,6 @@ void inputList(App &a, int pageId, const std::vector<Row> &rows, Btn b);
 // Melodic tracks: the 8 buttons play scale degrees from the track's octave.
 std::vector<int> degreeNotes(const Track &t, int degree);
 std::string degreeLabel(const Track &t, int degree);
+std::string degreeRoman(const Track &t, int degree);  // progression numeral ("" = none)
+std::vector<int> chordNotes(const Track &t, int rootPitch);  // the track's chord type on one note
+std::string chordName(const std::vector<int> &notes);

@@ -1225,8 +1225,12 @@ void handleMidi(App &a, Midi &m) {
       noteTarget(a, e.status, e.d1, ti, pitch);
       if (ti < 0) continue;
       const Track &t = a.p.tracks[ti];
-      if (!hasPads(t.type) && a.audio.arpMidiDown(t, pitch)) {
+      const bool chord = !hasPads(t.type) && t.keys.chord > 0;
+      if (!hasPads(t.type) && a.audio.arpMidiDown(t, pitch, chord ? chordNotes(t, pitch) : std::vector<int>{})) {
         playing[(ch << 8) | e.d1] = {-1 - ti, pitch};  // through the arpeggiator
+      } else if (chord) {  // CHORD: the key plays the track's chord (and its strum)
+        a.audio.degreeDown(t, 200000 + pitch, 0, chordNotes(t, pitch), std::max(0.05f, e.d2 / 127.0f));
+        playing[(ch << 8) | e.d1] = {-100000 - ti, pitch};
       } else {
         a.audio.midiDown(t.slot, pitch, std::max(0.05f, e.d2 / 127.0f));
         playing[(ch << 8) | e.d1] = {t.slot, pitch};
@@ -1247,6 +1251,12 @@ void handleMidi(App &a, Midi &m) {
       auto it = playing.find((ch << 8) | e.d1);
       if (it == playing.end()) continue;
       heldNotes.erase(std::remove(heldNotes.begin(), heldNotes.end(), it->second.second), heldNotes.end());
+      if (it->second.first <= -100000) {
+        const int ti = -100000 - it->second.first;
+        if (ti < (int)a.p.tracks.size()) a.audio.degreeUp(a.p.tracks[ti], 200000 + it->second.second);
+        playing.erase(it);
+        continue;
+      }
       if (it->second.first < 0) {
         const int ti = -1 - it->second.first;
         if (ti < (int)a.p.tracks.size()) a.audio.arpMidiUp(a.p.tracks[ti], it->second.second);

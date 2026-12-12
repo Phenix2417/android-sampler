@@ -52,7 +52,7 @@ public:
   bool sounding(int slot, int pitch) const;
   bool lit(int slot, int pitch) const;
   // MIDI keys on a track with the arpeggiator on go through it (like the buttons).
-  bool arpMidiDown(const Track &t, int pitch);
+  bool arpMidiDown(const Track &t, int pitch, const std::vector<int> &notes = {});
   bool arpMidiUp(const Track &t, int pitch);
   void arpSettings(const Track &t);  // settings changed (knobs): apply to what's playing  // sounding, or held on the buttons
 
@@ -98,6 +98,8 @@ private:
   void arpLoop();
   std::map<int, std::vector<int>> chordHeld_;  // button -> pitches sounding (no arp)
   std::map<int, int> chordSlot_;
+  struct Strum { int button, slot, pitch; float vel; unsigned at; };
+  std::vector<Strum> strum_;  // STRUM: chord notes still to start
 };
 
 std::vector<float> kitSound(int index, int &sampleRate);
