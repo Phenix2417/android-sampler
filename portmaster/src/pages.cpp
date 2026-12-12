@@ -331,20 +331,30 @@ std::vector<Row> soundRows(App &a) {
     {
       RowBtn b{"LOAD", "folder-music-outline"};
       b.press = [&a, ti, pad] {
-        a.openBrowser("Sample for " + padName(pad), a.root + "/samples", {"wav", "mp3", "flac", "ogg"}, [&a, ti, pad](const std::string &file) {
+        a.openBrowser(a.p.tracks[ti].type == TrackType::Sampler ? std::string("Sample for ") + a.p.tracks[ti].name + " (replaces its sample)" : "Sample for " + padName(pad), a.root + "/samples", {"wav", "mp3", "flac", "ogg"}, [&a, ti, pad](const std::string &file) {
           std::vector<float> test;
           int sr;
           std::string err;
           if (!Audio::decodeFile(file, test, sr, err)) return a.say(err);
+          const bool one = a.p.tracks[ti].type == TrackType::Sampler;  // a sampler track holds one sample
+          const int to = one ? 0 : pad;
           a.edit([&](Project &q) {
-            Pad &x = q.tracks[ti].pads[pad];
+            Track &tr = q.tracks[ti];
+            if (one) {  // the new sample replaces the old one and all its slices
+              int v = 0;
+              for (const Pad &y : tr.pads) v = std::max(v, y.version);
+              for (Pad &y : tr.pads) y = Pad();
+              tr.pads[0].version = v;
+            }
+            Pad &x = tr.pads[to];
             std::string name = baseName(file);
             x.label = name.substr(0, name.find_last_of('.'));
             x.file = file;
             x.start = 0, x.end = -1;
             x.version++;
           });
-          a.say("Loaded " + baseName(file));
+          a.pad() = to;
+          a.say("Loaded " + baseName(file) + (one ? " on " + padName(to) : ""));
         });
       };
       bar.btns.push_back(b);
@@ -380,7 +390,7 @@ std::vector<Row> soundRows(App &a) {
       b.press = [&a, ti, pad] { a.edit([&](Project &q) { Pad &x = q.tracks[ti].pads[pad]; x = Pad(); x.version = 0; }); a.say("Pad cleared"); };
       bar.btns.push_back(b);
     }
-    {  // KIT: the built-in drum sounds, on any sampler track
+    if (t->type == TrackType::Drum) {
       RowBtn b{"KIT", "view-grid-outline"};
       b.press = [&a, ti, pad] {
         std::vector<MenuItem> items;
@@ -735,11 +745,11 @@ std::vector<Row> projectRows(App &a) {
   Row nw{"New project…", "", 1};
   nw.icon = "file-plus";
   nw.press = [&a, freshName] {
-    a.openMenu("New project", {{"Empty (one sampler track with the drum kit)", [&a, freshName] {
+    a.openMenu("New project", {{"Empty (one drum track)", [&a, freshName] {
                                   if (a.dirty) a.save();
                                   Project q;
                                   q.name = freshName();
-                                  q.tracks.push_back(newTrack(q, TrackType::Sampler, true));
+                                  q.tracks.push_back(newTrack(q, TrackType::Drum));
                                   Pattern x = newPattern(q, nullptr);
                                   q.patterns.push_back(x);
                                   q.activePattern = x.id;

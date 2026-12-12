@@ -177,13 +177,21 @@ void pollCloud(App &a) {
     }
     const int ti = std::clamp(c.trackIndex, 0, (int)a.p.tracks.size() - 1);
     if (a.p.tracks.empty() || !hasPads(a.p.tracks[ti].type)) return;
-    const int pad = c.pad;
+    const bool one = a.p.tracks[ti].type == TrackType::Sampler;  // a sampler track holds one sample
+    const int pad = one ? 0 : c.pad;
     const std::string file = downloadedFile;
     std::string label = downloaded.name;
     const auto dot = label.find_last_of('.');
     if (dot != std::string::npos && label.size() - dot <= 5) label = label.substr(0, dot);
     a.edit([&](Project &q) {
-      Pad &x = q.tracks[ti].pads[pad];
+      Track &tr = q.tracks[ti];
+      if (one) {  // the new sample replaces the old one and all its slices
+        int v = 0;
+        for (const Pad &y : tr.pads) v = std::max(v, y.version);
+        for (Pad &y : tr.pads) y = Pad();
+        tr.pads[0].version = v;
+      }
+      Pad &x = tr.pads[pad];
       x.label = label.substr(0, 40);
       x.file = file;
       x.start = 0, x.end = -1, x.gate = false;

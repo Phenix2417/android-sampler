@@ -121,19 +121,18 @@ static int freeSlot(const Project &p) {
   return -1;
 }
 
-Track newTrack(const Project &p, TrackType type, bool kit) {
-  if (type == TrackType::Drum) type = TrackType::Sampler, kit = true;
+Track newTrack(const Project &p, TrackType type) {
   Track t;
   t.id = uid("t");
   t.slot = freeSlot(p);
   t.type = type;
   t.synth = SYNTH_DEFAULT;
-  const char *base = kit ? "Drums" : type == TrackType::Sampler ? "Sampler" : type == TrackType::Synth ? "Synth" : "SoundFont";
+  const char *base = type == TrackType::Drum ? "Drums" : type == TrackType::Sampler ? "Sampler" : type == TrackType::Synth ? "Synth" : "SoundFont";
   int n = 1;
   for (auto &x : p.tracks)
-    if (x.name.rfind(base, 0) == 0) n++;
+    if (x.type == type) n++;
   t.name = std::string(base) + " " + std::to_string(n);
-  if (kit)
+  if (type == TrackType::Drum)
     for (int i = 0; i < 8; i++) t.pads[i].label = KIT_NAMES[i], t.pads[i].version = 1;
   return t;
 }
@@ -157,7 +156,7 @@ Pattern newPattern(const Project &p, const Pattern *from) {
 Project initialProject() {
   Project p;
   p.name = "First beat";
-  Track drums = newTrack(p, TrackType::Sampler, true);
+  Track drums = newTrack(p, TrackType::Drum);
   p.tracks.push_back(drums);
   Track bass = newTrack(p, TrackType::Synth);
   bass.name = "Bass";
@@ -363,7 +362,6 @@ bool fromJson(const std::string &s, Project &out) {
       std::string type = jt.value("type", "drum");
       for (int i = 0; i < 4; i++)
         if (type == TYPE_NAMES[i]) t.type = (TrackType)i;
-      if (t.type == TrackType::Drum) t.type = TrackType::Sampler;  // drum tracks are sampler tracks now
       get(jt, "volume", t.volume);
       get(jt, "pan", t.pan);
       get(jt, "mute", t.mute);
@@ -383,6 +381,16 @@ bool fromJson(const std::string &s, Project &out) {
         get(jp, "label", d.label), get(jp, "file", d.file), get(jp, "gain", d.gain), get(jp, "pitch", d.pitch), get(jp, "gate", d.gate);
         get(jp, "mono", d.mono), get(jp, "timeLock", d.timeLock), get(jp, "reverse", d.reverse), get(jp, "start", d.start), get(jp, "end", d.end);
         if (!d.label.empty()) d.version = 1;
+      }
+      if (t.type == TrackType::Sampler) {  // saved while drum tracks were sampler tracks: kit sounds or
+        std::string first;                 // several samples mean it is a drum track
+        bool drum = false;
+        for (const Pad &d : t.pads) {
+          if (d.label.empty()) continue;
+          if (d.file.empty() || (!first.empty() && d.file != first)) drum = true;
+          if (first.empty()) first = d.file;
+        }
+        if (drum) t.type = TrackType::Drum;
       }
       get(jt, "sfFile", t.sfFile);
       get(jt, "sfPreset", t.sfPreset);
