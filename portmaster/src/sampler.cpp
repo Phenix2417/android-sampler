@@ -313,9 +313,9 @@ int drawSampler(App &a, int x, int y, int w, int h) {
         const double f = q.reverse ? qe - done : qs + done;
         const int px = X(f);
         if (px < wx || px > wx + ww) continue;
-        // same colour as the waveform, with a little triangle on top (like the phone app)
-        gfx::rect(px - 1, wy, 2, whh, waveCol);
-        for (int r = 0; r < 7; r++) gfx::rect(px - 7 + r, wy + r, 14 - 2 * r, 1, waveCol);
+        // black, with a little triangle on top (like the phone app)
+        gfx::rect(px - 1, wy, 2, whh, C::black);
+        for (int r = 0; r < 7; r++) gfx::rect(px - 7 + r, wy + r, 14 - 2 * r, 1, C::black);
       }
     }
     const int lx = X(v.end);
