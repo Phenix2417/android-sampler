@@ -32,7 +32,7 @@ enum { ROW_TOOLS, ROW_ADJ, ROW_SLICE, ROW_PADS, ROW_GRID };  // ROW_GRID.. : the
 const char *PARAM_NAMES[4] = {"START", "END", "LEVEL", "TUNE"};
 
 // The pad row's actions come from the Sound page's own button bar (soundRows), so they behave
-// exactly the same (LOAD browser, EDIT = chop editor, NOTE ON, CHOKE, CLEAR, FIND, KIT, REVERSE).
+// exactly the same (LOAD browser, CHOP = chop here, NOTE ON, CHOKE, CLEAR, FIND, KIT, REVERSE).
 std::vector<RowBtn> barButtons(App &a) {
   for (const Row &r : soundRows(a))
     if (r.kind == 4 && !r.btns.empty() && r.btns[0].label == "LOAD") return r.btns;
@@ -87,6 +87,25 @@ std::string valueText(App &a) {
   return b;
 }
 
+// Chop the selected pad's sample right here: the slices land on the pads below (no separate page).
+bool canChop(App &a) {
+  Track *t = a.cur();
+  return hasSample(a) && !t->pads[a.pad()].file.empty();  // built-in kit sounds have no file to slice
+}
+void chopMenu(App &a) {
+  if (!canChop(a)) return a.say(hasSample(a) ? "Built-in kit sound: LOAD a sample file to chop" : "LOAD a sample first");
+  auto thr = [&a](int pct) {
+    return [&a, pct] { a.chopThresh = pct; chopInto(a, 1); };
+  };
+  a.openMenu("Chop " + padName(a.pad()) + " into…",
+             {{"4 equal slices", [&a] { chopInto(a, 2); }, "view-grid-outline"},
+              {"8 equal slices", [&a] { chopInto(a, 3); }, "view-grid-outline"},
+              {"16 equal slices", [&a] { chopInto(a, 4); }, "view-grid-outline"},
+              {"Slices at the hits: every hit", thr(80), "pulse"},
+              {"Slices at the hits: normal", thr(50), "pulse"},
+              {"Slices at the hits: only loud hits", thr(20), "pulse"}});
+}
+
 std::vector<SBtn> toolRow(App &a) {
   std::vector<SBtn> r;
   const bool has = hasSample(a);
@@ -100,12 +119,9 @@ std::vector<SBtn> toolRow(App &a) {
   SBtn zoom{"arrow-expand-horizontal", a.chopZoom ? "SLICE" : "WHOLE", a.chopZoom, !has};
   zoom.press = [&a] { a.chopZoom = !a.chopZoom; };
   r.push_back(zoom);
-  SBtn into{"crop", "CHOP INTO", false, !has};
+  SBtn into{"crop", "CHOP INTO", false, !canChop(a)};
   into.press = [&a] {
-    a.openMenu("Chop " + padName(a.pad()) + " into…", {{"4 equal slices", [&a] { chopInto(a, 2); }, "view-grid-outline"},
-                                                       {"8 equal slices", [&a] { chopInto(a, 3); }, "view-grid-outline"},
-                                                       {"16 equal slices", [&a] { chopInto(a, 4); }, "view-grid-outline"},
-                                                       {"Slices at the hits (threshold)", [&a] { chopInto(a, 1); }, "pulse"}});
+    chopMenu(a);
   };
   r.push_back(into);
   return r;
@@ -148,7 +164,6 @@ std::vector<SBtn> sliceRow(App &a) {
       m.push_back({std::string("Time lock (tune keeps length): ") + (d.timeLock ? "on" : "off"), [&a, ti, pad] {
                      a.edit([&](Project &q) { Pad &x = q.tracks[ti].pads[pad]; x.timeLock = !x.timeLock; });
                    }, "lock-clock"});
-      m.push_back({"Slice editor (full screen)", [&a] { openChop(a); }, "content-cut"});
     }
     a.openMenu(padName(pad) + (d.label.empty() ? "" : "  " + d.label), m);
   };
@@ -167,6 +182,8 @@ std::vector<SBtn> padRow(App &a) {
   };
   add("LOAD", "folder-music-outline", "LOAD");
   add("EDIT", "content-cut", "CHOP");
+  r.back().off = !canChop(a);
+  r.back().press = [&a] { chopMenu(a); };  // chop on this page, not the full-screen editor
   add("NOTE ON", "gesture-tap-hold", "NOTE ON");
   add("CHOKE", "volume-variant-off", "CHOKE");
   add("CLEAR", "broom", "CLEAR");
