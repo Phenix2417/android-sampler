@@ -313,9 +313,17 @@ int drawSampler(App &a, int x, int y, int w, int h) {
         const double f = q.reverse ? qe - done : qs + done;
         const int px = X(f);
         if (px < wx || px > wx + ww) continue;
-        // black, with a little triangle on top (like the phone app)
-        gfx::rect(px - 1, wy, 2, whh, C::black);
-        for (int r = 0; r < 7; r++) gfx::rect(px - 7 + r, wy + r, 14 - 2 * r, 1, C::black);
+        // the waveform's colour, with a little triangle on top (like the phone app); where it
+        // crosses the waveform it turns to a contrast colour so it stays visible
+        gfx::rect(px - 1, wy, 2, whh, waveCol);
+        for (int r = 0; r < 7; r++) gfx::rect(px - 7 + r, wy + r, 14 - 2 * r, 1, waveCol);
+        const Color over = C::isLight() ? C::white : C::black;
+        for (int cx = px - 1; cx <= px; cx++) {
+          const int i = cx - wx;
+          if (i < 0 || i * 2 + 1 >= (int)pk.size()) continue;
+          const int y0 = wy + whh / 2 - int(pk[i * 2 + 1] * whh / 2), y1 = wy + whh / 2 - int(pk[i * 2] * whh / 2);
+          gfx::rect(cx, y0, 1, std::max(1, y1 - y0), over);
+        }
       }
     }
     const int lx = X(v.end);
