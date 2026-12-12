@@ -44,9 +44,8 @@ static void tapButton(int b) {
   if (app.virtualButton) app.virtualButton(b, true), app.virtualButton(b, false);
 }
 
-// The Sound page is shown on the Pads page, like the phone app's sampler screen - one page
-// instead of two, and no Sound tab. Wide screens (Android): sound left, pads right. Square
-// (CubeXX): sound on top, pads below. Buttons: R2 switches between the pads and the sound part.
+// The Sound page is part of the Pads page, like the phone app's sampler screen: one page, one
+// column (sample editor, pad row, pads), one cursor for the controller; no Sound tab.
 static bool soundOnPads = true;
 static bool pageShown(int p) { return !(soundOnPads && p == PSound); }
 static int nextPage(int p, int d) {
@@ -147,9 +146,8 @@ static std::vector<std::pair<Btn, std::string>> hints() {
     case PTracks: return {{A, "Step on/off"}, {B, "Clear"}, {X, "Mute"}, {Y, "Track menu"}, {R2, t && hasPads(t->type) ? "Sound" : "Note"}, {Guide, "Menu"}};
     case PRoll: return {{A, "Note on/off"}, {B, "Delete"}, {X, "Hold: length / velocity"}, {Y, "Menu"}, {R2, "Grid"}};
     case PPads:
-      if (a.soundFocus && t && hasPads(t->type)) return samplerHints(a);
-      if (a.soundFocus) return {{R2, "Pads"}, {Up, "Move"}, {Left, "Change"}, {A, "Choose"}, {X, "Prev track"}, {Y, "Next track"}};
-      return {{R2, "Sound"}, {L2, t && hasPads(t->type) ? "Bank" : "Octave"}, {SUp, "Velocity"}, {SLeft, "Track"}};
+      if (t && hasPads(t->type)) return samplerHints(a);
+      return {{Up, "Move"}, {Left, "Change"}, {A, "Choose / play"}, {L2, "Octave"}, {X, "Prev track"}, {Y, "Next track"}};
     case PMixer:
     case PSound: return {{Left, "Change"}, {R2, "Faster"}, {A, "Choose"}, {X, "Prev track"}, {Y, "Next track"}};
     case PSong: return {{A, "Choose"}, {Left, "Change"}, {Y, "Options"}, {Start, "Play/stop"}};
@@ -537,7 +535,7 @@ static void drawBrowser(int x, int y, int w, int h) {
 
 static void draw(int W, int H) {
   App &a = app;
-  if (!pageShown(a.page)) a.page = PPads, a.soundFocus = true;  // something asked for the Sound page
+  if (!pageShown(a.page)) a.page = PPads;  // something asked for the Sound page
   gfx::rect(0, 0, W, H, C::bg);
   drawTop(W);
   drawTabs(W);
@@ -546,52 +544,22 @@ static void draw(int W, int H) {
     case PTracks: drawTracks(a, 0, y, W, h); break;
     case PRoll: drawRoll(a, 0, y, W, h); break;
     case PPads: {
-      // The part the buttons work (R2 switches) gets an accent frame.
-      auto focusFrame = [&a](bool sound, int fx, int fy, int fw, int fh) {
-        if (sound == a.soundFocus) gfx::roundFrame(fx + 2, fy + 1, fw - 4, fh - 2, 12, alpha(C::accent, 170), 2);
-      };
+      // One page, one column, like the phone app: sample editor, pad row, pads (8 per row on
+      // wide screens, 4 on the CubeXX). Synth tracks: settings, then keyboard + chord pads.
       Track *t = a.cur();
-      const bool pads = t && hasPads(t->type);
-      const int rowH = h >= 520 ? 50 : 42;  // the pad row (LOAD / CHOP / NOTE ON / CHOKE / CLEAR)
-      if (W >= 1000) {
-        // Wide: the sample editor (or synth settings) on the left; pad row + pads on the right.
-        const int pw = std::clamp(h + 20, 400, W / 2), sw = W - pw;
-        if (pads) drawSampler(a, 0, y, sw, h);
-        else drawList(a, PSound, soundRows(a), 0, y + 4, sw, h - 4);
-        gfx::rect(sw, y + 10, 1, h - 20, C::line);
-        if (pads) {
-          drawPadRow(a, sw, y + 4, pw, rowH);
-          a.padsCompact = true;
-          drawPads(a, sw, y + 4 + rowH, pw, h - 4 - rowH);
-          a.padsCompact = false;
-          focusFrame(true, 0, y, sw, h);
-          focusFrame(true, sw, y + 2, pw, rowH + 2);
-          focusFrame(false, sw, y + 6 + rowH, pw, h - 6 - rowH);
-        } else {
-          drawPads(a, sw, y, pw, h);
-          focusFrame(true, 0, y, sw, h);
-          focusFrame(false, sw, y, pw, h);
-        }
-      } else if (pads) {
-        // Square, like the phone app: sample editor on top, the pad row, then the pads.
-        const int padsH = h * 38 / 100, top = h - padsH - rowH;
+      const bool wide = W >= 1000;
+      if (t && hasPads(t->type)) {
+        const int rowH = h >= 520 ? 50 : 42;
+        const int padsH = wide ? h * 30 / 100 : h * 38 / 100, top = h - padsH - rowH;
         drawSampler(a, 0, y, W, top);
         drawPadRow(a, 0, y + top, W, rowH);
-        a.padsCompact = true;
-        drawPads(a, 0, y + top + rowH, W, padsH);
-        a.padsCompact = false;
-        focusFrame(true, 0, y, W, top + rowH);
-        focusFrame(false, 0, y + top + rowH, W, padsH);
+        drawPadGrid(a, 0, y + top + rowH, W, padsH, wide ? 8 : 4);
       } else {
-        // Square, synth / SoundFont: settings on top (scrolling), keyboard + chord pads below.
         const int top = h * 40 / 100;
         drawList(a, PSound, soundRows(a), 0, y, W, top);
-        gfx::rect(12, y + top + 1, W - 24, 1, C::line);
         a.padsCompact = true;
         drawPads(a, 0, y + top + 2, W, h - top - 2);
         a.padsCompact = false;
-        focusFrame(true, 0, y, W, top);
-        focusFrame(false, 0, y + top + 2, W, h - top - 2);
       }
       break;
     }
@@ -779,24 +747,9 @@ static void press(Btn b) {
     return;
   }
   if (a.page == PPads && soundOnPads) {
-    if (b == R2) {  // switch between the pads and the sound part
-      a.audio.allOff();
-      a.soundFocus = !a.soundFocus;
-      a.say(a.soundFocus ? "Sound: D-pad + A (R2: back to pads)" : "Pads");
-      return;
-    }
-    if (a.soundFocus) {
-      Track *t = a.cur();
-      if (t && hasPads(t->type)) return inputSampler(a, b);
-      if (b == X || b == Y) return a.selectTrack(a.track + (b == Y ? 1 : -1));
-      return inputList(a, PSound, soundRows(a), b);
-    }
-    if (b == L2) {  // L2 alone: pads bank A01-08 / A09-16, or the keyboard's octave (up, wraps)
-      Track *t = a.cur();
-      if (t && hasPads(t->type)) a.padBank = 1 - a.padBank, a.say(a.padBank ? "Pads A09-A16" : "Pads A01-A08");
-      else if (t) a.edit([&](Project &q) { auto &k = q.tracks[a.track].keys; k.octave = k.octave >= 6 ? 1 : k.octave + 1; }, "oct");
-      return;
-    }
+    Track *t = a.cur();
+    if (t && hasPads(t->type)) return inputSampler(a, b, true);
+    return inputSynthPage(a, b, true);
   }
   if ((a.page == PMixer || a.page == PSound) && (b == X || b == Y)) return a.selectTrack(a.track + (b == Y ? 1 : -1));
   switch (a.page) {
@@ -835,20 +788,14 @@ static void fast(App &a, Btn b) {
       return;
     }
     case PPads:
-      if (a.soundFocus && a.cur() && hasPads(a.cur()->type)) return fastSampler(a, b);
-      if (a.soundFocus) {  // the sound list: same big moves as the list pages
+      if (a.cur() && hasPads(a.cur()->type)) return fastSampler(a, b);
+      {  // synth tracks: the settings list, same big moves as the list pages
         const std::vector<Row> rows = soundRows(a);
         if (b == SLeft || b == SRight) inputList(a, PSound, rows, b == SRight ? R2 : L2);
         else
           for (int i = 0; i < 5; i++) inputList(a, PSound, rows, b == SUp ? Up : Down);
         return;
       }
-      if (b == SUp || b == SDown) {
-        a.velIdx = std::clamp(a.velIdx + (b == SUp ? 1 : -1), 0, 2);
-        static const char *v[3] = {"Soft", "Medium", "Hard"};
-        a.say(std::string("Velocity: ") + v[a.velIdx]);
-      } else a.selectTrack(a.track + (b == SRight ? 1 : -1));
-      return;
     default: {
       const int pageId = a.page;
       const std::vector<Row> rows = pageId == PSong ? songRows(a) : pageId == PMixer ? mixerRows(a) : pageId == PSound ? soundRows(a) : projectRows(a);
@@ -861,7 +808,11 @@ static void fast(App &a, Btn b) {
 
 static void release(Btn b) {
   App &a = app;
-  if (a.page == PPads && !a.soundFocus && a.menu.empty() && !a.browsing && !a.cloud.open && !(a.held[Select] && b != Select)) inputPads(a, b, false);
+  if (a.page == PPads && a.menu.empty() && !a.browsing && !a.cloud.open && !(a.held[Select] && b != Select)) {
+    Track *t = a.cur();
+    if (t && hasPads(t->type)) inputSampler(a, b, false);
+    else inputSynthPage(a, b, false);
+  }
 }
 
 // Held buttons repeat (moving through steps and lists), except on the Pads page.
@@ -885,7 +836,6 @@ static void setButton(Btn b, bool down) {
 }
 static void repeatButtons() {
   App &a = app;
-  if (a.page == PPads && !a.soundFocus && a.menu.empty() && !a.browsing && !a.cloud.open && !a.held[Select]) return;
   const unsigned now = SDL_GetTicks();
   for (Btn b : {Up, Down, Left, Right, L2, R2, SUp, SDown, SLeft, SRight}) {
     if (!a.held[b] || now - downAt[b] < 320) continue;

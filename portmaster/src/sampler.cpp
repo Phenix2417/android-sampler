@@ -5,8 +5,9 @@
 //   [-]  ||||  START 0 ms  ||||  [+]
 //   [audition] | [split] [join] [to pad] [erase] [more…]
 // and, above the pads: [load] [chop] [note on] [choke] [clear].
-// Touch / mouse press the buttons; with the controller (R2 gives the sound part focus) the
-// D-pad picks a button and A presses it; on the adjuster row left / right change the value.
+// One page, one cursor: the D-pad moves over every button row and the pads, A presses the
+// button or plays the pad (held = held), on the adjuster row left / right change the value.
+// Touch / mouse press everything directly.
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -25,7 +26,7 @@ struct SBtn {
   std::function<void()> press;
 };
 
-enum { ROW_TOOLS, ROW_ADJ, ROW_SLICE, ROW_PADS, ROW_COUNT };
+enum { ROW_TOOLS, ROW_ADJ, ROW_SLICE, ROW_PADS, ROW_GRID };  // ROW_GRID.. : the pad rows, top first
 const char *PARAM_NAMES[4] = {"START", "END", "LEVEL", "TUNE"};
 
 // The pad row's actions come from the Sound page's own button bar (soundRows), so they behave
@@ -207,7 +208,7 @@ void drawRow(App &a, const std::vector<SBtn> &row, int rowId, int x, int y, int 
   const int bw = (w - gap * (n - 1) - sep) / std::max(1, n);
   int bx = x;
   for (int i = 0; i < n; i++) {
-    drawBtn(row[i], bx, y, bw, h, a.soundFocus && a.smpRow == rowId && a.smpCol == i);
+    drawBtn(row[i], bx, y, bw, h, a.smpRow == rowId && a.smpCol == i);
     bx += bw + gap;
     if (i == splitAfter) {
       gfx::rect(bx + sep / 2 - 3, y + 6, 1, h - 12, C::line);
@@ -216,14 +217,20 @@ void drawRow(App &a, const std::vector<SBtn> &row, int rowId, int x, int y, int 
   }
 }
 
+int gridRows(App &a) { return 16 / std::max(1, a.padCols); }
+int rowCount(App &a) { return ROW_GRID + gridRows(a); }
 int rowSize(App &a, int row) {
   switch (row) {
     case ROW_TOOLS: return 6;
     case ROW_ADJ: return 1;
     case ROW_SLICE: return 6;
-    default: return (int)padRow(a).size();
+    case ROW_PADS: return (int)padRow(a).size();
+    default: return a.padCols;
   }
 }
+// The pad under a grid cursor position: top row = highest pads (A13-A16 / A09-A16).
+int padAt(App &a, int row, int col) { return (gridRows(a) - 1 - (row - ROW_GRID)) * a.padCols + col; }
+int heldPad = -1;  // the pad A is holding down
 }  // namespace
 
 int drawSampler(App &a, int x, int y, int w, int h) {
@@ -299,7 +306,7 @@ int drawSampler(App &a, int x, int y, int w, int h) {
 
   // Adjuster: -  ||||  START 0 ms  ||||  +
   {
-    const bool picked = a.soundFocus && a.smpRow == ROW_ADJ;
+    const bool picked = a.smpRow == ROW_ADJ;
     gfx::round(bx, cy, bw, adjH, 10, C::panel);
     gfx::roundFrame(bx, cy, bw, adjH, 10, picked ? C::head : C::line, picked ? 2 : 1);
     const int pw = 54;
@@ -326,41 +333,138 @@ void drawPadRow(App &a, int x, int y, int w, int h) {
   drawRow(a, padRow(a), ROW_PADS, x + 10, y + 3, w - 20, h - 6);
 }
 
-void inputSampler(App &a, Btn b) {
-  a.smpRow = std::clamp(a.smpRow, 0, ROW_COUNT - 1);
+void drawPadGrid(App &a, int x, int y, int w, int h, int cols) {
+  Track *t = a.cur();
+  if (!t || !hasPads(t->type)) return;
+  a.padCols = cols;
+  const int rows = 16 / cols, gap = 6;
+  const int pw = (w - 20 - gap * (cols - 1)) / cols, ph = (h - 6 - gap * (rows - 1)) / rows;
+  for (int pad = 0; pad < 16; pad++) {
+    const int r = pad / cols, c = pad % cols;
+    const int px = x + 10 + c * (pw + gap), py = y + 2 + (rows - 1 - r) * (ph + gap);
+    const Pad &d = t->pads[pad];
+    const bool lit = a.audio.lit(t->slot, PAD_BASE + pad);
+    const Color pc = d.label.empty() ? C::panel : hex(padColor(pad));
+    Color fill = d.label.empty() ? C::panel : C::isLight() ? mix(C::white, pc, 0.8f) : mix(C::raised, pc, 0.28f);
+    if (lit) fill = d.label.empty() ? C::raised : pc;
+    gfx::round(px, py, pw, ph, 10, fill);
+    if (pad == a.pad()) gfx::roundFrame(px, py, pw, ph, 10, C::text, 3);
+    const bool cursor = a.smpRow >= ROW_GRID && padAt(a, a.smpRow, a.smpCol) == pad;
+    if (cursor) gfx::roundFrame(px - 3, py - 3, pw + 6, ph + 6, 12, C::head, 2);
+    if (ph >= 56) {
+      gfx::text(px + 10, py + 16, padName(pad), 12, lit ? C::black : C::dim, TLeft, true);
+      gfx::text(px + 10, py + ph - 18, d.label.empty() ? "" : d.label, 15, lit ? C::black : C::text, TLeft, true, pw - 16);
+    } else {
+      gfx::text(px + 8, py + ph / 2, padName(pad), 11, lit ? C::black : C::dim, TLeft, true);
+      gfx::text(px + 40, py + ph / 2, d.label, 14, lit ? C::black : C::text, TLeft, true, pw - 46);
+    }
+    mouse::zone(px, py, pw, ph, [&a, t, pad](int) { a.pad() = pad; a.audio.padDown(*t, pad, 0.85f); },
+                [&a, t, pad] { a.audio.padUp(*t, pad); });
+  }
+}
+
+void inputSampler(App &a, Btn b, bool down) {
+  Track *t = a.cur();
+  if (!t) return;
+  if (!down) {  // let go of A: the held pad stops
+    if (b == A && heldPad >= 0) a.audio.padUp(*t, heldPad), heldPad = -1;
+    return;
+  }
+  const int rc = rowCount(a);
+  a.smpRow = std::clamp(a.smpRow, 0, rc - 1);
   const int n = rowSize(a, a.smpRow);
   a.smpCol = std::clamp(a.smpCol, 0, std::max(0, n - 1));
+  auto onGrid = [&] { if (a.smpRow >= ROW_GRID) a.pad() = padAt(a, a.smpRow, a.smpCol); };
   switch (b) {
     case Up:
-    case Down:
-      a.smpRow = (a.smpRow + (b == Down ? 1 : ROW_COUNT - 1)) % ROW_COUNT;
-      a.smpCol = std::clamp(a.smpCol, 0, rowSize(a, a.smpRow) - 1);
+    case Down: {
+      const int old = a.smpRow;
+      a.smpRow = std::clamp(a.smpRow + (b == Down ? 1 : -1), 0, rc - 1);
+      // keep roughly the same horizontal spot between rows of different sizes
+      const int on = rowSize(a, old), nn = rowSize(a, a.smpRow);
+      if (on != nn) a.smpCol = std::clamp((a.smpCol * nn + nn / 2) / std::max(1, on), 0, nn - 1);
+      onGrid();
       return;
+    }
     case Left:
     case Right:
       if (a.smpRow == ROW_ADJ) return adjust(a, b == Right ? 1 : -1, false);
-      a.smpCol = (a.smpCol + (b == Right ? 1 : n - 1)) % n;
+      a.smpCol = std::clamp(a.smpCol + (b == Right ? 1 : -1), 0, n - 1);
+      onGrid();
       return;
     case A: {
       if (a.smpRow == ROW_ADJ) return chopPlay(a);
+      if (a.smpRow >= ROW_GRID) {
+        static const float VEL[3] = {0.45f, 0.75f, 1.0f};
+        const int pad = padAt(a, a.smpRow, a.smpCol);
+        a.pad() = pad;
+        heldPad = pad;
+        a.audio.padDown(*t, pad, VEL[std::clamp(a.velIdx, 0, 2)]);
+        return;
+      }
       const std::vector<SBtn> row = a.smpRow == ROW_TOOLS ? toolRow(a) : a.smpRow == ROW_SLICE ? sliceRow(a) : padRow(a);
       if (a.smpCol < (int)row.size() && !row[a.smpCol].off && row[a.smpCol].press) row[a.smpCol].press();
       return;
     }
-    case B: return chopPlay(a);  // B: hear the slice
+    case B: return chopPlay(a);  // hear the selected pad / slice
     case X:
     case Y: return a.selectTrack(a.track + (b == Y ? 1 : -1));
-    case L2: a.pad() = (a.pad() + 15) % 16; return;  // L2: previous pad (R2 switches focus)
     default: return;
   }
 }
 
+// Synth / SoundFont tracks: the settings list, then the 8 chord pads (cursor rows 1 and 2).
+void inputSynthPage(App &a, Btn b, bool down) {
+  Track *t = a.cur();
+  if (!t) return;
+  static int heldDeg = -1;
+  if (!down) {
+    if (b == A && heldDeg >= 0) a.audio.degreeUp(*t, 200 + heldDeg), heldDeg = -1;
+    return;
+  }
+  if (b == L2 || b == R2) {  // octave
+    a.edit([&](Project &q) { auto &k = q.tracks[a.track].keys; k.octave = std::clamp(k.octave + (b == R2 ? 1 : -1), 0, 8); }, "oct");
+    return;
+  }
+  if (b == X || b == Y) return a.selectTrack(a.track + (b == Y ? 1 : -1));
+  const std::vector<Row> rows = soundRows(a);
+  if (a.smpRow <= 0) {  // in the list
+    a.smpRow = 0;
+    if (b == Down) {
+      int last = (int)rows.size() - 1;
+      while (last > 0 && rows[last].kind == 2) last--;
+      if (a.listSel[PSound] >= last) { a.smpRow = 1; a.degreeCursor = 4 + std::clamp(a.smpCol, 0, 3); return; }
+    }
+    a.degreeCursor = -1;
+    return inputList(a, PSound, rows, b);
+  }
+  a.smpCol = std::clamp(a.smpCol, 0, 3);
+  switch (b) {
+    case Up: a.smpRow--; break;
+    case Down: a.smpRow = 2; break;
+    case Left: a.smpCol = std::max(0, a.smpCol - 1); break;
+    case Right: a.smpCol = std::min(3, a.smpCol + 1); break;
+    case A: {
+      static const float VEL[3] = {0.45f, 0.75f, 1.0f};
+      const int d = (a.smpRow == 1 ? 4 : 0) + a.smpCol;
+      heldDeg = d;
+      a.audio.degreeDown(*t, 200 + d, 0, degreeNotes(*t, d), VEL[std::clamp(a.velIdx, 0, 2)]);
+      break;
+    }
+    default: break;
+  }
+  a.degreeCursor = a.smpRow <= 0 ? -1 : (a.smpRow == 1 ? 4 : 0) + a.smpCol;
+}
+
 void fastSampler(App &a, Btn b) {
-  if (b == SLeft || b == SRight) adjust(a, b == SRight ? 1 : -1, true);
-  else a.pad() = (a.pad() + (b == SUp ? 4 : 12)) % 16;  // up / down a row of pads
+  if (b == SLeft || b == SRight) return adjust(a, b == SRight ? 1 : -1, true);  // big - / +
+  a.velIdx = std::clamp(a.velIdx + (b == SUp ? 1 : -1), 0, 2);
+  static const char *v[3] = {"Soft", "Medium", "Hard"};
+  a.say(std::string("Velocity: ") + v[a.velIdx]);
 }
 
 std::vector<std::pair<Btn, std::string>> samplerHints(App &a) {
-  if (a.smpRow == ROW_ADJ) return {{R2, "Pads"}, {Left, "- / +"}, {SLeft, "Big - / +"}, {Up, "Row"}, {A, "Play"}, {L2, "Prev pad"}};
-  return {{R2, "Pads"}, {Left, "Pick"}, {Up, "Row"}, {A, "Press"}, {B, "Play"}, {L2, "Prev pad"}};
+  if (a.smpRow == ROW_ADJ) return {{Up, "Move"}, {Left, "- / +"}, {SLeft, "Big - / +"}, {A, "Play"}, {X, "Prev track"}, {Y, "Next track"}};
+  if (a.smpRow >= ROW_GRID) return {{Up, "Move"}, {A, "Play pad"}, {SUp, "Velocity"}, {X, "Prev track"}, {Y, "Next track"}};
+  return {{Up, "Move"}, {A, "Press"}, {B, "Play"}, {X, "Prev track"}, {Y, "Next track"}};
 }

@@ -103,10 +103,11 @@ struct App {
   // Pads page
   int padBank = 0;
   int velIdx = 1;  // Pads: soft / medium / hard
-  bool soundFocus = false;   // Pads page: buttons work the Sound part (R2 switches) instead of the pads
   bool padsCompact = false;
   int smpParam = 0;          // sample editor: 0 start, 1 end, 2 level, 3 tune (what - / + changes)
-  int smpRow = 0, smpCol = 0;  // sample editor: the button the D-pad has picked  // drawPads: no title line, fit the pads in a short area
+  int smpRow = 0, smpCol = 0;  // Pads page cursor (one cursor over every button and pad; see sampler.cpp)
+  int padCols = 4;             // Pads page: pads per row (4 square, 8 wide)
+  int degreeCursor = -1;       // drawPads: the chord pad the cursor is on (-1 none)  // drawPads: no title line, fit the pads in a short area
   // Right stick: DJ filter on the selected track while held.
   bool sweeping = false;
   int sweepTrack = -1;
@@ -205,8 +206,10 @@ void chopInto(App &a, int type);  // 1 threshold, 2-4 regions 4 / 8 / 16
 // The sample editor (sampler.cpp): the phone app's sampler screen, on the Pads page.
 int drawSampler(App &a, int x, int y, int w, int h);    // tool rows, waveform, adjuster
 void drawPadRow(App &a, int x, int y, int w, int h);    // LOAD / CHOP / NOTE ON / CHOKE / CLEAR
-void inputSampler(App &a, Btn b);                       // buttons while the sound part has focus
-void fastSampler(App &a, Btn b);                        // left stick there
+void drawPadGrid(App &a, int x, int y, int w, int h, int cols);  // the 16 pads, cols per row
+void inputSampler(App &a, Btn b, bool down);            // Pads page buttons (sample tracks)
+void inputSynthPage(App &a, Btn b, bool down);          // Pads page buttons (synth tracks)
+void fastSampler(App &a, Btn b);                        // left stick on the Pads page
 std::vector<std::pair<Btn, std::string>> samplerHints(App &a);
 void cubexxPatchPrompt(App &a);  // CubeXX: offer the USB patch on the first start of a new build
 bool cubexxPatchNew(App &a);     // CubeXX: this package has a patch that isn't installed / is newer
