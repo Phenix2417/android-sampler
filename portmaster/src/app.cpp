@@ -463,7 +463,7 @@ void drawList(App &a, int pageId, const std::vector<Row> &rows, int x, int y, in
         gfx::icon(b.icon, bx + bw / 2, by + 15, 19, fg);
         gfx::text(bx + bw / 2, by + 33, b.label, 11, fg, TCenter, true, bw - 6);
         const int kk = k;
-        auto tap = [&a](int bt) { if (a.virtualButton) a.virtualButton(bt, true), a.virtualButton(bt, false); };
+        auto tap = [&a, pageId](int bt) { if (a.listTap && a.listTap(pageId, bt)) return; if (a.virtualButton) a.virtualButton(bt, true), a.virtualButton(bt, false); };
         mouse::zone(bx, by, bw, bh, [&a, pageId, i, kk, tap](int) { a.listSel[pageId] = i; a.listBtn[pageId] = kk; tap(A); });
       }
       continue;
@@ -471,7 +471,7 @@ void drawList(App &a, int pageId, const std::vector<Row> &rows, int x, int y, in
     // Mouse: a click selects the row; on the selected row it presses A (toggles flip at once).
     // Value rows: the left / right part of the value steps it down / up. The wheel moves.
     {
-      auto tap = [&a](int b) { if (a.virtualButton) a.virtualButton(b, true), a.virtualButton(b, false); };
+      auto tap = [&a, pageId](int b) { if (a.listTap && a.listTap(pageId, b)) return; if (a.virtualButton) a.virtualButton(b, true), a.virtualButton(b, false); };
       const int kind = r.kind;
       const bool adjusts = (bool)r.adjust, acts = (bool)r.press || (kind == 3 && adjusts);
       mouse::zone(x + 12, ry + 4, w - 24, rh - 8, [&a, pageId, i, kind, acts, tap](int) {

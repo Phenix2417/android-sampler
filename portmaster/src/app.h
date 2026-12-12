@@ -137,6 +137,7 @@ struct App {
   bool restart = false;
   std::function<std::vector<std::string>()> midiDevices;
   std::function<std::string()> midiLast;
+  std::function<bool(int, int)> listTap;  // (pageId, Btn): a list tapped while shown on another page (Sound on Pads)
   std::function<void(int, bool)> virtualButton;  // (Btn, down): MIDI controllers pressing app buttons  // quit, then start the (updated) program again
   // Message shown for a moment
   std::string toast;

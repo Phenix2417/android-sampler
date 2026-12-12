@@ -44,10 +44,20 @@ static void tapButton(int b) {
   if (app.virtualButton) app.virtualButton(b, true), app.virtualButton(b, false);
 }
 
+// Wide screens (the Android app in landscape): the Sound page is shown on the Pads page, next to
+// the pads, like the phone app's sampler screen - one page instead of two, and no Sound tab.
+static bool soundOnPads = false;
+static bool pageShown(int p) { return !(soundOnPads && p == PSound); }
+static int nextPage(int p, int d) {
+  do p = (p + d + PAGE_COUNT) % PAGE_COUNT;
+  while (!pageShown(p));
+  return p;
+}
+
 static void goPage(int p) {
   App &a = app;
   if (a.page == PPads) a.audio.allOff();
-  a.page = p;
+  a.page = pageShown(p) ? p : PPads;
   if (a.page == PRoll) a.focusRoll();
 }
 
@@ -101,13 +111,16 @@ static void drawTabs(int W) {
   gfx::rect(0, y + h - 1, W, 1, C::line);
   drawButton(L1, 24, y + h / 2, 30, C::dim);
   drawButton(R1, W - 24, y + h / 2, 30, C::dim);
-  mouse::zone(0, y, 48, h, [](int) { goPage((app.page + PAGE_COUNT - 1) % PAGE_COUNT); });
-  mouse::zone(W - 48, y, 48, h, [](int) { goPage((app.page + 1) % PAGE_COUNT); });
-  const int tw = (W - 96) / PAGE_COUNT;
-  for (int i = 0; i < PAGE_COUNT; i++) {
-    const int tx = 48 + i * tw;
+  mouse::zone(0, y, 48, h, [](int) { goPage(nextPage(app.page, -1)); });
+  mouse::zone(W - 48, y, 48, h, [](int) { goPage(nextPage(app.page, 1)); });
+  int shown = 0;
+  for (int i = 0; i < PAGE_COUNT; i++) shown += pageShown(i);
+  const int tw = (W - 96) / shown;
+  for (int i = 0, slot = 0; i < PAGE_COUNT; i++) {
+    if (!pageShown(i)) continue;
+    const int tx = 48 + slot++ * tw;
     const bool on = i == a.page;
-    mouse::zone(tx, y, tw, h, [i](int) { goPage(i); }, {}, [](int d) { goPage((app.page - d + PAGE_COUNT) % PAGE_COUNT); });
+    mouse::zone(tx, y, tw, h, [i](int) { goPage(i); }, {}, [](int d) { goPage(nextPage(app.page, -d)); });
     if (!on && mouse::over(tx, y, tw, h)) gfx::round(tx + 3, y + 5, tw - 6, h - 10, 12, mix(C::bg, C::line, 0.5f));
     if (on) gfx::round(tx + 3, y + 5, tw - 6, h - 10, 12, mix(C::bg, C::accent, C::isLight() ? 0.18f : 0.3f));
     if (on) gfx::rect(tx + 14, y + h - 6, tw - 28, 3, C::accent);
@@ -520,6 +533,8 @@ static void drawBrowser(int x, int y, int w, int h) {
 
 static void draw(int W, int H) {
   App &a = app;
+  soundOnPads = W >= 1000;
+  if (!pageShown(a.page)) a.page = PPads;
   gfx::rect(0, 0, W, H, C::bg);
   drawTop(W);
   drawTabs(W);
@@ -527,7 +542,17 @@ static void draw(int W, int H) {
   switch (a.page) {
     case PTracks: drawTracks(a, 0, y, W, h); break;
     case PRoll: drawRoll(a, 0, y, W, h); break;
-    case PPads: drawPads(a, 0, y, W, h); break;
+    case PPads:
+      if (soundOnPads) {
+        // Sound (waveform + settings) on the left, the pads on the right.
+        const int pw = std::clamp(h + 20, 400, W / 2), sw = W - pw;
+        const int sh = soundHeaderHeight(a);
+        drawSoundHeader(a, 0, y, sw, sh);
+        drawList(a, PSound, soundRows(a), 0, y + sh + 4, sw, h - sh - 4);
+        gfx::rect(sw, y + 10, 1, h - 20, C::line);
+        drawPads(a, sw, y, pw, h);
+      } else drawPads(a, 0, y, W, h);
+      break;
     case PSong: drawList(a, PSong, songRows(a), 0, y + 6, W, h - 6); break;
     case PMixer: {
       const int sh = 170;
@@ -708,9 +733,7 @@ static void press(Btn b) {
   if (b == R3) return a.tapTempo();
   if (b >= SUp && b <= SRight) return fast(a, b);
   if (b == L1 || b == R1) {
-    if (a.page == PPads) a.audio.allOff();
-    a.page = (a.page + (b == R1 ? 1 : PAGE_COUNT - 1)) % PAGE_COUNT;
-    if (a.page == PRoll) a.focusRoll();
+    goPage(nextPage(a.page, b == R1 ? 1 : -1));
     return;
   }
   if ((a.page == PMixer || a.page == PSound) && (b == X || b == Y)) return a.selectTrack(a.track + (b == Y ? 1 : -1));
@@ -996,6 +1019,12 @@ int main(int argc, char **argv) {
   app.midiLast = [] { return midi.lastMessage; };
   // MIDI controls mean the app's own A / B / X / Y (what the hints say), so undo the CubeXX's
   // physical button swap that setButton applies.
+  // The Sound list shown on the Pads page: taps on it work the list, not the pads.
+  app.listTap = [](int pageId, int b) {
+    if (pageId != PSound || app.page != PPads) return false;
+    inputList(app, PSound, soundRows(app), (Btn)b);
+    return true;
+  };
   app.virtualButton = [](int b, bool down) {
     Btn v = (Btn)b;
     if (!app.swapAB) v = v == A ? B : v == B ? A : v == X ? Y : v == Y ? X : v;
