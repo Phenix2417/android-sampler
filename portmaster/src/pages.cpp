@@ -373,7 +373,11 @@ std::vector<Row> soundRows(App &a) {
       Row gate{"Play while held (gate)", d.gate ? "On" : "Off", 3};
       gate.adjust = padSet("gate", [](Pad &x, int) { x.gate = !x.gate; });
       rows.push_back(gate);
-      Row mono{"Retrigger cuts (mono)", d.mono ? "On" : "Off", 3};
+      Row rv{"Reverse", d.reverse ? "On" : "Off", 3};
+      rv.icon = "swap-horizontal";
+      rv.adjust = padSet("rev", [](Pad &x, int) { x.reverse = !x.reverse; });
+      rows.push_back(rv);
+      Row mono{"Choke (cuts other choke pads)", d.mono ? "On" : "Off", 3};
       mono.adjust = padSet("mono", [](Pad &x, int) { x.mono = !x.mono; });
       rows.push_back(mono);
       const SampleInfo info = a.audio.sampleInfo(t->slot, pad);
@@ -399,32 +403,9 @@ std::vector<Row> soundRows(App &a) {
         };
         rows.push_back(en);
         if (t->type == TrackType::Sampler) {
-          Row chop{"Chop into slices…", "", 1};
+          Row chop{"Chop editor…", "", 1};
           chop.icon = "content-cut";
-          chop.press = [&a, ti, pad, frames] {
-            std::vector<MenuItem> items;
-            for (int n : {2, 4, 8, 16}) {
-              items.push_back({"Chop into " + std::to_string(n) + " equal slices", [&a, ti, pad, frames, n] {
-                                 const int count = std::min(n, 16 - pad);
-                                 a.edit([&](Project &q) {
-                                   Track &tr = q.tracks[ti];
-                                   const Pad src = tr.pads[pad];
-                                   const double s0 = src.start, e0 = src.end < 0 ? frames : src.end;
-                                   for (int k = 0; k < count; k++) {
-                                     Pad &x = tr.pads[pad + k];
-                                     x = src;
-                                     x.label = src.label + " " + std::to_string(k + 1);
-                                     x.start = s0 + (e0 - s0) * k / count;
-                                     x.end = s0 + (e0 - s0) * (k + 1) / count;
-                                     x.version = src.version;
-                                   }
-                                 });
-                                 a.say("Slices on " + padName(pad) + "–" + padName(pad + count - 1));
-                               },
-                               "content-cut"});
-            }
-            a.openMenu("Chop " + padName(pad), items);
-          };
+          chop.press = [&a] { openChop(a); };
           rows.push_back(chop);
         }
       }

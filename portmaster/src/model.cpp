@@ -272,7 +272,7 @@ std::string toJson(const Project &p) {
     json pads = json::array();
     for (auto &d : t.pads)
       pads.push_back({{"label", d.label}, {"file", d.file}, {"gain", d.gain}, {"pitch", d.pitch}, {"gate", d.gate}, {"mono", d.mono},
-                      {"timeLock", d.timeLock}, {"start", d.start}, {"end", d.end}});
+                      {"timeLock", d.timeLock}, {"reverse", d.reverse}, {"start", d.start}, {"end", d.end}});
     j["tracks"].push_back({{"id", t.id}, {"name", t.name}, {"slot", t.slot}, {"type", TYPE_NAMES[(int)t.type]}, {"volume", t.volume},
                            {"pan", t.pan}, {"mute", t.mute}, {"solo", t.solo}, {"fx", fxJson(t.fx)}, {"synth", t.synth}, {"pads", pads},
                            {"sfFile", t.sfFile}, {"sfPreset", t.sfPreset},
@@ -337,7 +337,7 @@ bool fromJson(const std::string &s, Project &out) {
         if (i >= 16) break;
         Pad &d = t.pads[i++];
         get(jp, "label", d.label), get(jp, "file", d.file), get(jp, "gain", d.gain), get(jp, "pitch", d.pitch), get(jp, "gate", d.gate);
-        get(jp, "mono", d.mono), get(jp, "timeLock", d.timeLock), get(jp, "start", d.start), get(jp, "end", d.end);
+        get(jp, "mono", d.mono), get(jp, "timeLock", d.timeLock), get(jp, "reverse", d.reverse), get(jp, "start", d.start), get(jp, "end", d.end);
         if (!d.label.empty()) d.version = 1;
       }
       get(jt, "sfFile", t.sfFile);

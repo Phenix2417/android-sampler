@@ -166,7 +166,7 @@ void Audio::sync(Project &p) {
     if (hasPads(t.type)) {
       for (int i = 0; i < 16; i++) {
         Pad &d = t.pads[i];
-        const std::string key = d.label + "|" + d.file + "|" + std::to_string(d.version);
+        const std::string key = d.label + "|" + d.file + "|" + std::to_string(d.version) + (d.reverse ? "|rev" : "");
         if (s.padKey[i] != key) {
           s.padKey[i] = key;
           s.padParams[i].clear();
@@ -180,6 +180,10 @@ void Audio::sync(Project &p) {
             else if (!d.file.empty() && !decodeFile(d.file, sd->data, sd->sampleRate, lastError)) sd.reset();
             if (sd && !sd->data.empty()) {
               sd->frames = (int64_t)sd->data.size() / 2;
+              if (d.reverse) {  // REVERSE: the frames back to front (stereo pairs kept together)
+                auto &v = sd->data;
+                for (int64_t a2 = 0, b2 = sd->frames - 1; a2 < b2; a2++, b2--) std::swap(v[a2 * 2], v[b2 * 2]), std::swap(v[a2 * 2 + 1], v[b2 * 2 + 1]);
+              }
               data = sd;
             }
           }
@@ -191,6 +195,12 @@ void Audio::sync(Project &p) {
           daw::PadParams pp;
           pp.gain = d.gain, pp.pitchSemitones = d.pitch, pp.gate = d.gate, pp.mono = d.mono;
           pp.startFrame = (int64_t)d.start, pp.endFrame = (int64_t)d.end;
+          if (d.reverse) {  // Start / End are kept in the sample's own direction: mirror them
+            auto sd = e.samplerPadData(t.slot, i);
+            const int64_t n = sd ? sd->frames : 0;
+            const int64_t en = d.end < 0 ? n : (int64_t)d.end;
+            pp.startFrame = std::max<int64_t>(0, n - en), pp.endFrame = d.start <= 0 ? -1 : n - (int64_t)d.start;
+          }
           e.samplerSetPadParams(t.slot, i, pp);
           e.samplerSetTimeLock(t.slot, i, d.timeLock);
         }

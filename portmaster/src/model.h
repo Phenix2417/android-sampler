@@ -30,7 +30,7 @@ struct Pad {
   std::string label;  // "" = empty
   std::string file;   // sample file ("" = built-in kit sound named by label)
   float gain = 1, pitch = 0;
-  bool gate = false, mono = false, timeLock = false;
+  bool gate = false, mono = false, timeLock = false, reverse = false;
   double start = 0, end = -1;  // frames, -1 = end
   int version = 0;             // bumped when the audio changes
 };
