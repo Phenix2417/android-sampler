@@ -479,9 +479,9 @@ void inputSampler(App &a, Btn b, bool down) {
     return;
   }
   if (b == L2) l2Combo = false;
-  if (b == X && a.held[L2]) {  // L2 + X: delete the selected pad
+  if (b == X && a.held[L2]) {  // L2 + X: delete the pad with the yellow outline (off the pads: the selected one)
     l2Combo = true;
-    const int pad = a.pad();
+    const int pad = a.smpRow >= ROW_GRID ? padAt(a, std::clamp(a.smpRow, 0, rowCount(a) - 1), std::clamp(a.smpCol, 0, a.padCols - 1)) : a.pad();
     if (t->pads[pad].label.empty()) return a.say(padName(pad) + " is already empty");
     a.audio.padUp(*t, pad);
     if (a.livePad == pad) a.livePad = -1;
