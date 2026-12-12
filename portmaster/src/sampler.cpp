@@ -468,9 +468,25 @@ void drawPadGrid(App &a, int x, int y, int w, int h, int cols) {
 void inputSampler(App &a, Btn b, bool down) {
   Track *t = a.cur();
   if (!t) return;
+  static bool l2Combo = false;  // L2 was used for L2 + X (so letting go of it does nothing else)
   if (!down) {  // let go of A: the held pad stops
     if (b == A && heldPad >= 0) a.audio.padUp(*t, heldPad), heldPad = -1;
+    if (b == L2 && a.liveChop && !l2Combo) {  // live chop: undo the last cut (this slice joins the one before)
+      a.livePad = -1;
+      chopJoin(a);
+      cursorTo(a, a.pad());
+    }
     return;
+  }
+  if (b == L2) l2Combo = false;
+  if (b == X && a.held[L2]) {  // L2 + X: delete the selected pad
+    l2Combo = true;
+    const int pad = a.pad();
+    if (t->pads[pad].label.empty()) return a.say(padName(pad) + " is already empty");
+    a.audio.padUp(*t, pad);
+    if (a.livePad == pad) a.livePad = -1;
+    a.edit([&](Project &q) { Pad &x = q.tracks[a.track].pads[pad]; x = Pad(); x.version = 0; });
+    return a.say(padName(pad) + " deleted (undo brings it back)");
   }
   const int rc = rowCount(a);
   a.smpRow = std::clamp(a.smpRow, 0, rc - 1);
@@ -478,11 +494,7 @@ void inputSampler(App &a, Btn b, bool down) {
   a.smpCol = std::clamp(a.smpCol, 0, std::max(0, n - 1));
   if (a.liveChop) {
     if (b == R2) return liveCut(a);
-    if (b == L2) {  // undo the last cut: this slice joins the one before
-      a.livePad = -1;
-      chopJoin(a);
-      return cursorTo(a, a.pad());
-    }
+    if (b == L2) return;  // undo the cut when L2 is let go (unless it was L2 + X)
     if (b == B) { a.liveChop = false; a.livePad = -1; return a.say("Chop off"); }
   }
   switch (b) {
@@ -494,7 +506,8 @@ void inputSampler(App &a, Btn b, bool down) {
         a.smpParam = a.smpCol;
         return adjust(a, b == R2 ? 1 : -1, false);
       }
-      return a.say("L2 / R2 change START, END, LEVEL or TUNE: move onto one");
+      if (b == R2) a.say("L2 / R2 change START, END, LEVEL or TUNE: move onto one");
+      return;  // L2 alone: nothing here (L2 + X deletes the pad)
     case Up:
     case Down: {
       const int old = a.smpRow;
@@ -658,11 +671,11 @@ std::vector<std::pair<Btn, std::string>> synthHints(App &a) {
 }
 
 std::vector<std::pair<Btn, std::string>> samplerHints(App &a) {
-  if (a.liveChop) return {{Up, "Move"}, {A, a.smpRow >= ROW_GRID ? "Hit pad" : "Press"}, {R2, "Cut slice"}, {L2, "Undo cut"}, {B, "Chop off"}};
+  if (a.liveChop) return {{Up, "Move"}, {A, a.smpRow >= ROW_GRID ? "Hit pad" : "Press"}, {R2, "Cut slice"}, {L2, "Undo cut"}, {B, "Chop off"}, {X, "L2+X: delete pad"}};
   if (!a.smpStrip && a.smpRow == ROW_ADJ) a.smpRow = ROW_SLICE;
   if (!a.smpStrip && a.smpRow == ROW_TOOLS && a.smpCol <= 3) return {{Up, "Move"}, {L2, "-"}, {R2, "+"}, {SLeft, "Big - / +"}, {A, "Play"}};
   if (!a.smpStrip && a.smpRow < ROW_GRID) return {{Up, "Move"}, {A, "Press"}, {B, "Play"}, {X, "Prev track"}, {Y, "Next track"}};
-  if (!a.smpStrip) return {{Up, "Move"}, {A, "Select + play"}, {SUp, "Velocity"}, {X, "Prev track"}, {Y, "Next track"}};
+  if (!a.smpStrip) return {{Up, "Move"}, {A, "Select + play"}, {SUp, "Velocity"}, {X, "Prev track"}, {L2, "L2+X: delete pad"}};
   if (a.smpRow == ROW_ADJ) return {{Up, "Move"}, {Left, "- / +"}, {SLeft, "Big - / +"}, {A, "Play"}, {X, "Prev track"}, {Y, "Next track"}};
   if (a.smpRow >= ROW_GRID) return {{Up, "Move"}, {A, "Play pad"}, {L2, "-"}, {R2, "+"}, {SUp, "Velocity"}};
   return {{Up, "Move"}, {A, "Press"}, {B, "Play"}, {X, "Prev track"}, {Y, "Next track"}};
