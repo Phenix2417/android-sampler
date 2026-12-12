@@ -275,7 +275,7 @@ int drawSampler(App &a, int x, int y, int w, int h) {
     std::vector<float> pk;
     const int nb = std::max(1, ww);
     a.audio.peaks(t->slot, pad, (long long)vs, (long long)ve, nb, pk);
-    const Color waveCol = mix(C::text, C::panel, 0.4f);  // a lighter tone of the text colour
+    const Color waveCol = C::black;  // black waveform (and playhead), like the phone app
     for (int i = 0; i < nb && i * 2 + 1 < (int)pk.size(); i++) {
       const int y0 = wy + whh / 2 - int(pk[i * 2 + 1] * whh / 2), y1 = wy + whh / 2 - int(pk[i * 2] * whh / 2);
       gfx::rect(wx + i, y0, 1, std::max(1, y1 - y0), waveCol);
@@ -317,7 +317,7 @@ int drawSampler(App &a, int x, int y, int w, int h) {
         // crosses the waveform it turns to a contrast colour so it stays visible
         gfx::rect(px - 1, wy, 2, whh, waveCol);
         for (int r = 0; r < 7; r++) gfx::rect(px - 7 + r, wy + r, 14 - 2 * r, 1, waveCol);
-        const Color over = C::isLight() ? C::white : C::black;
+        const Color over = C::white;  // where the line crosses the black waveform
         for (int cx = px - 1; cx <= px; cx++) {
           const int i = cx - wx;
           if (i < 0 || i * 2 + 1 >= (int)pk.size()) continue;
