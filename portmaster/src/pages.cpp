@@ -305,6 +305,7 @@ std::vector<Row> soundRows(App &a) {
   if (!t) return rows;
   const int ti = a.track;
   rows.push_back({t->name + "  (X / Y: track)", "", 2});
+  if (!hasPads(t->type)) rows.push_back({"", "", 4});  // SOUND / SCALE / CHORD / ARP / PROG (filled at the end)
 
   if (hasPads(t->type)) {
     const int pad = a.pad();
@@ -314,48 +315,83 @@ std::vector<Row> soundRows(App &a) {
     pr.adjust = [&a](int dd) { a.pad() = (a.pad() + (dd > 0 ? 1 : 15)) % 16; };
     pr.press = [&a, ti] { a.audio.padDown(a.p.tracks[ti], a.pad()); a.audio.padUp(a.p.tracks[ti], a.pad()); };
     rows.push_back(pr);
-    Row load{"Load a sample…", "", 1};
-    load.icon = "folder-open";
-    load.press = [&a, ti, pad] {
-      a.openBrowser("Sample for " + padName(pad), a.root + "/samples", {"wav", "mp3", "flac", "ogg"}, [&a, ti, pad](const std::string &file) {
-        std::vector<float> test;
-        int sr;
-        std::string err;
-        if (!Audio::decodeFile(file, test, sr, err)) return a.say(err);
-        a.edit([&](Project &q) {
-          Pad &x = q.tracks[ti].pads[pad];
-          std::string name = baseName(file);
-          x.label = name.substr(0, name.find_last_of('.'));
-          x.file = file;
-          x.start = 0, x.end = -1;
-          x.version++;
+    // The phone app's button row: LOAD, FIND (Freesound), EDIT (chop / trim), NOTE ON, CHOKE,
+    // REVERSE, CLEAR, KIT (drums) — lit while on.
+    const bool has = !d.label.empty();
+    auto padFlip = [&a, ti, pad](bool Pad::*f, const char *on, const char *off) {
+      return [&a, ti, pad, f, on, off] {
+        a.edit([&](Project &q) { Pad &x = q.tracks[ti].pads[pad]; x.*f = !(x.*f); });
+        a.say(a.p.tracks[ti].pads[pad].*f ? on : off);
+      };
+    };
+    Row bar{"", "", 4};
+    {
+      RowBtn b{"LOAD", "folder-music-outline"};
+      b.press = [&a, ti, pad] {
+        a.openBrowser("Sample for " + padName(pad), a.root + "/samples", {"wav", "mp3", "flac", "ogg"}, [&a, ti, pad](const std::string &file) {
+          std::vector<float> test;
+          int sr;
+          std::string err;
+          if (!Audio::decodeFile(file, test, sr, err)) return a.say(err);
+          a.edit([&](Project &q) {
+            Pad &x = q.tracks[ti].pads[pad];
+            std::string name = baseName(file);
+            x.label = name.substr(0, name.find_last_of('.'));
+            x.file = file;
+            x.start = 0, x.end = -1;
+            x.version++;
+          });
+          a.say("Loaded " + baseName(file));
         });
-        a.say("Loaded " + baseName(file));
-      });
-    };
-    rows.push_back(load);
-    Row fs{"Find on Freesound…", "", 1};
-    fs.icon = "cloud-search";
-    fs.press = [&a] { openCloud(a); };
-    rows.push_back(fs);
-    Row kit{"Kit sound", d.file.empty() && !d.label.empty() ? d.label : "—"};
-    kit.icon = "grid";
-    kit.adjust = [&a, ti, pad](int dd) {
-      a.edit([&](Project &q) {
-        Pad &x = q.tracks[ti].pads[pad];
-        int k = -1;
+      };
+      bar.btns.push_back(b);
+    }
+    {
+      RowBtn b{"FIND", "cloud-search"};
+      b.press = [&a] { openCloud(a); };
+      bar.btns.push_back(b);
+    }
+    {
+      RowBtn b{"EDIT", "content-cut"};
+      b.off = !has || d.file.empty();
+      b.press = [&a] { openChop(a); };
+      bar.btns.push_back(b);
+    }
+    {
+      RowBtn b{"NOTE ON", "gesture-tap-hold", d.gate, !has};
+      b.press = padFlip(&Pad::gate, "Note on: plays while held", "One-shot");
+      bar.btns.push_back(b);
+    }
+    {
+      RowBtn b{"CHOKE", "volume-variant-off", d.mono, !has};
+      b.press = padFlip(&Pad::mono, "Choke on", "Choke off");
+      bar.btns.push_back(b);
+    }
+    {
+      RowBtn b{"REVERSE", "swap-horizontal", d.reverse, !has};
+      b.press = padFlip(&Pad::reverse, "Reversed", "Forward");
+      bar.btns.push_back(b);
+    }
+    {
+      RowBtn b{"CLEAR", "broom", false, !has};
+      b.press = [&a, ti, pad] { a.edit([&](Project &q) { Pad &x = q.tracks[ti].pads[pad]; x = Pad(); x.version = 0; }); a.say("Pad cleared"); };
+      bar.btns.push_back(b);
+    }
+    if (t->type == TrackType::Drum) {
+      RowBtn b{"KIT", "view-grid-outline"};
+      b.press = [&a, ti, pad] {
+        std::vector<MenuItem> items;
         for (int i = 0; i < 8; i++)
-          if (x.file.empty() && x.label == KIT_NAMES[i]) k = i;
-        k = k < 0 ? 0 : (k + (dd > 0 ? 1 : 7)) % 8;
-        x.label = KIT_NAMES[k], x.file.clear(), x.start = 0, x.end = -1, x.version++;
-      });
-    };
-    rows.push_back(kit);
-    if (!d.label.empty()) {
-      Row clr{"Clear the pad", "", 1};
-      clr.icon = "eraser";
-      clr.press = [&a, ti, pad] { a.edit([&](Project &q) { Pad &x = q.tracks[ti].pads[pad]; x = Pad(); x.version = 0; }); };
-      rows.push_back(clr);
+          items.push_back({KIT_NAMES[i], [&a, ti, pad, i] {
+                             a.edit([&](Project &q) { Pad &x = q.tracks[ti].pads[pad]; x.label = KIT_NAMES[i], x.file.clear(), x.start = 0, x.end = -1, x.version++; });
+                             a.audio.padDown(a.p.tracks[ti], pad), a.audio.padUp(a.p.tracks[ti], pad);
+                           }, "view-grid-outline"});
+        a.openMenu("Kit sound for " + padName(pad), items);
+      };
+      bar.btns.push_back(b);
+    }
+    rows.push_back(bar);
+    if (has) {
       rows.push_back({"Pad settings", "", 2});
       auto padSet = [&a, ti, pad](const char *key, std::function<void(Pad &, int)> fn) {
         return [&a, ti, pad, key, fn](int dd) { a.edit([&](Project &q) { fn(q.tracks[ti].pads[pad], dd); }, std::string(key) + std::to_string(pad)); };
@@ -370,16 +406,6 @@ std::vector<Row> soundRows(App &a) {
       Row tl{"Time lock (tune keeps length)", d.timeLock ? "On" : "Off", 3};
       tl.adjust = padSet("tl", [](Pad &x, int) { x.timeLock = !x.timeLock; });
       rows.push_back(tl);
-      Row gate{"Play while held (gate)", d.gate ? "On" : "Off", 3};
-      gate.adjust = padSet("gate", [](Pad &x, int) { x.gate = !x.gate; });
-      rows.push_back(gate);
-      Row rv{"Reverse", d.reverse ? "On" : "Off", 3};
-      rv.icon = "swap-horizontal";
-      rv.adjust = padSet("rev", [](Pad &x, int) { x.reverse = !x.reverse; });
-      rows.push_back(rv);
-      Row mono{"Choke (cuts other choke pads)", d.mono ? "On" : "Off", 3};
-      mono.adjust = padSet("mono", [](Pad &x, int) { x.mono = !x.mono; });
-      rows.push_back(mono);
       const SampleInfo info = a.audio.sampleInfo(t->slot, pad);
       if (info.frames > 0) {
         const double frames = (double)info.frames;
@@ -402,12 +428,6 @@ std::vector<Row> soundRows(App &a) {
           }, "end" + std::to_string(pad));
         };
         rows.push_back(en);
-        if (t->type == TrackType::Sampler) {
-          Row chop{"Chop editor…", "", 1};
-          chop.icon = "content-cut";
-          chop.press = [&a] { openChop(a); };
-          rows.push_back(chop);
-        }
       }
     }
     return rows;
@@ -547,6 +567,26 @@ std::vector<Row> soundRows(App &a) {
   Row oc{"Octave", "C" + std::to_string(k.octave)};
   oc.adjust = keySet("oct", [](Keys &x, int d) { x.octave = std::clamp(x.octave + (d > 0 ? 1 : -1), 0, 8); });
   rows.push_back(oc);
+  // The phone app's control-surface buttons: each jumps to its settings here, lit while on.
+  if (rows.size() > 1 && rows[1].kind == 4) {
+    auto find = [&](const std::string &label) {
+      for (int i = 2; i < (int)rows.size(); i++)
+        if (rows[i].label == label) return i;
+      return 2;
+    };
+    struct B { const char *label, *icon, *row; bool led; };
+    const B bs[5] = {{"SOUND", "waveform", t->type == TrackType::Synth ? "Preset" : "SoundFont file", false},
+                     {"SCALE", "stairs-up", "Scale", k.scale != 0},
+                     {"CHORD", "layers-triple-outline", "Chord", k.chord > 0},
+                     {"ARP", "chart-line-variant", "Arpeggiator", k.arp > 0},
+                     {"PROG", "view-column", "Progression (buttons 1-4)", k.prog > 0}};
+    for (auto &b : bs) {
+      RowBtn rb{b.label, b.icon, b.led};
+      const int to = find(b.row);
+      rb.press = [&a, to] { a.listSel[PSound] = to; };
+      rows[1].btns.push_back(rb);
+    }
+  }
   return rows;
 }
 

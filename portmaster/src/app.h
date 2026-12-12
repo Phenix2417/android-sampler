@@ -16,10 +16,18 @@ enum Btn { Up, Down, Left, Right, A, B, X, Y, L1, R1, L2, R2, Select, Start, L3,
 
 enum Page { PTracks, PRoll, PPads, PSound, PMixer, PSong, PProject, PAGE_COUNT };
 
+// A button in a button-bar row (the phone app's MPC-style buttons: an icon, a label, a light).
+struct RowBtn {
+  std::string label, icon;
+  bool led = false, off = false;
+  std::function<void()> press;
+};
+
 // A row in a list page (Song, Mixer, Sound, Project).
 struct Row {
   std::string label, value;
-  int kind = 0;  // 0 value (left/right), 1 action (A), 2 header, 3 toggle
+  int kind = 0;  // 0 value (left/right), 1 action (A), 2 header, 3 toggle, 4 button bar (btns)
+  std::vector<RowBtn> btns;
   std::function<void(int)> adjust;  // -1 / +1 (also big steps: -10 / +10 with L2 / R2)
   std::function<void()> press;
   std::function<void()> more;  // Y: options for this row
@@ -91,6 +99,7 @@ struct App {
   int rRowH = 26, rCols = 16;  // piano roll zoom: row height, steps across
   // List pages
   std::map<int, int> listSel, listScroll;
+  std::map<int, int> listBtn;  // the button picked in a button-bar row (per page)
   // Pads page
   int padBank = 0;
   int velIdx = 1;  // Pads: soft / medium / hard

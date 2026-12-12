@@ -446,6 +446,28 @@ void drawList(App &a, int pageId, const std::vector<Row> &rows, int x, int y, in
       continue;
     }
     const bool on = i == sel;
+    if (r.kind == 4) {  // BUTTON BAR: MPC-style buttons side by side, lit when on
+      const int n = std::max(1, (int)r.btns.size()), gap = 6;
+      const int bw = (w - 24 - gap * (n - 1)) / n;
+      int &bs = a.listBtn[pageId];
+      bs = std::clamp(bs, 0, n - 1);
+      for (int k = 0; k < (int)r.btns.size(); k++) {
+        const RowBtn &b = r.btns[k];
+        const int bx = x + 12 + k * (bw + gap), by = ry + 3, bh = rh - 6;
+        const bool pick = on && k == bs;
+        const Color body = b.led ? C::accent : C::raised;
+        gfx::round(bx, by + 3, bw, bh - 3, 7, b.led ? mix(C::accent, C::black, 0.35f) : C::line);  // its bottom edge
+        gfx::round(bx, by, bw, bh - 3, 7, body);
+        if (pick) gfx::roundFrame(bx - 2, by - 2, bw + 4, bh + 2, 9, C::head, 2);
+        const Color fg = b.off ? alpha(b.led ? C::white : C::text, 90) : b.led ? C::white : C::text;
+        gfx::icon(b.icon, bx + bw / 2, by + 15, 19, fg);
+        gfx::text(bx + bw / 2, by + 33, b.label, 11, fg, TCenter, true, bw - 6);
+        const int kk = k;
+        auto tap = [&a](int bt) { if (a.virtualButton) a.virtualButton(bt, true), a.virtualButton(bt, false); };
+        mouse::zone(bx, by, bw, bh, [&a, pageId, i, kk, tap](int) { a.listSel[pageId] = i; a.listBtn[pageId] = kk; tap(A); });
+      }
+      continue;
+    }
     // Mouse: a click selects the row; on the selected row it presses A (toggles flip at once).
     // Value rows: the left / right part of the value steps it down / up. The wheel moves.
     {
@@ -524,6 +546,17 @@ void inputList(App &a, int pageId, const std::vector<Row> &rows, Btn b) {
     }
   };
   const Row &r = rows[std::clamp(sel, 0, (int)rows.size() - 1)];
+  if (r.kind == 4 && !r.btns.empty()) {  // button bar: ← / → pick a button, A presses it
+    int &bs = a.listBtn[pageId];
+    const int n = (int)r.btns.size();
+    bs = std::clamp(bs, 0, n - 1);
+    if (b == Left) { bs = (bs + n - 1) % n; return; }
+    if (b == Right) { bs = (bs + 1) % n; return; }
+    if (b == A) {
+      if (!r.btns[bs].off && r.btns[bs].press) r.btns[bs].press();
+      return;
+    }
+  }
   switch (b) {
     case Up: move(-1); break;
     case Down: move(1); break;
