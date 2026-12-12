@@ -187,7 +187,9 @@ void inputRoll(App &a, Btn b);
 void rollKnobNames(bool shift, const char *out[8]);
 void rollKnob(App &a, int k, int delta, bool shift);      // the MPK's knobs on the piano roll
 void rollKnobValues(App &a, bool shift, std::string out[8]);  // what they show on the knob panel
-void cubexxPatchPrompt(App &a);  // CubeXX: offer to install / update the USB patch (at start)
+void cubexxPatchPrompt(App &a);  // CubeXX: offer the USB patch on the first start of a new build
+bool cubexxPatchNew(App &a);     // CubeXX: this package has a patch that isn't installed / is newer
+void cubexxPatchAsk(App &a, std::function<void()> then);  // ask to install / update it
 void drawPads(App &a, int x, int y, int w, int h);
 void openChop(App &a);
 void drawChop(App &a, int x, int y, int w, int h);

@@ -123,8 +123,14 @@ void pollUpdate(App &a) {
   } else if (result == 3) {
     a.upd.available = 0;
     a.upd.status = "Installed build " + std::to_string(a.upd.latest);
-    a.openMenu("Build " + std::to_string(a.upd.latest) + " installed", {{"Restart Groovebox now", [&a] { a.restart = true; a.quit = true; }, "restart"},
-                                                                         {"Later (next start)", [] {}, "close"}});
+    const int built = a.upd.latest;
+    auto restartMenu = [&a, built] {
+      a.openMenu("Build " + std::to_string(built) + " installed", {{"Restart Groovebox now", [&a] { a.restart = true; a.quit = true; }, "restart"},
+                                                                  {"Later (next start)", [] {}, "close"}});
+    };
+    // CubeXX: the update brought a new USB patch? Ask about it first (then the restart question).
+    if (cubexxPatchNew(a)) cubexxPatchAsk(a, restartMenu);
+    else restartMenu();
   } else if (result == 5) {
     a.upd.status = "Installing build " + std::to_string(a.upd.latest) + "…";
     a.say("Installing the update: Groovebox closes for a moment, then open it again");
