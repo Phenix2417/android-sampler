@@ -699,10 +699,7 @@ void inputSynthPage(App &a, Btn b, bool down) {
 }
 
 void fastSampler(App &a, Btn b) {
-  if (b == SLeft || b == SRight) return adjust(a, b == SRight ? 1 : -1, true);  // big - / +
-  a.velIdx = std::clamp(a.velIdx + (b == SUp ? 1 : -1), 0, 2);
-  static const char *v[3] = {"Soft", "Medium", "Hard"};
-  a.say(std::string("Velocity: ") + v[a.velIdx]);
+  if (b == SLeft || b == SRight) adjust(a, b == SRight ? 1 : -1, true);  // big - / + (up / down: nothing)
 }
 
 std::vector<std::pair<Btn, std::string>> synthHints(App &a) {
@@ -724,8 +721,8 @@ std::vector<std::pair<Btn, std::string>> samplerHints(App &a) {
   if (!a.smpStrip && a.smpRow == ROW_ADJ) a.smpRow = ROW_SLICE;
   if (!a.smpStrip && a.smpRow == ROW_TOOLS && a.smpCol <= 3) return {{Up, "Move"}, {L2, "-"}, {R2, "+"}, {SLeft, "Big - / +"}, {A, "Play"}};
   if (!a.smpStrip && a.smpRow < ROW_GRID) return {{Up, "Move"}, {A, "Press"}, {B, "Play"}, {X, "Chop"}, {Y, "Pad menu"}};
-  if (!a.smpStrip) return {{Up, "Move"}, {A, "Select + play"}, {SUp, "Velocity"}, {X, "Chop"}, {Y, "Pad menu"}};
+  if (!a.smpStrip) return {{Up, "Move"}, {A, "Select + play"}, {X, "Chop"}, {Y, "Pad menu"}};
   if (a.smpRow == ROW_ADJ) return {{Up, "Move"}, {Left, "- / +"}, {SLeft, "Big - / +"}, {A, "Play"}, {X, "Chop"}, {Y, "Pad menu"}};
-  if (a.smpRow >= ROW_GRID) return {{Up, "Move"}, {A, "Play pad"}, {L2, "-"}, {R2, "+"}, {SUp, "Velocity"}};
+  if (a.smpRow >= ROW_GRID) return {{Up, "Move"}, {A, "Play pad"}, {L2, "-"}, {R2, "+"}};
   return {{Up, "Move"}, {A, "Press"}, {B, "Play"}, {X, "Chop"}, {Y, "Pad menu"}};
 }
