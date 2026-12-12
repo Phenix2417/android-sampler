@@ -12,7 +12,7 @@
 
 // Buttons by position (SDL game controller names): A = bottom, B = right, X = left, Y = top.
 // SUp..SRight: the left stick (separate from the D-pad: fast moves).
-enum Btn { Up, Down, Left, Right, A, B, X, Y, L1, R1, L2, R2, Select, Start, L3, R3, Guide, SUp, SDown, SLeft, SRight, BTN_COUNT };
+enum Btn { Up, Down, Left, Right, A, B, X, Y, L1, R1, L2, R2, Select, Start, L3, R3, Guide, SUp, SDown, SLeft, SRight, RSLeft, RSRight, RSUp, RSDown, BTN_COUNT };  // RS: right stick (Pads page)
 
 enum Page { PTracks, PRoll, PPads, PSound, PMixer, PSong, PProject, PAGE_COUNT };
 
@@ -209,7 +209,7 @@ void chopJoin(App &a);
 void chopExtract(App &a);
 void chopErase(App &a);
 void chopPlay(App &a);
-void chopNudge(App &a, int dir, bool end);
+void chopNudge(App &a, int dir, bool end, bool fine = false);
 void chopInto(App &a, int type);
 bool chopCutAt(App &a, double frame);
 bool chopDeleteSlice(App &a, int pad);  // a slice of several: joins the one before (slice 1: the next)

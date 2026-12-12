@@ -85,7 +85,7 @@ std::string valueText(App &a) {
     const double f = a.smpParam == 0 ? d.start : (d.end < 0 ? (double)info.frames : d.end);
     std::snprintf(b, sizeof b, "%.0f ms", f * 1000.0 / info.sampleRate);
   } else if (a.smpParam == 2) std::snprintf(b, sizeof b, "%.0f%%", d.gain * 100);
-  else std::snprintf(b, sizeof b, "%+.0f st", d.pitch);
+  else std::snprintf(b, sizeof b, std::fabs(d.pitch - std::round(d.pitch)) > 0.01f ? "%+.1f st" : "%+.0f st", d.pitch);
   return b;
 }
 
@@ -243,6 +243,7 @@ int rowSize(App &a, int row) {
 // The pad under a grid cursor position: top row = highest pads (A13-A16 / A09-A16).
 int padAt(App &a, int row, int col) { return (gridRows(a) - 1 - (row - ROW_GRID)) * a.padCols + col; }
 int heldPad = -1;  // the pad A is holding down
+bool l2Combo = false;  // L2 was used with another button (so letting go of it does nothing else)
 
 // Live chop: where the pad that was hit is playing now (frames), -1 when it isn't.
 double livePos(App &a) {
@@ -507,7 +508,6 @@ void drawPadGrid(App &a, int x, int y, int w, int h, int cols) {
 void inputSampler(App &a, Btn b, bool down) {
   Track *t = a.cur();
   if (!t) return;
-  static bool l2Combo = false;  // L2 was used for L2 + X (so letting go of it does nothing else)
   if (!down) {  // let go of A: the held pad stops
     if (b == A && heldPad >= 0) a.audio.padUp(*t, heldPad), heldPad = -1;
     if (b == L2 && a.liveChop && !l2Combo) {  // live chop: undo the last cut (this slice joins the one before)
@@ -542,14 +542,11 @@ void inputSampler(App &a, Btn b, bool down) {
   switch (b) {
     case L2:
     case R2:
-      if (a.smpStrip) return adjust(a, b == R2 ? 1 : -1, false);
-      // CubeXX: L2 / R2 change the button the cursor is on (START, END, LEVEL, TUNE)
-      if (a.smpRow == ROW_TOOLS && a.smpCol <= 3) {
-        a.smpParam = a.smpCol;
-        return adjust(a, b == R2 ? 1 : -1, false);
-      }
-      if (b == R2) a.say("L2 / R2 change START, END, LEVEL or TUNE: move onto one");
-      return;  // L2 alone: nothing here (L2 + X deletes the pad)
+      if (a.smpStrip) return adjust(a, b == R2 ? 1 : -1, false);  // touch screens: the - / + strip's parameter
+      // CubeXX: L2 / R2 change nothing here: L2 is held with other buttons, START / END / LEVEL /
+      // TUNE are on the sticks
+      if (b == R2 && a.smpRow == ROW_TOOLS) a.say("Sticks: left / right START and END, up / down LEVEL and TUNE (hold L2: fine)");
+      return;
     case Up:
     case Down: {
       const int old = a.smpRow;
@@ -698,8 +695,30 @@ void inputSynthPage(App &a, Btn b, bool down) {
   a.degreeCursor = a.smpRow >= 2 ? (a.smpRow == 2 ? 4 : 0) + a.smpCol : -1;
 }
 
+// Left stick left / right: the START; right stick: the END. Holding L2: fine steps.
+// Left stick up / down: LEVEL; right stick up / down: TUNE.
 void fastSampler(App &a, Btn b) {
-  if (b == SLeft || b == SRight) adjust(a, b == SRight ? 1 : -1, true);  // big - / + (up / down: nothing)
+  const bool fine = a.held[L2];
+  if (fine) l2Combo = true;
+  if (b == SUp || b == SDown || b == RSUp || b == RSDown) {
+    Track *t = a.cur();
+    if (!t || !hasPads(t->type) || t->pads[a.pad()].label.empty()) return;
+    const int ti = a.track, pad = a.pad(), dir = b == SUp || b == RSUp ? 1 : -1;
+    if (b == SUp || b == SDown) {
+      a.smpParam = 2;
+      const float step = fine ? 0.01f : 0.05f;
+      a.edit([&](Project &q) { Pad &x = q.tracks[ti].pads[pad]; x.gain = std::clamp(std::round((x.gain + dir * step) * 100) / 100, 0.0f, 2.0f); }, "gain" + std::to_string(pad));
+    } else {
+      a.smpParam = 3;
+      const float step = fine ? 0.1f : 1.0f;
+      a.edit([&](Project &q) { Pad &x = q.tracks[ti].pads[pad]; x.pitch = std::clamp(std::round((x.pitch + dir * step) * 10) / 10, -36.0f, 36.0f); }, "tune" + std::to_string(pad));
+    }
+    return;
+  }
+  const bool end = b == RSLeft || b == RSRight;
+  if (!hasSample(a)) return a.say("Built-in kit sound: no start / end");
+  a.smpParam = end ? 1 : 0;  // its value shows on the info line
+  chopNudge(a, b == SRight || b == RSRight ? 1 : -1, end, fine);
 }
 
 std::vector<std::pair<Btn, std::string>> synthHints(App &a) {
@@ -715,13 +734,13 @@ std::vector<std::pair<Btn, std::string>> samplerHints(App &a) {
     const int pad = cursorPad(a);
     const Pad d = t ? t->pads[pad] : Pad();
     auto st = [](const char *n, bool on) { return std::string(n) + (on ? " (on)" : ""); };
-    return {{A, st("Loop", d.loop)}, {B, st("Reverse", d.reverse)}, {Y, st("Choke", d.mono)}, {X, "Delete " + padName(pad)}};
+    return {{A, st("Loop", d.loop)}, {B, st("Reverse", d.reverse)}, {Y, st("Choke", d.mono)}, {X, "Delete " + padName(pad)}, {SLeft, "Fine start"}, {RSLeft, "Fine end"}, {SUp, "Fine level"}, {RSUp, "Fine tune"}};
   }
   if (a.liveChop) return {{Up, "Move"}, {A, a.smpRow >= ROW_GRID ? "Hit pad" : "Press"}, {R2, "Cut slice"}, {L2, "Undo cut"}, {X, "Chop off"}, {Y, "Pad menu"}};
   if (!a.smpStrip && a.smpRow == ROW_ADJ) a.smpRow = ROW_SLICE;
-  if (!a.smpStrip && a.smpRow == ROW_TOOLS && a.smpCol <= 3) return {{Up, "Move"}, {L2, "-"}, {R2, "+"}, {SLeft, "Big - / +"}, {A, "Play"}};
+  if (!a.smpStrip && a.smpRow == ROW_TOOLS) return {{SLeft, "Start"}, {RSLeft, "End"}, {SUp, "Level"}, {RSUp, "Tune"}, {L2, "+ stick: fine"}, {A, "Play"}};
   if (!a.smpStrip && a.smpRow < ROW_GRID) return {{Up, "Move"}, {A, "Press"}, {B, "Play"}, {X, "Chop"}, {Y, "Pad menu"}};
-  if (!a.smpStrip) return {{Up, "Move"}, {A, "Select + play"}, {X, "Chop"}, {Y, "Pad menu"}};
+  if (!a.smpStrip) return {{A, "Play"}, {X, "Chop"}, {Y, "Pad menu"}, {SLeft, "Start"}, {RSLeft, "End"}};
   if (a.smpRow == ROW_ADJ) return {{Up, "Move"}, {Left, "- / +"}, {SLeft, "Big - / +"}, {A, "Play"}, {X, "Chop"}, {Y, "Pad menu"}};
   if (a.smpRow >= ROW_GRID) return {{Up, "Move"}, {A, "Play pad"}, {L2, "-"}, {R2, "+"}};
   return {{Up, "Move"}, {A, "Press"}, {B, "Play"}, {X, "Chop"}, {Y, "Pad menu"}};

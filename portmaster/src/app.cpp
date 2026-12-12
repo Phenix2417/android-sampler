@@ -594,7 +594,7 @@ int buttonWidth(Btn b, int s) {
   static const char *names[] = {"", "", "", "", "", "", "", "", "L1", "R1", "L2", "R2", "SEL", "START", "L3", "R3", "MENU"};
   if (b <= Y) return s;
   if (b == L3 || b == R3) return s + 6;
-  if (b >= SUp && b <= SRight) return s;  // the arrows are inside the stick
+  if (b >= SUp && b <= RSDown) return s;  // the arrows are inside the stick
   return gfx::textWidth(names[b], s / 2, true) + 12;
 }
 
@@ -624,15 +624,15 @@ void drawButton(Btn b, int cx, int cy, int s, Color) {
       gfx::text(cx, cy + 1, letters[b - A], s * 3 / 5, white, TCenter, true);
       return;
     }
-    case SUp: case SDown: case SLeft: case SRight: case L3: case R3: {
-      const bool press = b == L3 || b == R3, horiz = b == SLeft || b == SRight;
+    case SUp: case SDown: case SLeft: case SRight: case RSLeft: case RSRight: case RSUp: case RSDown: case L3: case R3: {
+      const bool press = b == L3 || b == R3, horiz = b == SLeft || b == SRight || b == RSLeft || b == RSRight;
       const int w = buttonWidth(b, s), ccx = cx - w / 2 + (press ? 3 : 0) + r;
       buttonBody(ccx - r, cy - r, s, s, r);
       // Stick press: "L3" / "R3" in the circle; stick moves: "L" with arrows on the rim, inside
       // the circle (visible on both themes): up / down or left / right.
       if (press) gfx::text(ccx, cy + 1, b == R3 ? "R3" : "L3", s * 2 / 5, white, TCenter, true);
       else {
-        gfx::text(ccx, cy + 1, "L", s * 2 / 5, white, TCenter, true);
+        gfx::text(ccx, cy + 1, b >= RSLeft && b <= RSDown ? "R" : "L", s * 2 / 5, white, TCenter, true);
         const float in = r - s * 0.16f, t = std::max(2.5f, s * 0.13f);
         if (!horiz) whiteTri(ccx, cy - in, 0, -1, t), whiteTri(ccx, cy + in, 0, 1, t);
         else whiteTri(ccx - in, cy, -1, 0, t), whiteTri(ccx + in, cy, 1, 0, t);

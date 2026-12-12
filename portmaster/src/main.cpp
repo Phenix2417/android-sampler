@@ -744,6 +744,10 @@ static void press(Btn b) {
   if (b == L3) return a.toggleRecord();
   if (b == R3) return a.tapTempo();
   if (b >= SUp && b <= SRight) return fast(a, b);
+  if (b >= RSLeft && b <= RSDown) {
+    if (a.page == PPads && a.cur() && hasPads(a.cur()->type)) fastSampler(a, b);
+    return;
+  }
   if (b == L1 || b == R1) {
     goPage(nextPage(a.page, b == R1 ? 1 : -1));
     return;
@@ -839,7 +843,7 @@ static void setButton(Btn b, bool down) {
 static void repeatButtons() {
   App &a = app;
   const unsigned now = SDL_GetTicks();
-  for (Btn b : {Up, Down, Left, Right, L2, R2, SUp, SDown, SLeft, SRight}) {
+  for (Btn b : {Up, Down, Left, Right, L2, R2, SUp, SDown, SLeft, SRight, RSLeft, RSRight, RSUp, RSDown}) {
     if (!a.held[b] || now - downAt[b] < 320) continue;
     if (now - lastRepeat[b] >= 55) {
       lastRepeat[b] = now;
@@ -892,7 +896,7 @@ static Btn fromKey(SDL_Keycode k) {
 }
 
 // Analog stick as a D-pad, analog triggers as L2 / R2.
-static bool axisDir[6];
+static bool axisDir[10];
 static float rsx = 0, rsy = 0;
 static void axis(int which, int value) {
   auto set = [](int i, Btn b, bool on) {
@@ -904,14 +908,27 @@ static void axis(int which, int value) {
   else if (which == SDL_CONTROLLER_AXIS_LEFTY) set(2, SUp, value < -20000), set(3, SDown, value > 20000);
   else if (which == SDL_CONTROLLER_AXIS_RIGHTX || which == SDL_CONTROLLER_AXIS_RIGHTY) {
     (which == SDL_CONTROLLER_AXIS_RIGHTX ? rsx : rsy) = std::clamp(value / 32767.0f, -1.0f, 1.0f);
-    if (app.menu.empty() && !app.browsing && !app.cloud.open) app.sweep(rsx, rsy);
+    // Pads page, drum / sampler track: right stick left / right moves the END, up / down the TUNE (no filter sweep)
+    const Track *t = app.cur();
+    const bool endStick = app.page == PPads && t && hasPads(t->type) && app.menu.empty() && !app.browsing && !app.cloud.open;
+    if (endStick) {
+      app.sweep(0, 0);
+      if (which == SDL_CONTROLLER_AXIS_RIGHTX) set(6, RSLeft, value < -20000), set(7, RSRight, value > 20000);
+      else set(8, RSUp, value < -20000), set(9, RSDown, value > 20000);
+    } else {
+      if (axisDir[6]) set(6, RSLeft, false);
+      if (axisDir[7]) set(7, RSRight, false);
+      if (axisDir[8]) set(8, RSUp, false);
+      if (axisDir[9]) set(9, RSDown, false);
+      if (app.menu.empty() && !app.browsing && !app.cloud.open) app.sweep(rsx, rsy);
+    }
   }
   else if (which == SDL_CONTROLLER_AXIS_TRIGGERLEFT) set(4, L2, value > 16000);
   else if (which == SDL_CONTROLLER_AXIS_TRIGGERRIGHT) set(5, R2, value > 16000);
 }
 
 static Btn byName(const std::string &s) {
-  static const char *n[] = {"up", "down", "left", "right", "a", "b", "x", "y", "l1", "r1", "l2", "r2", "select", "start", "l3", "r3", "menu", "lsup", "lsdown", "lsleft", "lsright"};
+  static const char *n[] = {"up", "down", "left", "right", "a", "b", "x", "y", "l1", "r1", "l2", "r2", "select", "start", "l3", "r3", "menu", "lsup", "lsdown", "lsleft", "lsright", "rsleft", "rsright", "rsup", "rsdown"};
   for (int i = 0; i < BTN_COUNT; i++)
     if (s == n[i]) return (Btn)i;
   return BTN_COUNT;

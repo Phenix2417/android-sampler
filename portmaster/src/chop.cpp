@@ -210,12 +210,12 @@ void reverseSlice(App &a) {
 
 // The selected slice's start moves (slice 1: the sample's Start); the end of the last slice is
 // its End. Steps are a 200th of the view.
-void nudge(App &a, int dir, bool end) {
+void nudge(App &a, int dir, bool end, bool fine = false) {
   Run r = findRun(a);
   if (r.n == 0) return;
   const int k = std::clamp(a.chopSel, 0, r.n - 1);
   const double view = a.chopZoom ? std::max(1.0, (k + 1 < r.n ? r.marks[k + 1] : r.end) - r.marks[k]) : r.frames;
-  const double step = std::max(16.0, view / 200) * dir;
+  const double step = (fine ? std::max(2.0, view / 4000) : std::max(16.0, view / 200)) * dir;
   auto m = r.marks;
   double e = r.end;
   if (end) {
@@ -256,7 +256,7 @@ void chopJoin(App &a) {
 void chopExtract(App &a) { selectFromPad(a); extract(a); }
 void chopErase(App &a) { selectFromPad(a); erase(a); padFromSel(a); }
 void chopPlay(App &a) { selectFromPad(a); playSlice(a, a.chopSel); }
-void chopNudge(App &a, int dir, bool end) { selectFromPad(a); nudge(a, dir, end); }
+void chopNudge(App &a, int dir, bool end, bool fine) { selectFromPad(a); nudge(a, dir, end, fine); }
 void chopInto(App &a, int type) { chopBy(a, type); }
 
 void openChop(App &a) {
