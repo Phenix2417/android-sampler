@@ -114,7 +114,7 @@ std::vector<SBtn> toolRow(App &a) {
   static const char *IC[4] = {"arrow-right", "arrow-left", "volume-high", "arrow-up-down"};
   static const char *LB[4] = {"START", "END", "LEVEL", "TUNE"};
   for (int i = 0; i < 4; i++) {
-    SBtn b{IC[i], LB[i], a.smpStrip && a.smpParam == i, i <= 1 && !has, true, i == 0 ? 'S' : i == 1 ? 'E' : i == 3 ? 'N' : 0};
+    SBtn b{IC[i], LB[i], a.smpStrip && a.smpParam == i, i <= 1 && !has, true, (char)(i == 0 ? 'S' : i == 1 ? 'E' : i == 3 ? 'N' : 0)};
     b.press = [&a, i] { a.smpParam = i; };
     r.push_back(b);
   }
