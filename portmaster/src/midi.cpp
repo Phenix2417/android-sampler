@@ -191,6 +191,9 @@ int inputPorts(int card, int dev) {
 void loop() {
   std::vector<Port> ports;
   std::vector<Out> outs;
+  // Midiplus Tiny+: the pads flash with the pattern (note on / off on channel 10, as its pads send).
+  struct TinyOut { int fd; std::string path; int sent[16]; };
+  std::vector<TinyOut> tinyOuts;
   unsigned lastScan = 0;
   while (running) {
     const unsigned now = SDL_GetTicks();
@@ -220,6 +223,15 @@ void loop() {
             opened++;
           }
           if (!opened) continue;
+          if (!env && profileFor(nm) == PROFILE_TINY) {
+            const int ofd = open(path.c_str(), O_WRONLY | O_NONBLOCK);
+            if (ofd >= 0) {
+              TinyOut t{ofd, path, {}};
+              std::fill(t.sent, t.sent + 16, -1);
+              tinyOuts.push_back(t);
+              std::fprintf(stderr, "[midi] Tiny+ pad lights on %s\n", nm.c_str());
+            }
+          }
           if (!env && nm.find("MPK") != std::string::npos) {
             Out o;
             o.fd = openDawOut(card, dev);
@@ -248,6 +260,11 @@ void loop() {
         p.profile = profileFor(d.name);
         ports.push_back(p);
       }
+      if (profileFor(d.name) == PROFILE_TINY) {
+        TinyOut t{-1000 - d.id, path, {}};
+        std::fill(t.sent, t.sent + 16, -1);
+        tinyOuts.push_back(t);
+      }
       if (d.name.find("MPK") != std::string::npos) {
         Out o;
         o.fd = -1000 - d.id;
@@ -275,6 +292,9 @@ void loop() {
           names.erase(path);
           for (auto o = outs.begin(); o != outs.end();)
             if (o->path == path) close(o->fd), o = outs.erase(o);
+            else ++o;
+          for (auto o = tinyOuts.begin(); o != tinyOuts.end();)
+            if (o->path == path) { if (o->fd >= 0) close(o->fd); o = tinyOuts.erase(o); }
             else ++o;
         }
         continue;
@@ -414,6 +434,15 @@ void loop() {
           put(o.fd, {(unsigned char)(0x90 | ((want[i] >> 8) & 0x0F)), (unsigned char)(36 + i), (unsigned char)(want[i] & 0x7F)});
         }
       }
+      // Tiny+: a pad lights while its sound plays (full brightness in the MPK's terms).
+      for (TinyOut &o : tinyOuts)
+        for (int i = 0; i < 16; i++) {
+          const int on = (want[i] >> 8) >= 6 ? 1 : 0;
+          if (o.sent[i] == on) continue;
+          o.sent[i] = on;
+          if (on) put(o.fd, {0x99, (unsigned char)(36 + i), 0x7F});
+          else put(o.fd, {0x89, (unsigned char)(36 + i), 0x00});
+        }
       if (std::any_of(outs.begin(), outs.end(), [](const Out &o) { return !o.ready; })) {
         std::lock_guard<std::mutex> l(mu);
         padsChanged = true;
@@ -435,7 +464,11 @@ void loop() {
     }
     if (!any) SDL_Delay(1);
   }
-  for (auto &o : outs) put(o.fd, akai(0x1C, {0x00})), padsGoodbye(o.fd), close(o.fd);  // screen back to its firmware
+  for (auto &o : outs) put(o.fd, akai(0x1C, {0x00})), padsGoodbye(o.fd), close(o.fd);
+  for (auto &o : tinyOuts) {
+    for (int i = 0; i < 16; i++) put(o.fd, {0x89, (unsigned char)(36 + i), 0x00});
+    if (o.fd >= 0) close(o.fd);
+  }  // screen back to its firmware
   for (auto &p : ports) close(p.fd);
 }
 }  // namespace
