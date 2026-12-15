@@ -7,6 +7,7 @@
 #include <unistd.h>
 
 #include <algorithm>
+#include <cctype>
 #include <atomic>
 #include <cerrno>
 #include <cstdlib>
@@ -162,11 +163,20 @@ struct Port {
   int fd;
   std::string path;
   int index = 0;  // port number on the device
+  int profile = 0;  // PROFILE_*: from the device's name
   int running = 0, need = 0, have = 0;
   int data[2] = {0, 0};
   std::vector<int> sysex;
   bool inSysex = false;
 };
+
+// The controller profile for a device name: its own knob / button mapping.
+int profileFor(std::string n) {
+  for (auto &c : n) c = (char)std::toupper((unsigned char)c);
+  if (n.find("MPK") != std::string::npos) return PROFILE_MPK;
+  if (n.find("TINY") != std::string::npos || n.find("MIDIPLUS") != std::string::npos) return PROFILE_TINY;
+  return PROFILE_GENERIC;
+}
 
 // How many input ports a raw MIDI device has (/proc/asound/cardN/midiD lists "Input 0", ...).
 int inputPorts(int card, int dev) {
@@ -198,17 +208,18 @@ void loop() {
           // Each open of the device gets its next free port (USB devices often have several:
           // the MPK mini IV sends its transport buttons on its second port).
           const int count = env ? 1 : inputPorts(card, dev);
+          const std::string nm = cardName(card);
           int opened = 0;
           for (int k = 0; k < count; k++) {
             const int fd = open(path.c_str(), O_RDONLY | O_NONBLOCK);
             if (fd < 0) break;
             Port p{fd, path};
             p.index = k;
+            p.profile = profileFor(nm);
             ports.push_back(p);
             opened++;
           }
           if (!opened) continue;
-          const std::string nm = cardName(card);
           if (!env && nm.find("MPK") != std::string::npos) {
             Out o;
             o.fd = openDawOut(card, dev);
@@ -234,6 +245,7 @@ void loop() {
       for (size_t k = 0; k < d.fds.size(); k++) {
         Port p{d.fds[k], path};
         p.index = (int)k;
+        p.profile = profileFor(d.name);
         ports.push_back(p);
       }
       if (d.name.find("MPK") != std::string::npos) {
@@ -283,7 +295,7 @@ void loop() {
           // MIDI Machine Control: F0 7F <id> 06 <command> F7 (1 stop, 2 play, 3 deferred play, 6 record).
           if (it->inSysex && it->sysex.size() >= 4 && it->sysex[0] == 0x7F && it->sysex[2] == 0x06) {
             std::lock_guard<std::mutex> l(mu);
-            queue.push_back({0xF0, it->sysex[3], 0, it->index});
+            queue.push_back({0xF0, it->sysex[3], 0, it->index, it->profile});
           }
           it->inSysex = false;
           continue;
@@ -305,7 +317,7 @@ void loop() {
         if (it->have == it->need) {
           it->have = 0;
           std::lock_guard<std::mutex> l(mu);
-          queue.push_back({it->running, it->data[0], it->need == 2 ? it->data[1] : 0, it->index});
+          queue.push_back({it->running, it->data[0], it->need == 2 ? it->data[1] : 0, it->index, it->profile});
         }
       }
       ++it;
@@ -1300,6 +1312,10 @@ void handleMidi(App &a, Midi &m) {
       } else if (e.d1 == 1) {
         // Mod wheel: 0 = off, up = low-pass closing.
         a.sweep(e.d2 < 3 ? 0.0f : -v, 0.0f);
+      } else if (e.profile == PROFILE_TINY && (e.d1 == 93 || e.d1 == 91 || e.d1 == 71 || e.d1 == 74)) {
+        // Midiplus Tiny+ (its factory CCs): K1-K4 = volume, pan, filter, resonance of the track.
+        const int k = e.d1 == 93 ? 0 : e.d1 == 91 ? 1 : e.d1 == 71 ? 2 : 3;
+        mixKnob(a, k, v, 0);
       } else if (e.d1 >= 70 && e.d1 <= 77) {
         knob(a, e.d1 - 70, e.d2 / 127.0f, 0);
       }
