@@ -115,7 +115,7 @@ void drawTracks(App &a, int x, int y, int w, int h) {
     const Color tc = hex(trackColor(r));
     const double part = partLength(*pat, t.id);
     if (dr.bar <= 0) {
-      gfx::round(x + 8, ry + 3, nameW - 4, rh - 6, 8, sel ? C::raised : C::panel);
+      gfx::card(x + 8, ry + 3, nameW - 4, rh - 6, 10, sel ? C::raised : C::panel);
       gfx::round(x + 8, ry + 3, 6, rh - 6, 3, tc);
       gfx::icon(typeIcon(t.type), x + 32, ry + rh / 2, 20, sel ? C::text : C::dim);
       gfx::text(x + 48, ry + rh / 2 - 8, t.name, 16, t.mute ? C::dim : C::text, TLeft, true, nameW - 60);
@@ -194,7 +194,7 @@ void drawTracks(App &a, int x, int y, int w, int h) {
           }
       Color bc = s >= partSteps ? C::bg : (i / 4) % 2 ? C::panel : mix(C::panel, C::raised, 0.5f);
       if (exp ? (showHead && int(std::fmod(off, part) / step) == s) : s == playStep) bc = mix(bc, C::head, 0.18f);
-      gfx::round(cx + 2, ry + 5, cw - 4, rh - 10, 5, bc);
+      gfx::card(cx + 2, ry + 5, cw - 4, rh - 10, 6, bc);
       if (any) {
         // Drum / sampler tracks: each sound in its pad's colour (as on the Pads page).
         const bool pads = hasPads(t.type);

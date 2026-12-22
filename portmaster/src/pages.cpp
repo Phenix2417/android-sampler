@@ -150,13 +150,17 @@ void drawMixerStrips(App &a, int x, int y, int w, int h) {
     const bool master = i == n - 1;
     const int sx = x + 10 + i * sw;
     const bool sel = !master && i == a.track;
-    gfx::round(sx + 3, y + 6, sw - 6, h - 12, 8, sel ? C::raised : C::panel);
+    gfx::shadow(sx + 3, y + 6, sw - 6, h - 12, 12, 3);
+    gfx::card(sx + 3, y + 6, sw - 6, h - 12, 12, sel ? C::raised : C::panel);
     const float vol = master ? (float)a.p.masterVolume : a.p.tracks[i].volume;
     const Color c = master ? C::text : hex(trackColor(i));
     const int fh = h - 64;
     gfx::round(sx + sw / 2 - 5, y + 16, 10, fh, 5, C::bg);
     const int vh = int(fh * vol);
-    gfx::round(sx + sw / 2 - 5, y + 16 + fh - vh, 10, vh, 5, master ? C::dim : (a.p.tracks[i].mute ? C::line : c));
+    {  // the level: a lit bar, brighter at its top
+      const Color lc = master ? C::dim : (a.p.tracks[i].mute ? C::line : c);
+      gfx::roundGrad(sx + sw / 2 - 5, y + 16 + fh - vh, 10, vh, 5, mix(lc, C::white, 0.25f), lc);
+    }
     gfx::text(sx + sw / 2, y + h - 34, master ? "Master" : a.p.tracks[i].name, 12, sel ? C::text : C::dim, TCenter, true, sw - 8);
     if (!master) {
       const auto &t = a.p.tracks[i];

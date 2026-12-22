@@ -52,7 +52,8 @@ void drawPads(App &a, int x, int y, int w, int h) {
       Color fill = d.label.empty() ? C::panel : C::isLight() ? mix(C::white, pc, 0.8f) : mix(C::raised, pc, 0.28f);
       if (lit) fill = d.label.empty() ? C::raised : pc;
       if (!inBank) fill = mix(fill, C::bg, 0.45f);
-      gfx::round(px, py, pw, ph, 12, fill);
+      if (lit && !d.label.empty()) gfx::glow(px, py, pw, ph, 12, alpha(pc, 200), 7);
+      gfx::card(px, py, pw, ph, 12, fill);
       // Mouse: press a pad to play it (its bank comes up).
       mouse::zone(px, py, pw, ph, [&a, row, col](int) { a.padBank = row / 2; inputPads(a, buttonOf(row % 2, col), true); },
                   [&a, row, col] { inputPads(a, buttonOf(row % 2, col), false); });
@@ -116,7 +117,8 @@ void drawPads(App &a, int x, int y, int w, int h) {
     bool lit = a.held[buttonOf(row, col)] || a.degreeLit[d];
     mouse::zone(bx, by, bw, bh, [&a, row, col](int) { inputPads(a, buttonOf(row, col), true); },
                 [&a, row, col] { inputPads(a, buttonOf(row, col), false); });
-    gfx::round(bx, by, bw, bh, 12, lit ? tc : mix(C::raised, tc, 0.18f));
+    if (lit) gfx::glow(bx, by, bw, bh, 12, alpha(tc, 200), 7);
+    gfx::card(bx, by, bw, bh, 12, lit ? tc : mix(C::raised, tc, 0.18f));
     if (mouse::over(bx, by, bw, bh) && !lit) gfx::roundFrame(bx, by, bw, bh, 12, tc, 2);
     static const char *roman[8] = {"I", "II", "III", "IV", "V", "VI", "VII", "I"};
     const std::string rn = degreeRoman(*t, d);

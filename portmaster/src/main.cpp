@@ -75,30 +75,53 @@ static void drawTop(int W) {
     if (n) app.selectTrack(((app.track + d) % n + n) % n);
   };
   if (a.cur()) mouse::zone(W - 186, 12, 174, 32, [stepTrack](int) { stepTrack(1); }, {}, [stepTrack](int d) { stepTrack(-d); });
-  gfx::rect(0, 0, W, 56, C::panel);
+  // A soft gradient bar (lighter at the top), a hairline under it.
+  gfx::roundGrad(0, 0, W, 56, 0, mix(C::bar, C::white, 0.05f), C::bar);
+  gfx::rect(0, 55, W, 1, mix(C::bar, C::black, 0.4f));
+  const Color pill = mix(C::bar, C::white, 0.09f);
   const bool rec = a.audio.recording(), play = a.audio.playing();
   // Armed: solid red. Recording (and the count-in): blinking red, as on the MPK's REC button.
   const bool recording = rec || a.countLeft > 0, armed = a.recArmed && !recording;
   const bool blink = (SDL_GetTicks() / 400) % 2 == 0;
   const bool red = armed || (recording && blink);
-  const Color bg = red ? C::rec : recording ? C::raised : play ? C::good : C::raised;
-  gfx::round(12, 10, 44, 36, 10, bg);
-  gfx::icon(recording || armed ? "record" : play ? "play" : "stop", 34, 28, 24, red || (play && !recording) ? C::black : C::rec);
-  gfx::text(70, 28, formatPosition(a.audio.position()), 24, C::text, TLeft, true);
-  gfx::text(206, 28, std::to_string((int)std::round(a.p.bpm)), 22, C::text, TLeft, true);
-  gfx::text(206 + gfx::textWidth(std::to_string((int)std::round(a.p.bpm)), 22, true) + 6, 30, "BPM", 13, C::dim, TLeft, true);
-  gfx::round(300, 14, 62, 28, 8, a.p.songMode ? C::accentDim : C::raised);
-  gfx::text(331, 28, a.p.songMode ? "SONG" : "PAT", 14, a.p.songMode ? C::accent : C::text, TCenter, true);
-  if (a.p.metronome) gfx::icon("metronome", 382, 28, 22, C::text);
-  gfx::text(404, 28, a.pat() ? a.pat()->name : "", 17, C::text, TLeft, true, 140);
+  // Transport: a lit button (green playing, red recording) with a halo.
+  const Color lit = red ? C::rec : play && !recording ? C::good : Color{0, 0, 0, 0};
+  if (lit.a) {
+    gfx::glow(12, 10, 44, 36, 12, lit, 7);
+    gfx::roundGrad(12, 10, 44, 36, 12, mix(lit, C::white, 0.18f), mix(lit, C::black, 0.12f));
+  } else {
+    gfx::roundGrad(12, 10, 44, 36, 12, mix(pill, C::white, 0.06f), pill);
+    gfx::roundFrame(12, 10, 44, 36, 12, mix(pill, C::white, 0.08f), 1);
+  }
+  gfx::icon(recording || armed ? "record" : play ? "play" : "stop", 34, 28, 24, lit.a ? C::black : C::rec);
+  // Position: big, in the accent colour while it runs.
+  gfx::text(70, 28, formatPosition(a.audio.position()), 24, play ? C::accent : C::barText, TLeft, true);
+  // Tempo and PAT / SONG: two quiet pills.
+  {
+    const std::string b = std::to_string((int)std::round(a.p.bpm));
+    const int bw = gfx::textWidth(b, 20, true) + 46;
+    gfx::round(198, 12, bw, 32, 10, pill);
+    gfx::text(208, 28, b, 20, C::barText, TLeft, true);
+    gfx::text(208 + gfx::textWidth(b, 20, true) + 5, 29, "BPM", 11, C::barDim, TLeft, true);
+  }
+  if (a.p.songMode) gfx::roundGrad(300, 14, 62, 28, 9, mix(C::accent, C::white, 0.15f), C::accent);
+  else gfx::round(300, 14, 62, 28, 9, pill);
+  gfx::text(331, 28, a.p.songMode ? "SONG" : "PAT", 13, a.p.songMode ? C::white : C::barDim, TCenter, true);
+  if (a.p.metronome) gfx::icon("metronome", 382, 28, 22, C::barText);
+  {  // the pattern's name, where there is room before the track chip
+    const int room = W - (a.upd.available ? 236 : 194) - 404;
+    if (room >= 60) gfx::text(404, 28, a.pat() ? a.pat()->name : "", 16, C::barDim, TLeft, true, std::min(140, room));
+  }
   if (a.upd.available) {
     gfx::round(W - 232, 12, 38, 32, 9, C::accentDim);
     gfx::icon("download", W - 213, 28, 20, C::accent);
   }
-  if (Track *t = a.cur()) {
-    gfx::round(W - 186, 12, 174, 32, 9, C::raised);
-    gfx::round(W - 180, 20, 8, 16, 3, hex(trackColor(a.track)));
-    gfx::text(W - 164, 28, t->name, 16, C::text, TLeft, true, 148);
+  if (Track *t = a.cur()) {  // the track: a chip tinted with its colour
+    const Color tc = hex(trackColor(a.track));
+    gfx::roundGrad(W - 186, 12, 174, 32, 10, mix(pill, tc, 0.16f), mix(pill, tc, 0.05f));
+    gfx::roundFrame(W - 186, 12, 174, 32, 10, alpha(tc, 90), 1);
+    gfx::round(W - 177, 22, 12, 12, 6, tc);
+    gfx::text(W - 158, 28, t->name, 16, C::barText, TLeft, true, 140);
   }
 }
 
@@ -109,7 +132,7 @@ static void drawTabs(int W) {
   // Big, easy to read tabs: the page you're on is a filled pill in the accent colour.
   const int y = 56, h = TAB_H;
   gfx::rect(0, y, W, h, C::bg);
-  gfx::rect(0, y + h - 1, W, 1, C::line);
+  gfx::rect(0, y + h - 1, W, 1, mix(C::bg, C::line, 0.7f));
   drawButton(L1, 24, y + h / 2, 30, C::dim);
   drawButton(R1, W - 24, y + h / 2, 30, C::dim);
   mouse::zone(0, y, 48, h, [](int) { goPage(nextPage(app.page, -1)); });
@@ -122,11 +145,14 @@ static void drawTabs(int W) {
     const int tx = 48 + slot++ * tw;
     const bool on = i == a.page;
     mouse::zone(tx, y, tw, h, [i](int) { goPage(i); }, {}, [](int d) { goPage(nextPage(app.page, -d)); });
-    if (!on && mouse::over(tx, y, tw, h)) gfx::round(tx + 3, y + 5, tw - 6, h - 10, 12, mix(C::bg, C::line, 0.5f));
-    if (on) gfx::round(tx + 3, y + 5, tw - 6, h - 10, 12, mix(C::bg, C::accent, C::isLight() ? 0.18f : 0.3f));
-    if (on) gfx::rect(tx + 14, y + h - 6, tw - 28, 3, C::accent);
-    gfx::icon(PAGE_ICONS[i], tx + tw / 2, y + 22, 26, on ? C::accent : C::dim);
-    gfx::text(tx + tw / 2, y + 47, PAGE_NAMES[i], 14, on ? C::text : C::dim, TCenter, true, tw - 4);
+    if (!on && mouse::over(tx, y, tw, h)) gfx::round(tx + 4, y + 6, tw - 8, h - 12, 14, mix(C::bg, C::line, 0.5f));
+    if (on) {  // the page you're on: a glowing accent pill
+      gfx::glow(tx + 4, y + 6, tw - 8, h - 12, 14, alpha(C::accent, C::isLight() ? 140 : 200), 6);
+      gfx::roundGrad(tx + 4, y + 6, tw - 8, h - 12, 14, mix(C::accent, C::white, 0.16f), mix(C::accent, C::black, 0.12f));
+      gfx::rect(tx + 18, y + 7, tw - 36, 1, alpha(C::white, 90));  // a glint on its top edge
+    }
+    gfx::icon(PAGE_ICONS[i], tx + tw / 2, y + 22, 26, on ? C::white : C::dim);
+    gfx::text(tx + tw / 2, y + 47, PAGE_NAMES[i], 14, on ? C::white : C::dim, TCenter, true, tw - 4);
   }
 }
 
@@ -430,7 +456,8 @@ static int drawStatus(int W, int y) {
 
 static void drawHints(int W, int H) {
   const int y = H - 40;
-  gfx::rect(0, y, W, 40, C::panel);
+  gfx::roundGrad(0, y, W, 40, 0, C::panel, mix(C::panel, C::bg, 0.5f));
+  gfx::rect(0, y, W, 1, C::isLight() ? C::line : mix(C::panel, C::white, 0.07f));
   const int right = drawStatus(W, y);
   int x = 14;
   for (auto &h : hints()) {

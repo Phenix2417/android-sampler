@@ -441,8 +441,9 @@ void drawList(App &a, int pageId, const std::vector<Row> &rows, int x, int y, in
   for (int i = scroll; i < (int)rows.size() && (i - scroll) * rh < h; i++) {
     const Row &r = rows[i];
     const int ry = y + (i - scroll) * rh;
-    if (r.kind == 2) {
-      gfx::text(x + 20, ry + rh - 16, r.label, 15, C::dim, TLeft, true);
+    if (r.kind == 2) {  // section header: small caps style, with an accent tick
+      gfx::round(x + 20, ry + rh - 23, 3, 14, 1, C::accent);
+      gfx::text(x + 30, ry + rh - 16, r.label, 14, C::dim, TLeft, true);
       continue;
     }
     const bool on = i == sel;
@@ -489,8 +490,17 @@ void drawList(App &a, int pageId, const std::vector<Row> &rows, int x, int y, in
       }
     }
     const bool hover = !on && mouse::over(x + 12, ry + 4, w - 24, rh - 8);
-    gfx::round(x + 12, ry + 4, w - 24, rh - 8, 10, on ? C::raised : hover ? mix(C::panel, C::raised, 0.6f) : C::panel);
-    if (on) gfx::roundFrame(x + 12, ry + 4, w - 24, rh - 8, 10, C::accent, 2);
+    // A card: soft shadow, gentle top-lit shading, a hairline highlight. Selected: lifted,
+    // with a glowing accent edge and an accent bar on the left.
+    {
+      const int cx = x + 12, cy = ry + 4, cw = w - 24, ch = rh - 8;
+      const Color base = on ? C::raised : hover ? mix(C::panel, C::raised, 0.6f) : C::panel;
+      gfx::shadow(cx, cy, cw, ch, 12, on ? 5 : 3);
+      if (on) gfx::glow(cx, cy, cw, ch, 12, alpha(C::accent, 170), 5);
+      gfx::roundGrad(cx, cy, cw, ch, 12, mix(base, C::white, C::isLight() ? 0.0f : 0.045f), base);
+      gfx::roundFrame(cx, cy, cw, ch, 12, on ? alpha(C::accent, 230) : C::isLight() ? C::line : mix(base, C::white, 0.06f), on ? 2 : 1);
+      if (on) gfx::round(cx + 5, cy + 10, 4, ch - 20, 2, C::accent);
+    }
     int lx = x + 28;
     if (r.swatch.a) {
       gfx::round(lx, ry + 18, 16, 16, 4, r.swatch);
@@ -506,7 +516,11 @@ void drawList(App &a, int pageId, const std::vector<Row> &rows, int x, int y, in
     const int vx = x + w - 30;
     if (r.kind == 3) {
       const bool v = r.value == "On" && !r.off;
-      gfx::round(vx - 52, ry + 15, 52, 22, 11, v ? (r.tint.a ? r.tint : C::accent) : C::line);
+      const Color tc = r.tint.a ? r.tint : C::accent;
+      if (v) gfx::glow(vx - 52, ry + 15, 52, 22, 11, alpha(tc, 160), 4);
+      if (v) gfx::roundGrad(vx - 52, ry + 15, 52, 22, 11, mix(tc, C::white, 0.15f), tc);
+      else gfx::round(vx - 52, ry + 15, 52, 22, 11, C::line);
+      gfx::shadow(v ? vx - 22 : vx - 50, ry + 17, 18, 18, 9, 2);
       gfx::round(v ? vx - 22 : vx - 50, ry + 17, 18, 18, 9, r.off ? C::panel : C::white);
     } else if (r.kind == 0) {
       if (on && !r.off) {

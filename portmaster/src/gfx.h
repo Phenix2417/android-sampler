@@ -12,6 +12,8 @@ Color alpha(Color c, Uint8 a);
 namespace C {
 extern Color bg, panel, raised, line, text, dim, accent, accentDim, rec, good, white, black, keyWhite, keyBlack;
 extern Color head;  // the playhead / markers: white on dark, near-black on light
+extern Color bar, barText, barDim;  // the top bar (an LCD in the Hardware look)
+int styleId();
 void setLight(bool light);  // light or dark theme
 bool isLight();
 }
@@ -26,6 +28,11 @@ void rect(int x, int y, int w, int h, Color c);
 void frame(int x, int y, int w, int h, Color c, int t = 1);
 void round(int x, int y, int w, int h, int r, Color c);
 void roundFrame(int x, int y, int w, int h, int r, Color c, int t = 2);
+void roundGrad(int x, int y, int w, int h, int r, Color top, Color bottom);
+void glow(int x, int y, int w, int h, int r, Color c, int spread = 6);
+void shadow(int x, int y, int w, int h, int r, int depth = 4);
+// A surface: lit from above (lighter top), a hairline catch-light on its top edge.
+void card(int x, int y, int w, int h, int r, Color c);
 void line(int x1, int y1, int x2, int y2, Color c);
 // Draws text; returns its width. size in px; bold uses Inter Bold.
 int text(int x, int y, const std::string &s, int size, Color c, Align a = TLeft, bool bold = false, int maxW = 0);

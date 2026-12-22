@@ -23,21 +23,59 @@ Color mix(Color a, Color b, float t) {
 Color alpha(Color c, Uint8 a) { return {c.r, c.g, c.b, a}; }
 
 namespace C {
-Color bg = hex("#121214"), panel = hex("#1c1c21"), raised = hex("#2a2a31"), line = hex("#34343c"), text = hex("#f2f2f5"),
-      dim = hex("#8b8b96"), accent = hex("#ff5c33"), accentDim = hex("#5a2a1e"), rec = hex("#ff3b30"), good = hex("#4cd964"),
+Color bg = hex("#0d0e12"), panel = hex("#17191f"), raised = hex("#23262e"), line = hex("#2f323b"), text = hex("#f4f5f8"),
+      dim = hex("#8a8f9c"), accent = hex("#ff6a3d"), accentDim = hex("#4a2418"), rec = hex("#ff3b30"), good = hex("#4cd964"),
       white = hex("#ffffff"), black = hex("#000000"), keyWhite = hex("#e9e9ee"), keyBlack = hex("#1e1e23");
 Color head = hex("#ffffff");
+Color bar = hex("#17191f"), barText = hex("#f4f5f8"), barDim = hex("#8a8f9c");
 static bool light = false;
+static int style = -1;  // a signature look (GB_STYLE), instead of following dark / light
 bool isLight() { return light; }
+int styleId() { return style; }
+static void applyStyle(int s) {
+  style = s;
+  switch (s) {
+    case 1:  // MIDNIGHT: deep indigo, electric magenta accent, cyan for "good"
+      light = false;
+      bg = hex("#0f1024"), panel = hex("#181a38"), raised = hex("#242752"), line = hex("#323670"), text = hex("#eef0ff");
+      dim = hex("#8d92c4"), accent = hex("#ff3d9a"), accentDim = hex("#4a1638"), good = hex("#35e0d0"), rec = hex("#ff4d5e");
+      keyWhite = hex("#e6e8ff"), keyBlack = hex("#14152c"), head = hex("#ffffff");
+      bar = hex("#0b0c1c"), barText = hex("#eef0ff"), barDim = hex("#7d83bd");
+      break;
+    case 2:  // HARDWARE: warm grey device body, ink text, signal orange, a black LCD bar
+      light = true;
+      bg = hex("#d8d4cc"), panel = hex("#e9e5dd"), raised = hex("#f6f3ec"), line = hex("#bfb9ae"), text = hex("#1b1a18");
+      dim = hex("#6f6a61"), accent = hex("#ff5a1f"), accentDim = hex("#f6c9b3"), good = hex("#1f9d6b"), rec = hex("#e8321e");
+      keyWhite = hex("#fbfaf6"), keyBlack = hex("#26241f"), head = hex("#1b1a18");
+      bar = hex("#1a1916"), barText = hex("#ffb347"), barDim = hex("#8a7a5c");
+      break;
+    case 3:  // ANALOG: espresso wood, cream text, brass accent
+      light = false;
+      bg = hex("#17110d"), panel = hex("#241b15"), raised = hex("#32261d"), line = hex("#46362a"), text = hex("#f4e7d2");
+      dim = hex("#a8937a"), accent = hex("#e8a33d"), accentDim = hex("#4a3215"), good = hex("#9cc26b"), rec = hex("#e0533d");
+      keyWhite = hex("#f4e7d2"), keyBlack = hex("#1d1510"), head = hex("#f4e7d2");
+      bar = hex("#100b08"), barText = hex("#f4e7d2"), barDim = hex("#a8937a");
+      break;
+  }
+}
 void setLight(bool on) {
+  if (style < 0) {
+    // The Hardware look is Groovebox's own (GB_STYLE=0 brings back dark / light, 1 / 3 others).
+    const char *s = std::getenv("GB_STYLE");
+    applyStyle(s ? std::atoi(s) : 2);
+    if (style > 0) return;
+    style = 0;
+  }
+  if (style > 0) return;  // a signature look stays as it is
   if (on == light) return;
   light = on;
+  bar = on ? hex("#ffffff") : hex("#17191f"), barText = on ? hex("#14161b") : hex("#f4f5f8"), barDim = on ? hex("#6b7180") : hex("#8a8f9c");
   if (on) {
-    bg = hex("#f4f4f7"), panel = hex("#ffffff"), raised = hex("#e7e7ec"), line = hex("#d3d3da"), text = hex("#16161a");
-    dim = hex("#6e6e78"), accentDim = hex("#ffd9cf"), keyWhite = hex("#ffffff"), keyBlack = hex("#2a2a31"), head = hex("#16161a");
+    bg = hex("#eef0f4"), panel = hex("#ffffff"), raised = hex("#e6e9ef"), line = hex("#d5d9e1"), text = hex("#14161b");
+    dim = hex("#6b7180"), accentDim = hex("#ffe0d5"), keyWhite = hex("#ffffff"), keyBlack = hex("#2a2a31"), head = hex("#16161a");
   } else {
-    bg = hex("#121214"), panel = hex("#1c1c21"), raised = hex("#2a2a31"), line = hex("#34343c"), text = hex("#f2f2f5");
-    dim = hex("#8b8b96"), accentDim = hex("#5a2a1e"), keyWhite = hex("#e9e9ee"), keyBlack = hex("#1e1e23"), head = hex("#ffffff");
+    bg = hex("#0d0e12"), panel = hex("#17191f"), raised = hex("#23262e"), line = hex("#2f323b"), text = hex("#f4f5f8");
+    dim = hex("#8a8f9c"), accentDim = hex("#4a2418"), keyWhite = hex("#e9e9ee"), keyBlack = hex("#1e1e23"), head = hex("#ffffff");
   }
 }
 }
@@ -232,6 +270,52 @@ void round(int x, int y, int w, int h, int r, Color c) {
     v.push_back({mid, sc, {0, 0}}), v.push_back({a, sc, {0, 0}}), v.push_back({b, sc, {0, 0}});
   }
   SDL_RenderGeometry(R, nullptr, v.data(), (int)v.size(), nullptr, 0);
+}
+// A rounded rect shaded top to bottom (vertex colours by height).
+void roundGrad(int x, int y, int w, int h, int r, Color top, Color bottom) {
+  if (w <= 0 || h <= 0) return;
+  r = std::max(0, std::min({r, w / 2, h / 2}));
+  std::vector<SDL_FPoint> pts;
+  const int seg = r > 10 ? 6 : 4;
+  if (r < 2) {
+    pts = {{float(x + w), float(y)}, {float(x), float(y)}, {float(x), float(y + h)}, {float(x + w), float(y + h)}};
+  } else {
+    const float cx[4] = {float(x + w - r), float(x + r), float(x + r), float(x + w - r)};
+    const float cy[4] = {float(y + r), float(y + r), float(y + h - r), float(y + h - r)};
+    for (int q = 0; q < 4; q++)
+      for (int i = 0; i <= seg; i++) {
+        const float a = (q * 90 + 90.0f * i / seg) * 3.14159265f / 180;
+        pts.push_back({cx[q] + r * std::cos(a), cy[q] - r * std::sin(a)});
+      }
+  }
+  auto col = [&](float py) {
+    const Color c = mix(top, bottom, std::clamp((py - y) / float(h), 0.0f, 1.0f));
+    return SDL_Color{c.r, c.g, c.b, c.a};
+  };
+  std::vector<SDL_Vertex> v;
+  const SDL_FPoint mid{x + w / 2.0f, y + h / 2.0f};
+  for (size_t i = 0; i < pts.size(); i++) {
+    const SDL_FPoint a = pts[i], b = pts[(i + 1) % pts.size()];
+    v.push_back({mid, col(mid.y), {0, 0}}), v.push_back({a, col(a.y), {0, 0}}), v.push_back({b, col(b.y), {0, 0}});
+  }
+  SDL_RenderGeometry(R, nullptr, v.data(), (int)v.size(), nullptr, 0);
+}
+// A soft halo around a rounded rect: rings fading out (glows, focus).
+void glow(int x, int y, int w, int h, int r, Color c, int spread) {
+  for (int i = spread; i >= 1; i--) {
+    const float t = 1.0f - float(i) / (spread + 1);
+    roundFrame(x - i, y - i, w + 2 * i, h + 2 * i, r + i, alpha(c, Uint8(c.a * t * t * 0.55f)), 1);
+  }
+}
+// A drop shadow under a card (darker on dark, lighter touch on the light theme).
+void shadow(int x, int y, int w, int h, int r, int depth) {
+  const Uint8 base = C::isLight() ? 14 : 60;
+  for (int i = depth; i >= 1; i--) round(x - i / 2, y + i, w + i, h, r + i / 2, Color{0, 0, 0, Uint8(base / (i + 1))});
+}
+void card(int x, int y, int w, int h, int r, Color c) {
+  const bool lt = C::isLight();
+  roundGrad(x, y, w, h, r, mix(c, C::white, lt ? 0.10f : 0.07f), mix(c, C::black, lt ? 0.04f : 0.10f));
+  if (w > 2 * r + 4 && h > 6) rect(x + r, y, w - 2 * r, 1, alpha(C::white, lt ? 160 : 26));
 }
 void roundFrame(int x, int y, int w, int h, int r, Color c, int t) {
   // Outline: an outer rounded rect with the inside redrawn is not possible without the

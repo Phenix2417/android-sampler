@@ -187,8 +187,9 @@ std::vector<SBtn> padRow(App &a) {
 void drawBtn(const SBtn &b, int x, int y, int w, int h, bool picked) {
   const bool lit = b.on && !b.off;
   const Color body = lit ? (b.green ? mix(C::panel, C::good, 0.35f) : C::accent) : C::raised;
-  gfx::round(x, y + 3, w, h - 3, 8, lit ? mix(body, C::black, 0.3f) : C::line);
-  gfx::round(x, y, w, h - 3, 8, body);
+  gfx::round(x, y + 3, w, h - 3, 10, lit ? mix(body, C::black, 0.35f) : mix(C::line, C::black, 0.2f));
+  if (lit && !b.green) gfx::glow(x, y, w, h - 3, 10, alpha(body, 170), 5);
+  gfx::card(x, y, w, h - 3, 10, body);
   if (lit && b.green) gfx::roundFrame(x, y, w, h - 3, 8, C::good, 2);
   if (picked) gfx::roundFrame(x - 3, y - 3, w + 6, h + 4, 10, cursorColor(), 3);
   const bool accentLit = lit && !b.green;
@@ -479,7 +480,8 @@ void drawPadGrid(App &a, int x, int y, int w, int h, int cols) {
     const Color pc = d.label.empty() ? C::panel : hex(padColor(pad));
     Color fill = d.label.empty() ? C::panel : C::isLight() ? mix(C::white, pc, 0.8f) : mix(C::raised, pc, 0.28f);
     if (lit) fill = d.label.empty() ? C::raised : pc;
-    gfx::round(px, py, pw, ph, 10, fill);
+    if (lit && !d.label.empty()) gfx::glow(px, py, pw, ph, 12, alpha(pc, 200), 7);
+    gfx::card(px, py, pw, ph, 12, fill);
     if (pad == a.pad()) gfx::roundFrame(px, py, pw, ph, 10, C::text, 3);
     const bool next = a.liveChop && pad == a.pad() + 1;
     if (next) {  // live chop: the pad the next slice goes to, blinking
