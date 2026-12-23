@@ -133,7 +133,6 @@ struct App {
   std::function<void(const std::string &)> browsePick;
   Cloud cloud;
   // Chop editor (Sampler tracks): the selected pad's sample cut into slices on pads src, src+1…
-  bool kboardTest = false;  // K-Board-C colour test (Project page)
   bool chopOpen = false;
   int chopSel = 0;        // selected slice
   int chopType = 0;       // 0 manual, 1 threshold, 2-4 regions 4 / 8 / 16

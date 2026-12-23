@@ -826,17 +826,6 @@ std::vector<Row> projectRows(App &a) {
                                    {"Sustain pedal holds notes", [] {}, "music-note"}});
     };
     rows.push_back(md);
-    bool kb = false;
-    for (auto d : devs) {
-      for (auto &c : d) c = (char)std::toupper((unsigned char)c);
-      if (d.find("K-BOARD") != std::string::npos || d.find("KBOARD") != std::string::npos) kb = true;
-    }
-    if (kb || a.kboardTest) {  // which velocity lights which colour on the K-Board-C
-      Row kt{"K-Board colour test (C3 up: 5, 10 … 125)", a.kboardTest ? "On" : "Off", 3};
-      kt.icon = "palette";
-      kt.adjust = [&a](int) { a.kboardTest = !a.kboardTest; };
-      rows.push_back(kt);
-    }
     Row ml{"Last message", a.midiLast && !a.midiLast().empty() ? a.midiLast() : "—", 1};
     ml.icon = "music-note";
     rows.push_back(ml);

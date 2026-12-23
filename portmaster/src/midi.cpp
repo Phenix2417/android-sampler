@@ -1460,9 +1460,7 @@ void updatePadLights(App &a, Midi &m) {
   }
   {  // K-Board-C keys: the selected track's sounding notes (pattern, arp, chords, your playing)
     unsigned char keys[128] = {0};
-    if (a.kboardTest) {  // colour test: from C3 up, each key a velocity 5, 10 … 125
-      for (int k = 0; k < 25; k++) keys[48 + k] = (unsigned char)(5 + 5 * k);
-    } else if (const Track *t = a.cur()) {
+    if (const Track *t = a.cur()) {
       for (int p = 0; p < 128; p++) keys[p] = a.audio.lit(t->slot, p) ? 127 : 0;
     }
     m.setKeys(keys);
