@@ -31,6 +31,8 @@ std::map<std::string, std::string> names;  // device path -> name
 std::atomic<bool> running{false};
 std::thread reader;
 int wantPads[16] = {0};
+bool wantKeys[128] = {false};
+bool keysChanged = false;
 bool padsChanged = true;
 int wantPlay = 0, wantRec = 0;  // MPK PLAY / REC button lights: (state << 8) | on (under mu)
 double wantBpm = 120;  // the app's tempo, for MIDI clock (under mu)
@@ -175,6 +177,7 @@ int profileFor(std::string n) {
   for (auto &c : n) c = (char)std::toupper((unsigned char)c);
   if (n.find("MPK") != std::string::npos) return PROFILE_MPK;
   if (n.find("TINY") != std::string::npos || n.find("MIDIPLUS") != std::string::npos) return PROFILE_TINY;
+  if (n.find("K-BOARD") != std::string::npos || n.find("KBOARD") != std::string::npos) return PROFILE_KBOARD;
   return PROFILE_GENERIC;
 }
 
@@ -194,6 +197,9 @@ void loop() {
   // Midiplus Tiny+: the pads flash with the pattern (note on / off on channel 10, as its pads send).
   struct TinyOut { int fd; std::string path; int sent[16]; };
   std::vector<TinyOut> tinyOuts;
+  // K-Board-C: its keys light with the notes that play (note on / off, channel 1).
+  struct KeyOut { int fd; std::string path; bool sent[128]; };
+  std::vector<KeyOut> keyOuts;
   unsigned lastScan = 0;
   while (running) {
     const unsigned now = SDL_GetTicks();
@@ -223,6 +229,16 @@ void loop() {
             opened++;
           }
           if (!opened) continue;
+          if (!env && profileFor(nm) == PROFILE_KBOARD) {
+            const int ofd = open(path.c_str(), O_WRONLY | O_NONBLOCK);
+            if (ofd >= 0) {
+              KeyOut k{ofd, path, {}};
+              keyOuts.push_back(k);
+              std::lock_guard<std::mutex> l(mu);
+              keysChanged = true;
+              std::fprintf(stderr, "[midi] K-Board key lights on %s\n", nm.c_str());
+            }
+          }
           if (!env && profileFor(nm) == PROFILE_TINY) {
             const int ofd = open(path.c_str(), O_WRONLY | O_NONBLOCK);
             if (ofd >= 0) {
@@ -260,6 +276,12 @@ void loop() {
         p.profile = profileFor(d.name);
         ports.push_back(p);
       }
+      if (profileFor(d.name) == PROFILE_KBOARD) {
+        KeyOut k{-1000 - d.id, path, {}};
+        keyOuts.push_back(k);
+        std::lock_guard<std::mutex> l(mu);
+        keysChanged = true;
+      }
       if (profileFor(d.name) == PROFILE_TINY) {
         TinyOut t{-1000 - d.id, path, {}};
         std::fill(t.sent, t.sent + 16, -1);
@@ -295,6 +317,9 @@ void loop() {
             else ++o;
           for (auto o = tinyOuts.begin(); o != tinyOuts.end();)
             if (o->path == path) { if (o->fd >= 0) close(o->fd); o = tinyOuts.erase(o); }
+            else ++o;
+          for (auto o = keyOuts.begin(); o != keyOuts.end();)
+            if (o->path == path) { if (o->fd >= 0) close(o->fd); o = keyOuts.erase(o); }
             else ++o;
         }
         continue;
@@ -434,6 +459,24 @@ void loop() {
           put(o.fd, {(unsigned char)(0x90 | ((want[i] >> 8) & 0x0F)), (unsigned char)(36 + i), (unsigned char)(want[i] & 0x7F)});
         }
       }
+      // K-Board-C: a key lights while its note plays.
+      if (!keyOuts.empty()) {
+        bool keys[128];
+        bool kc;
+        {
+          std::lock_guard<std::mutex> l(mu);
+          std::copy(wantKeys, wantKeys + 128, keys);
+          kc = keysChanged, keysChanged = false;
+        }
+        if (kc)
+          for (KeyOut &o : keyOuts)
+            for (int p = 0; p < 128; p++) {
+              if (o.sent[p] == keys[p]) continue;
+              o.sent[p] = keys[p];
+              if (keys[p]) put(o.fd, {0x90, (unsigned char)p, 0x7F});
+              else put(o.fd, {0x80, (unsigned char)p, 0x00});
+            }
+      }
       // Tiny+: a pad lights while its sound plays (full brightness in the MPK's terms).
       for (TinyOut &o : tinyOuts)
         for (int i = 0; i < 16; i++) {
@@ -465,6 +508,11 @@ void loop() {
     if (!any) SDL_Delay(1);
   }
   for (auto &o : outs) put(o.fd, akai(0x1C, {0x00})), padsGoodbye(o.fd), close(o.fd);
+  for (auto &o : keyOuts) {
+    for (int p = 0; p < 128; p++)
+      if (o.sent[p]) put(o.fd, {0x80, (unsigned char)p, 0x00});
+    if (o.fd >= 0) close(o.fd);
+  }
   for (auto &o : tinyOuts) {
     for (int i = 0; i < 16; i++) put(o.fd, {0x89, (unsigned char)(36 + i), 0x00});
     if (o.fd >= 0) close(o.fd);
@@ -505,6 +553,13 @@ void Midi::setScreen(const std::string &a, const std::string &b, const std::stri
   if (wantScreen[0] == a && wantScreen[1] == b && wantScreen[2] == c && wantScreenColour == colour) return;
   wantScreen[0] = a, wantScreen[1] = b, wantScreen[2] = c, wantScreenColour = colour;
   screenGen++;
+}
+
+void Midi::setKeys(const bool (&on)[128]) {
+  std::lock_guard<std::mutex> l(mu);
+  if (std::equal(on, on + 128, wantKeys)) return;
+  std::copy(on, on + 128, wantKeys);
+  keysChanged = true;
 }
 
 void Midi::setPads(const int (&state)[16]) {
@@ -1402,6 +1457,12 @@ void updatePadLights(App &a, Midi &m) {
     if (a.page != lastPage) lastPage = a.page, knobPage = 0;
     static int lastTrack = -1;
     if (a.track != lastTrack) lastTrack = a.track, lastPlayed.clear();
+  }
+  {  // K-Board-C keys: the selected track's sounding notes (pattern, arp, chords, your playing)
+    bool keys[128] = {false};
+    if (const Track *t = a.cur())
+      for (int p = 0; p < 128; p++) keys[p] = a.audio.lit(t->slot, p);
+    m.setKeys(keys);
   }
   m.setTempo(a.p.bpm);
   m.setTransport(a.audio.playing(), a.audio.recording() || a.countLeft > 0, a.recArmed);

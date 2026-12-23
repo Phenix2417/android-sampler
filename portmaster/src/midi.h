@@ -10,7 +10,7 @@ struct App;
 // DAW / software-control port, where its transport buttons are). status 0xF0 = MMC (d1 = command).
 // profile: which controller it came from (its own mapping): 0 any keyboard, 1 Akai MPK mini IV,
 // 2 Midiplus Tiny+.
-enum { PROFILE_GENERIC = 0, PROFILE_MPK = 1, PROFILE_TINY = 2 };
+enum { PROFILE_GENERIC = 0, PROFILE_MPK = 1, PROFILE_TINY = 2, PROFILE_KBOARD = 3 };
 struct MidiEvent { int status, d1, d2, port; int profile = PROFILE_GENERIC; };
 
 class Midi {
@@ -23,6 +23,7 @@ public:
   // Pad lights on controllers that take them (Akai MPK mini IV): 16 pads (notes 36-51),
   // each (brightness << 8) | palette colour, 0 = off. Sent from the reader thread on change.
   void setPads(const int (&state)[16]);
+  void setKeys(const bool (&on)[128]);  // K-Board-C: the notes that light its keys
   void setTempo(double bpm);   // sent as MIDI clock
   void setTransport(bool playing, bool recording, bool armed);  // MPK PLAY / REC lights (REC blinks)
   void setScreen(const std::string &l1, const std::string &l2, const std::string &l3, int colour);  // the MPK's screen
