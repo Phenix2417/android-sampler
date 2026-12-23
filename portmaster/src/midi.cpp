@@ -31,7 +31,7 @@ std::map<std::string, std::string> names;  // device path -> name
 std::atomic<bool> running{false};
 std::thread reader;
 int wantPads[16] = {0};
-bool wantKeys[128] = {false};
+unsigned char wantKeys[128] = {0};
 bool keysChanged = false;
 bool padsChanged = true;
 int wantPlay = 0, wantRec = 0;  // MPK PLAY / REC button lights: (state << 8) | on (under mu)
@@ -198,7 +198,7 @@ void loop() {
   struct TinyOut { int fd; std::string path; int sent[16]; };
   std::vector<TinyOut> tinyOuts;
   // K-Board-C: its keys light with the notes that play (note on / off, channel 1).
-  struct KeyOut { int fd; std::string path; bool sent[128]; };
+  struct KeyOut { int fd; std::string path; unsigned char sent[128]; };
   std::vector<KeyOut> keyOuts;
   unsigned lastScan = 0;
   while (running) {
@@ -461,7 +461,7 @@ void loop() {
       }
       // K-Board-C: a key lights while its note plays.
       if (!keyOuts.empty()) {
-        bool keys[128];
+        unsigned char keys[128];
         bool kc;
         {
           std::lock_guard<std::mutex> l(mu);
@@ -473,7 +473,7 @@ void loop() {
             for (int p = 0; p < 128; p++) {
               if (o.sent[p] == keys[p]) continue;
               o.sent[p] = keys[p];
-              if (keys[p]) put(o.fd, {0x90, (unsigned char)p, 0x7F});
+              if (keys[p]) put(o.fd, {0x90, (unsigned char)p, keys[p]});
               else put(o.fd, {0x80, (unsigned char)p, 0x00});
             }
       }
@@ -555,7 +555,7 @@ void Midi::setScreen(const std::string &a, const std::string &b, const std::stri
   screenGen++;
 }
 
-void Midi::setKeys(const bool (&on)[128]) {
+void Midi::setKeys(const unsigned char (&on)[128]) {
   std::lock_guard<std::mutex> l(mu);
   if (std::equal(on, on + 128, wantKeys)) return;
   std::copy(on, on + 128, wantKeys);
@@ -1459,9 +1459,12 @@ void updatePadLights(App &a, Midi &m) {
     if (a.track != lastTrack) lastTrack = a.track, lastPlayed.clear();
   }
   {  // K-Board-C keys: the selected track's sounding notes (pattern, arp, chords, your playing)
-    bool keys[128] = {false};
-    if (const Track *t = a.cur())
-      for (int p = 0; p < 128; p++) keys[p] = a.audio.lit(t->slot, p);
+    unsigned char keys[128] = {0};
+    if (a.kboardTest) {  // colour test: from C3 up, each key a velocity 5, 10 … 125
+      for (int k = 0; k < 25; k++) keys[48 + k] = (unsigned char)(5 + 5 * k);
+    } else if (const Track *t = a.cur()) {
+      for (int p = 0; p < 128; p++) keys[p] = a.audio.lit(t->slot, p) ? 127 : 0;
+    }
     m.setKeys(keys);
   }
   m.setTempo(a.p.bpm);
