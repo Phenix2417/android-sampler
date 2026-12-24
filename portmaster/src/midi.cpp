@@ -53,16 +53,18 @@ std::vector<unsigned char> lumiSysex(const std::vector<std::pair<unsigned, int>>
   return m;
 }
 
-// Its own colour pattern follows Groovebox: one colour (the track's, dim) on every key
-// (single-colour mode, chromatic scale), so only the notes Groovebox lights stand out.
-std::vector<std::vector<unsigned char>> lumiLook(unsigned rgb) {
-  const unsigned r = ((rgb >> 16) & 255) * 18 / 100, g = ((rgb >> 8) & 255) * 18 / 100, b = (rgb & 255) * 18 / 100;
+// Its own colour pattern gives way to a piano look: white keys white, black keys dark (single-
+// colour mode, C major scale: exactly the white keys), and playing notes light in the track's
+// colour (their velocity, see lumiVelocity).
+std::vector<std::vector<unsigned char>> lumiLook(unsigned) {
+  const unsigned r = 150, g = 150, b = 150;
   std::vector<std::vector<unsigned char>> out = {
       {0xF0, 0x00, 0x21, 0x10, 0x77, 0x00, 0x01, 0x01, 0x00, 0x5D, 0xF7}};  // hello (as ROLI's apps start)
   for (unsigned char dev : {(unsigned char)0x37, (unsigned char)0x00}) {   // the LUMI's id, and "any block"
     auto colour = [&](int id) { return lumiSysex({{0x10, 7}, {0x20u + 0x10u * id, 7}, {0x04, 5}, {b, 8}, {g, 8}, {r, 8}, {0xFF, 8}}, dev); };
     out.push_back(lumiSysex({{0x10, 7}, {0x40, 7}, {0x02, 5}, {1, 2}}, dev));  // colour mode: single colour
-    out.push_back(lumiSysex({{0x10, 7}, {0x60, 7}, {0x02, 5}, {18, 9}}, dev));  // scale: chromatic (10 60 42 04)
+    out.push_back(lumiSysex({{0x10, 7}, {0x60, 7}, {0x02, 5}, {0, 9}}, dev));   // scale: major (10 60 02 00)
+    out.push_back(lumiSysex({{0x10, 7}, {0x50, 7}, {0x00, 5}, {0, 9}}, dev));   // key: C (transpose 0)
     out.push_back(colour(0));                                                   // key colour
     out.push_back(colour(1));                                                   // root key colour
   }
