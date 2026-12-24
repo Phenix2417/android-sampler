@@ -65,7 +65,6 @@ std::vector<std::vector<unsigned char>> lumiLook(unsigned) {
     auto colour = [&](int id) { return lumiSysex({{0x10, 7}, {0x20u + 0x10u * id, 7}, {0x04, 5}, {b, 8}, {g, 8}, {r, 8}, {0xFF, 8}}, dev); };
     out.push_back(lumiSysex({{0x10, 7}, {0x40, 7}, {0x02, 5}, {1, 2}}, dev));  // colour mode: single colour
     out.push_back(lumiSysex({{0x10, 7}, {0x60, 7}, {0x02, 5}, {0, 9}}, dev));   // scale: major (10 60 02 00)
-    out.push_back(lumiSysex({{0x10, 7}, {0x50, 7}, {0x00, 5}, {0, 9}}, dev));   // key: C (transpose 0)
     out.push_back(colour(0));                                                   // key colour
     out.push_back(colour(1));                                                   // root key colour
   }
