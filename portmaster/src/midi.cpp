@@ -76,6 +76,8 @@ std::string padNote;                  // message for the screen (under mu)
 void put(int fd, const std::vector<unsigned char> &m) {
 #ifdef __ANDROID__
   if (fd <= -1000) return androidMidiSend(-1000 - fd, m.data(), (int)m.size());  // via Android's MIDI
+#else
+  if (fd <= -1000) return bleSeqSend(-1000 - fd, m.data(), (int)m.size());  // a Bluetooth keyboard (ALSA sequencer)
 #endif
   size_t off = 0;
   for (int tries = 0; off < m.size() && tries < 50; tries++) {
@@ -179,8 +181,13 @@ int profileFor(std::string n) {
   if (n.find("MPK") != std::string::npos) return PROFILE_MPK;
   if (n.find("TINY") != std::string::npos || n.find("MIDIPLUS") != std::string::npos) return PROFILE_TINY;
   if (n.find("K-BOARD") != std::string::npos || n.find("KBOARD") != std::string::npos) return PROFILE_KBOARD;
+  if (n.find("LUMI") != std::string::npos) return PROFILE_LUMI;
   return PROFILE_GENERIC;
 }
+
+// Keyboards whose keys light with the notes they receive: K-Board-C; ROLI LUMI Keys (its
+// default firmware lights a key for each incoming note on, coloured by velocity).
+bool keyLights(int profile) { return profile == PROFILE_KBOARD || profile == PROFILE_LUMI; }
 
 // How many input ports a raw MIDI device has (/proc/asound/cardN/midiD lists "Input 0", ...).
 int inputPorts(int card, int dev) {
@@ -230,7 +237,7 @@ void loop() {
             opened++;
           }
           if (!opened) continue;
-          if (!env && profileFor(nm) == PROFILE_KBOARD) {
+          if (!env && keyLights(profileFor(nm))) {
             const int ofd = open(path.c_str(), O_WRONLY | O_NONBLOCK);
             if (ofd >= 0) {
               KeyOut k{ofd, path, {}};
@@ -275,8 +282,13 @@ void loop() {
       Port p{d.fd, path};
       p.profile = profileFor(d.name);
       ports.push_back(p);
+      if (keyLights(p.profile)) {
+        KeyOut k{-1000 - d.out, path, {}};
+        keyOuts.push_back(k);
+      }
       std::lock_guard<std::mutex> l(mu);
       names[path] = d.name;
+      keysChanged = true;
     }
 #endif
 #ifdef __ANDROID__
@@ -289,7 +301,7 @@ void loop() {
         p.profile = profileFor(d.name);
         ports.push_back(p);
       }
-      if (profileFor(d.name) == PROFILE_KBOARD) {
+      if (keyLights(profileFor(d.name))) {
         KeyOut k{-1000 - d.id, path, {}};
         keyOuts.push_back(k);
         std::lock_guard<std::mutex> l(mu);

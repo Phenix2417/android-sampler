@@ -10,7 +10,7 @@ struct App;
 // DAW / software-control port, where its transport buttons are). status 0xF0 = MMC (d1 = command).
 // profile: which controller it came from (its own mapping): 0 any keyboard, 1 Akai MPK mini IV,
 // 2 Midiplus Tiny+.
-enum { PROFILE_GENERIC = 0, PROFILE_MPK = 1, PROFILE_TINY = 2, PROFILE_KBOARD = 3 };
+enum { PROFILE_GENERIC = 0, PROFILE_MPK = 1, PROFILE_TINY = 2, PROFILE_KBOARD = 3, PROFILE_LUMI = 4 };
 struct MidiEvent { int status, d1, d2, port; int profile = PROFILE_GENERIC; };
 
 class Midi {

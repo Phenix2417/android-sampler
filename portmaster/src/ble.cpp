@@ -215,6 +215,11 @@ struct Alsa {
   int (*clientId)(void *);
   int (*connectFrom)(void *, int, int, int);
   int (*input)(void *, SeqEv **);
+  int (*outputDirect)(void *, SeqEv *);
+  long (*meEncode)(void *, const unsigned char *, long, SeqEv *);
+  void (*meResetEnc)(void *);
+  void *encoder = nullptr;
+  int outPort = -1;
   int (*nonblock)(void *, int);
   int (*ciMalloc)(void **);
   int (*piMalloc)(void **);
@@ -233,7 +238,7 @@ struct Alsa {
   void (*meNoStatus)(void *, int);
   bool ok = false;
 } A;
-struct Src { std::string name; int wfd; };
+struct Src { std::string name; int wfd; int port; };
 std::map<int, Src> srcs;  // sequencer client -> its pipe
 std::vector<BleSeqDevice> fresh;
 unsigned lastScan = 0;
@@ -255,12 +260,15 @@ bool alsaOpen() {
            sym(A.piSetClient, "snd_seq_port_info_set_client") && sym(A.piSetPort, "snd_seq_port_info_set_port") &&
            sym(A.nextPort, "snd_seq_query_next_port") && sym(A.piGetPort, "snd_seq_port_info_get_port") &&
            sym(A.piGetName, "snd_seq_port_info_get_name") && sym(A.piGetCap, "snd_seq_port_info_get_capability") &&
-           sym(A.meNew, "snd_midi_event_new") && sym(A.meDecode, "snd_midi_event_decode") && sym(A.meNoStatus, "snd_midi_event_no_status");
-  if (!s || A.open(&A.seq, "default", 2 /*SND_SEQ_OPEN_INPUT*/, 1 /*SND_SEQ_NONBLOCK*/) < 0) return false;
+           sym(A.meNew, "snd_midi_event_new") && sym(A.meDecode, "snd_midi_event_decode") && sym(A.meNoStatus, "snd_midi_event_no_status") &&
+           sym(A.outputDirect, "snd_seq_event_output_direct") && sym(A.meEncode, "snd_midi_event_encode") &&
+           sym(A.meResetEnc, "snd_midi_event_reset_encode");
+  if (!s || A.open(&A.seq, "default", 3 /*SND_SEQ_OPEN_DUPLEX*/, 1 /*SND_SEQ_NONBLOCK*/) < 0) return false;
   A.setName(A.seq, "Groovebox");
   A.myClient = A.clientId(A.seq);
   A.myPort = A.createSimple(A.seq, "in", (1 << 1) | (1 << 6) /*WRITE|SUBS_WRITE*/, (1 << 1) | (1 << 20) /*MIDI_GENERIC|APPLICATION*/);
-  if (A.myPort < 0 || A.meNew(256, &A.coder) < 0) return false;
+  A.outPort = A.createSimple(A.seq, "out", (1 << 0) | (1 << 5) /*READ|SUBS_READ*/, (1 << 1) | (1 << 20));
+  if (A.myPort < 0 || A.outPort < 0 || A.meNew(256, &A.coder) < 0 || A.meNew(256, &A.encoder) < 0) return false;
   A.meNoStatus(A.coder, 1);  // full status bytes each message (midi.cpp parses running status anyway)
   A.ok = true;
   return true;
@@ -289,8 +297,8 @@ void scan() {
       fcntl(p[1], F_SETFL, O_NONBLOCK);
       if (A.connectFrom(A.seq, A.myPort, c, A.piGetPort(pi)) < 0) { close(p[0]), close(p[1]); continue; }
       const char *cn = A.ciGetName(ci);
-      srcs[c] = {cn ? cn : "Bluetooth MIDI", p[1]};
-      fresh.push_back({cn ? cn : "Bluetooth MIDI", p[0]});
+      srcs[c] = {cn ? cn : "Bluetooth MIDI", p[1], A.piGetPort(pi)};
+      fresh.push_back({cn ? cn : "Bluetooth MIDI", p[0], (c << 8) | A.piGetPort(pi)});
       std::fprintf(stderr, "[midi] Bluetooth keyboard %s (client %d)\n", srcs[c].name.c_str(), c);
     }
   }
@@ -320,6 +328,22 @@ void bleSeqPoll() {
     unsigned char buf[256];
     const long n = A.meDecode(A.coder, buf, sizeof buf, ev);
     if (n > 0) (void)!write(it->second.wfd, buf, n);
+  }
+}
+void bleSeqSend(int out, const unsigned char *data, int n) {
+  if (!A.ok || !srcs.count(out >> 8)) return;
+  A.meResetEnc(A.encoder);
+  for (int i = 0; i < n;) {
+    SeqEv ev;
+    std::memset(&ev, 0, sizeof ev);
+    const long used = A.meEncode(A.encoder, data + i, n - i, &ev);
+    if (used <= 0) break;
+    i += (int)used;
+    if (ev.type == 0 || ev.type >= 130 /*NONE*/) continue;  // not a whole message yet
+    ev.queue = 253;          // SND_SEQ_QUEUE_DIRECT
+    ev.src[1] = (unsigned char)A.outPort;
+    ev.dst[0] = (unsigned char)(out >> 8), ev.dst[1] = (unsigned char)(out & 0xFF);
+    A.outputDirect(A.seq, &ev);
   }
 }
 #endif

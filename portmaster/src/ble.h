@@ -20,7 +20,8 @@ void bleForget(const std::string &addr);  // disconnect and stop connecting by i
 
 #ifndef __ANDROID__
 // MIDI thread (Linux): Bluetooth keyboards' bytes, each as a pipe ("ble:<name>"), like Android's.
-struct BleSeqDevice { std::string name; int fd; };
+struct BleSeqDevice { std::string name; int fd; int out; };  // out: a handle for bleSeqSend
+void bleSeqSend(int out, const unsigned char *data, int n);  // to the keyboard (key lights)
 std::vector<BleSeqDevice> bleSeqTakeNew();
 void bleSeqPoll();  // moves waiting sequencer events into the pipes
 #endif
