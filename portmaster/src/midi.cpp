@@ -38,7 +38,7 @@ unsigned wantKeyRgb = 0xFFFFFF;
 
 // ROLI LUMI Keys SysEx (reverse engineered: github.com/benob/LUMI-lights): F0 00 21 10 77 37
 // <8 command bytes, 7 bits each, packed little-endian> <checksum> F7.
-std::vector<unsigned char> lumiSysex(const std::vector<std::pair<unsigned, int>> &fields) {
+std::vector<unsigned char> lumiSysex(const std::vector<std::pair<unsigned, int>> &fields, unsigned char device = 0x37) {
   unsigned char c[8] = {0};
   int bit = 0;
   for (auto &f : fields)
@@ -46,7 +46,7 @@ std::vector<unsigned char> lumiSysex(const std::vector<std::pair<unsigned, int>>
       if ((f.first >> i) & 1) c[bit / 7] |= (unsigned char)(1 << (bit % 7));
   int sum = 8;
   for (unsigned char b : c) sum = (sum * 3 + b) & 0xFF;
-  std::vector<unsigned char> m = {0xF0, 0x00, 0x21, 0x10, 0x77, 0x37};
+  std::vector<unsigned char> m = {0xF0, 0x00, 0x21, 0x10, 0x77, device};
   m.insert(m.end(), c, c + 8);
   m.push_back((unsigned char)(sum & 0x7F));
   m.push_back(0xF7);
@@ -57,10 +57,16 @@ std::vector<unsigned char> lumiSysex(const std::vector<std::pair<unsigned, int>>
 // (single-colour mode, chromatic scale), so only the notes Groovebox lights stand out.
 std::vector<std::vector<unsigned char>> lumiLook(unsigned rgb) {
   const unsigned r = ((rgb >> 16) & 255) * 18 / 100, g = ((rgb >> 8) & 255) * 18 / 100, b = (rgb & 255) * 18 / 100;
-  auto colour = [&](int id) { return lumiSysex({{0x10, 7}, {0x20u + 0x10u * id, 7}, {0x04, 5}, {b, 8}, {g, 8}, {r, 8}, {0xFF, 8}}); };
-  return {lumiSysex({{0x10, 7}, {0x40, 7}, {0x02, 5}, {1, 2}}),           // colour mode: single colour
-          lumiSysex({{0x10, 7}, {0x60, 7}, {0x02, 5}, {18, 9}}),           // scale: chromatic (10 60 42 04)
-          colour(0), colour(1)};                                             // key colour, root key colour
+  std::vector<std::vector<unsigned char>> out = {
+      {0xF0, 0x00, 0x21, 0x10, 0x77, 0x00, 0x01, 0x01, 0x00, 0x5D, 0xF7}};  // hello (as ROLI's apps start)
+  for (unsigned char dev : {(unsigned char)0x37, (unsigned char)0x00}) {   // the LUMI's id, and "any block"
+    auto colour = [&](int id) { return lumiSysex({{0x10, 7}, {0x20u + 0x10u * id, 7}, {0x04, 5}, {b, 8}, {g, 8}, {r, 8}, {0xFF, 8}}, dev); };
+    out.push_back(lumiSysex({{0x10, 7}, {0x40, 7}, {0x02, 5}, {1, 2}}, dev));  // colour mode: single colour
+    out.push_back(lumiSysex({{0x10, 7}, {0x60, 7}, {0x02, 5}, {18, 9}}, dev));  // scale: chromatic (10 60 42 04)
+    out.push_back(colour(0));                                                   // key colour
+    out.push_back(colour(1));                                                   // root key colour
+  }
+  return out;
 }
 bool padsChanged = true;
 int wantPlay = 0, wantRec = 0;  // MPK PLAY / REC button lights: (state << 8) | on (under mu)
@@ -234,7 +240,7 @@ void loop() {
   struct TinyOut { int fd; std::string path; int sent[16]; };
   std::vector<TinyOut> tinyOuts;
   // K-Board-C: its keys light with the notes that play (note on / off, channel 1).
-  struct KeyOut { int fd; std::string path; unsigned char sent[128]; bool fold = false; unsigned rgbSent = 0xFF000000; };
+  struct KeyOut { int fd; std::string path; unsigned char sent[128]; bool fold = false; unsigned rgbSent = 0xFF000000; Uint32 lookAt = 0; int looks = 0; };
   // LUMI Keys only light the 24 notes they have at their octave: learnt from the keys played on
   // them (start: C3 = 48); other notes light the same note in that range.
   std::map<std::string, int> lumiBase;
@@ -535,10 +541,14 @@ void loop() {
           std::lock_guard<std::mutex> l(mu);
           rgb = wantKeyRgb;
         }
+        // Sent again a few times (Bluetooth can drop it while the LUMI is still waking up), and
+        // every 10 s after that (it may switch back to its own pattern).
+        const Uint32 now = SDL_GetTicks();
         for (KeyOut &o : keyOuts)
-          if (o.fold && o.rgbSent != rgb) {
-            o.rgbSent = rgb;
-            for (auto &m : lumiLook(rgb)) put(o.fd, m);
+          if (o.fold && (o.rgbSent != rgb || (int)(now - o.lookAt) >= (o.looks < 5 ? 1500 : 10000))) {
+            if (o.rgbSent != rgb) o.looks = 0;
+            o.rgbSent = rgb, o.lookAt = now, o.looks++;
+            for (auto &m : lumiLook(rgb)) put(o.fd, m), SDL_Delay(5);
           }
         static std::map<std::string, int> baseSent;
         for (KeyOut &o : keyOuts)
