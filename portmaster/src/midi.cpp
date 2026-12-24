@@ -206,7 +206,10 @@ void loop() {
   struct TinyOut { int fd; std::string path; int sent[16]; };
   std::vector<TinyOut> tinyOuts;
   // K-Board-C: its keys light with the notes that play (note on / off, channel 1).
-  struct KeyOut { int fd; std::string path; unsigned char sent[128]; };
+  struct KeyOut { int fd; std::string path; unsigned char sent[128]; bool fold = false; };
+  // LUMI Keys only light the 24 notes they have at their octave: learnt from the keys played on
+  // them (start: C3 = 48); other notes light the same note in that range.
+  std::map<std::string, int> lumiBase;
   std::vector<KeyOut> keyOuts;
   unsigned lastScan = 0;
   while (running) {
@@ -240,7 +243,7 @@ void loop() {
           if (!env && keyLights(profileFor(nm))) {
             const int ofd = open(path.c_str(), O_WRONLY | O_NONBLOCK);
             if (ofd >= 0) {
-              KeyOut k{ofd, path, {}};
+              KeyOut k{ofd, path, {}, profileFor(nm) == PROFILE_LUMI};
               keyOuts.push_back(k);
               std::lock_guard<std::mutex> l(mu);
               keysChanged = true;
@@ -283,7 +286,7 @@ void loop() {
       p.profile = profileFor(d.name);
       ports.push_back(p);
       if (keyLights(p.profile)) {
-        KeyOut k{-1000 - d.out, path, {}};
+        KeyOut k{-1000 - d.out, path, {}, p.profile == PROFILE_LUMI};
         keyOuts.push_back(k);
       }
       std::lock_guard<std::mutex> l(mu);
@@ -302,7 +305,7 @@ void loop() {
         ports.push_back(p);
       }
       if (keyLights(profileFor(d.name))) {
-        KeyOut k{-1000 - d.id, path, {}};
+        KeyOut k{-1000 - d.id, path, {}, profileFor(d.name) == PROFILE_LUMI};
         keyOuts.push_back(k);
         std::lock_guard<std::mutex> l(mu);
         keysChanged = true;
@@ -388,6 +391,12 @@ void loop() {
           it->have = 0;
           std::lock_guard<std::mutex> l(mu);
           queue.push_back({it->running, it->data[0], it->need == 2 ? it->data[1] : 0, it->index, it->profile});
+          if (it->profile == PROFILE_LUMI && (it->running & 0xF0) == 0x90 && it->data[1] > 0) {
+            int &base = lumiBase.emplace(it->path, 48).first->second;
+            const int nt = it->data[0];
+            if (nt < base) base = nt / 12 * 12;
+            else if (nt >= base + 24) base = nt / 12 * 12 - 12;
+          }
         }
       }
       ++it;
@@ -493,14 +502,31 @@ void loop() {
           std::copy(wantKeys, wantKeys + 128, keys);
           kc = keysChanged, keysChanged = false;
         }
+        static std::map<std::string, int> baseSent;
+        for (KeyOut &o : keyOuts)
+          if (o.fold && lumiBase.count(o.path) && baseSent[o.path] != lumiBase[o.path]) kc = true;  // its octave moved
         if (kc)
-          for (KeyOut &o : keyOuts)
+          for (KeyOut &o : keyOuts) {
+            unsigned char k2[128];
+            const unsigned char *want = keys;
+            if (o.fold) {
+              const int base = lumiBase.count(o.path) ? lumiBase[o.path] : 48;
+              baseSent[o.path] = base;
+              std::fill(k2, k2 + 128, 0);
+              for (int p = 0; p < 128; p++) {
+                if (!keys[p]) continue;
+                const int q = p >= base && p < base + 24 ? p : base + ((p - base) % 12 + 12) % 12;
+                if (q >= 0 && q < 128) k2[q] = keys[p];
+              }
+              want = k2;
+            }
             for (int p = 0; p < 128; p++) {
-              if (o.sent[p] == keys[p]) continue;
-              o.sent[p] = keys[p];
-              if (keys[p]) put(o.fd, {0x90, (unsigned char)p, keys[p]});
+              if (o.sent[p] == want[p]) continue;
+              o.sent[p] = want[p];
+              if (want[p]) put(o.fd, {0x90, (unsigned char)p, want[p]});
               else put(o.fd, {0x80, (unsigned char)p, 0x00});
             }
+          }
       }
       // Tiny+: a pad lights while its sound plays (full brightness in the MPK's terms).
       for (TinyOut &o : tinyOuts)
