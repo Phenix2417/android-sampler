@@ -196,6 +196,13 @@ public class GrooveboxActivity extends SDLActivity {
         // It started fine: after 15 s the hot build counts as good (see pickHot).
         new Handler(Looper.getMainLooper()).postDelayed(() -> new File(hotDir(), "booting").delete(), 15000);
         startMidi();
+        reconnectSaved();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        reconnectSaved();
     }
 
     @Override
@@ -227,25 +234,27 @@ public class GrooveboxActivity extends SDLActivity {
             @Override public void onDeviceRemoved(MidiDeviceInfo info) {
                 closeMidi(info.getId());
                 if (info.getType() == MidiDeviceInfo.TYPE_BLUETOOTH) {
-                    // A Bluetooth keyboard went away (switched off, out of range): drop it and look again.
+                    // A Bluetooth keyboard went away (switched off, out of range): let it go.
                     BluetoothDevice bd = info.getProperties().getParcelable(MidiDeviceInfo.PROPERTY_BLUETOOTH_DEVICE);
                     if (bd != null) dropBle(bd.getAddress());
-                    h.postDelayed(() -> startBleScan(), 2000);
+                    h.postDelayed(() -> reconnectSaved(), 3000);  // a saved one comes back by itself
                 }
             }
         }, h);
-        startBluetoothMidi();
     }
 
     // ------------------------------------------------ Bluetooth (BLE) MIDI: LUMI Keys and the like
-    // Android does not open Bluetooth MIDI keyboards by itself, even paired ones: the app has to
-    // find them (scan for the BLE MIDI service) and open them with openBluetoothDevice.
+    // Android does not open Bluetooth MIDI keyboards by itself, even paired ones. Only when asked
+    // (Project page > Search nearby) the app scans for the BLE MIDI service for 10 s, lists what it
+    // finds, and opens the one you choose with openBluetoothDevice.
     private static final ParcelUuid BLE_MIDI = ParcelUuid.fromString("03B80E5A-EDE8-4B33-A751-6CE34EC4C700");
     private static final int REQ_BT = 0x6B1E;
     private final Map<String, MidiDevice> bleDevices = new HashMap<>();
     private final Set<String> bleOpening = Collections.synchronizedSet(new HashSet<>());
+    private final Map<String, String> bleFound = Collections.synchronizedMap(new java.util.LinkedHashMap<>());
     private BluetoothLeScanner bleScanner;
     private ScanCallback bleCallback;
+    private volatile int bleState = 0;  // 0 idle, 1 searching, 2 Bluetooth off, 3 not allowed, 4 no Bluetooth LE
     private final Handler bleHandler = new Handler(Looper.getMainLooper());
 
     private boolean btAllowed() {
@@ -256,57 +265,157 @@ public class GrooveboxActivity extends SDLActivity {
         return checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
     }
 
-    private void startBluetoothMidi() {
-        if (!getPackageManager().hasSystemFeature(PackageManager.FEATURE_BLUETOOTH_LE)) return;
-        if (!btAllowed()) {
-            if (Build.VERSION.SDK_INT >= 31) {
-                requestPermissions(new String[]{Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT}, REQ_BT);
-            } else {
-                requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION}, REQ_BT);
+    /** From native: search nearby for 10 s (asks for "Nearby devices" the first time). */
+    public void bleSearch() {
+        runOnUiThread(() -> {
+            if (!getPackageManager().hasSystemFeature(PackageManager.FEATURE_BLUETOOTH_LE)) { bleState = 4; return; }
+            if (!btAllowed()) {
+                bleState = 1;  // waiting for the answer
+                if (Build.VERSION.SDK_INT >= 31) {
+                    requestPermissions(new String[]{Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT}, REQ_BT);
+                } else {
+                    requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION}, REQ_BT);
+                }
+                return;
             }
-            return;
-        }
-        startBleScan();
+            startBleScan();
+        });
     }
 
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         if (requestCode == REQ_BT) {
             if (btAllowed()) startBleScan();
+            else bleState = 3;
             return;
         }
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
     }
 
-    @Override
-    protected void onResume() {
-        super.onResume();
-        // Back in the app: look for a keyboard that was switched on meanwhile.
-        if (midi != null && bleScanner == null && btAllowed()) startBleScan();
+    /** From native: 0 idle, 1 searching, 2 Bluetooth off, 3 not allowed, 4 no Bluetooth LE. */
+    public int bleState() { return bleState; }
+
+    // Saved keyboards (connected once): they connect again by themselves, by address (no search).
+    private Map<String, String> saved() {
+        Map<String, String> m = new java.util.LinkedHashMap<>();
+        for (String line : getSharedPreferences("ble", MODE_PRIVATE).getString("saved", "").split("\n")) {
+            int t = line.indexOf('\t');
+            if (t > 0) m.put(line.substring(0, t), line.substring(t + 1));
+        }
+        return m;
+    }
+
+    private void putSaved(Map<String, String> m) {
+        StringBuilder b = new StringBuilder();
+        for (Map.Entry<String, String> e : m.entrySet()) b.append(e.getKey()).append('\t').append(e.getValue()).append('\n');
+        getSharedPreferences("ble", MODE_PRIVATE).edit().putString("saved", b.toString()).apply();
+    }
+
+    private boolean reconnecting = false;
+
+    /** Opens each saved keyboard that is not connected; tries again every 15 s while Groovebox is open. */
+    @SuppressWarnings("MissingPermission")
+    private void reconnectSaved() {
+        if (Build.VERSION.SDK_INT >= 31 ? checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED : false) return;
+        Map<String, String> m = saved();
+        if (m.isEmpty()) return;
+        try {
+            BluetoothManager bm = (BluetoothManager) getSystemService(BLUETOOTH_SERVICE);
+            BluetoothAdapter ad = bm == null ? null : bm.getAdapter();
+            if (ad != null && ad.isEnabled()) for (String addr : m.keySet()) openBle(ad.getRemoteDevice(addr));
+        } catch (Exception ignored) { }
+        if (!reconnecting) {
+            reconnecting = true;
+            new Handler(Looper.getMainLooper()).postDelayed(() -> { reconnecting = false; if (hasWindowFocus()) reconnectSaved(); }, 15000);
+        }
+    }
+
+    /** From native: found and saved keyboards, "address\tname\tconnected(0/1)\tsaved(0/1)" each. */
+    public String[] bleList() {
+        List<String> out = new ArrayList<>();
+        Map<String, String> sv = saved();
+        synchronized (bleFound) {
+            for (Map.Entry<String, String> e : bleFound.entrySet()) {
+                boolean on;
+                synchronized (bleDevices) { on = bleDevices.containsKey(e.getKey()); }
+                out.add(e.getKey() + "\t" + e.getValue() + "\t" + (on ? "1" : "0") + "\t" + (sv.containsKey(e.getKey()) ? "1" : "0"));
+            }
+        }
+        for (Map.Entry<String, String> e : sv.entrySet()) {  // saved ones the last search did not see
+            if (bleFound.containsKey(e.getKey())) continue;
+            boolean on;
+            synchronized (bleDevices) { on = bleDevices.containsKey(e.getKey()); }
+            out.add(e.getKey() + "\t" + e.getValue() + "\t" + (on ? "1" : "0") + "\t1");
+        }
+        synchronized (bleDevices) {  // connected ones the last search did not see
+            for (Map.Entry<String, MidiDevice> e : bleDevices.entrySet()) {
+                if (bleFound.containsKey(e.getKey()) || sv.containsKey(e.getKey())) continue;
+                String n = e.getValue().getInfo().getProperties().getString(MidiDeviceInfo.PROPERTY_NAME);
+                out.add(e.getKey() + "\t" + (n == null ? "Bluetooth MIDI" : n) + "\t1\t0");
+            }
+        }
+        return out.toArray(new String[0]);
+    }
+
+    /** From native: connect to / disconnect from a found keyboard. */
+    @SuppressWarnings("MissingPermission")
+    public void bleConnect(String addr) {
+        runOnUiThread(() -> {
+            try {
+                BluetoothManager bm = (BluetoothManager) getSystemService(BLUETOOTH_SERVICE);
+                BluetoothAdapter ad = bm == null ? null : bm.getAdapter();
+                if (ad != null) openBle(ad.getRemoteDevice(addr));
+            } catch (Exception ignored) { }
+        });
+    }
+
+    /** From native: disconnect and forget (it no longer connects by itself). */
+    public void bleForget(String addr) {
+        runOnUiThread(() -> {
+            Map<String, String> m = saved();
+            m.remove(addr);
+            putSaved(m);
+            dropBle(addr);
+        });
     }
 
     @SuppressWarnings("MissingPermission")
     private void startBleScan() {
-        if (midi == null || bleScanner != null || !btAllowed()) return;
+        if (midi == null) midi = (MidiManager) getSystemService(MIDI_SERVICE);
+        if (midi == null || bleScanner != null) return;
         try {
             BluetoothManager bm = (BluetoothManager) getSystemService(BLUETOOTH_SERVICE);
             BluetoothAdapter ad = bm == null ? null : bm.getAdapter();
-            if (ad == null || !ad.isEnabled()) return;
+            if (ad == null || !ad.isEnabled()) { bleState = 2; return; }
             BluetoothLeScanner sc = ad.getBluetoothLeScanner();
-            if (sc == null) return;
+            if (sc == null) { bleState = 2; return; }
+            bleFound.clear();
             List<ScanFilter> filters = new ArrayList<>();
             filters.add(new ScanFilter.Builder().setServiceUuid(BLE_MIDI).build());
             ScanSettings settings = new ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build();
             bleCallback = new ScanCallback() {
-                @Override public void onScanResult(int type, ScanResult r) { openBle(r.getDevice()); }
-                @Override public void onBatchScanResults(List<ScanResult> rs) { for (ScanResult r : rs) openBle(r.getDevice()); }
+                @Override public void onScanResult(int type, ScanResult r) { found(r); }
+                @Override public void onBatchScanResults(List<ScanResult> rs) { for (ScanResult r : rs) found(r); }
+                @Override public void onScanFailed(int code) { stopBleScan(); }
             };
             bleScanner = sc;
+            bleState = 1;
             sc.startScan(filters, settings, bleCallback);
-            bleHandler.postDelayed(this::stopBleScan, 30000);  // 30 s, then rest (battery)
+            bleHandler.postDelayed(this::stopBleScan, 10000);
         } catch (Exception e) {
             bleScanner = null;
+            bleState = 0;
         }
+    }
+
+    @SuppressWarnings("MissingPermission")
+    private void found(ScanResult r) {
+        BluetoothDevice d = r.getDevice();
+        if (d == null) return;
+        String n = r.getScanRecord() != null ? r.getScanRecord().getDeviceName() : null;
+        if (n == null) try { n = d.getName(); } catch (Exception ignored) { }
+        if (n == null) n = "Bluetooth MIDI (" + d.getAddress() + ")";
+        bleFound.put(d.getAddress(), n);
     }
 
     @SuppressWarnings("MissingPermission")
@@ -317,6 +426,7 @@ public class GrooveboxActivity extends SDLActivity {
         }
         bleScanner = null;
         bleCallback = null;
+        if (bleState == 1) bleState = 0;
     }
 
     private void openBle(BluetoothDevice bd) {
@@ -329,7 +439,13 @@ public class GrooveboxActivity extends SDLActivity {
                 bleOpening.remove(addr);
                 if (device == null) return;
                 synchronized (bleDevices) { bleDevices.put(addr, device); }  // kept open: it holds the link
-                // Android lists it now (onDeviceAdded usually opens it too; openMidi skips repeats).
+                Map<String, String> m = saved();  // saved: it connects by itself next time
+                if (!m.containsKey(addr)) {
+                    String n = bleFound.get(addr);
+                    if (n == null) n = device.getInfo().getProperties().getString(MidiDeviceInfo.PROPERTY_NAME);
+                    m.put(addr, n == null ? "Bluetooth MIDI" : n);
+                    putSaved(m);
+                }
                 openMidi(device.getInfo(), new Handler(Looper.getMainLooper()));
             }, new Handler(Looper.getMainLooper()));
         } catch (Exception e) {

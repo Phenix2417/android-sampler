@@ -23,4 +23,9 @@ void androidCopyAssets(const std::string &root, int build);
 struct AndroidMidiDevice { int id; std::string name; std::vector<int> fds; };
 std::vector<AndroidMidiDevice> androidTakeNewMidiDevices();
 void androidMidiSend(int device, const unsigned char *data, int n);  // to its DAW / control port
+// Bluetooth MIDI (ble.h): search, state, the list ("addr\tname\tconnected\tsaved"), connect / forget.
+void androidBleSearch();
+int androidBleState();
+std::vector<std::string> androidBleList();
+void androidBleCall(const char *method, const std::string &addr);
 #endif

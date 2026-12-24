@@ -26,6 +26,7 @@
 #include <vector>
 
 #include "app.h"
+#include "ble.h"
 #include "leds.h"
 #include "midi.h"
 #include "android.h"
@@ -1025,6 +1026,7 @@ int main(int argc, char **argv) {
   char cwd[1024] = ".";
   if (!home && getcwd(cwd, sizeof cwd)) home = cwd;
   app.root = home ? home : ".";
+  bleStart(app.root);
 #ifdef __ANDROID__
   // Android: the app's own folder (Android/data/org.groovebox.app/files), reachable over USB.
   SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1");
@@ -1203,6 +1205,7 @@ int main(int argc, char **argv) {
     }
     pollCloud(app);
     pollUpdate(app);
+    blePoll(app);
     // Theme (checked once a second): Android's dark-theme setting; on the CubeXX the time of day and
     // the battery. GB_THEME=light / dark to test.
     {

@@ -21,6 +21,7 @@
 
 #include "app.h"
 #include "android.h"
+#include "ble.h"
 #include "gfx.h"
 #include <set>
 
@@ -266,6 +267,18 @@ void loop() {
         closedir(d);
       }
     }
+#ifndef __ANDROID__
+    // Bluetooth keyboards (BlueZ's sequencer clients), each as a pipe, like Android's.
+    bleSeqPoll();
+    for (auto &d : bleSeqTakeNew()) {
+      const std::string path = "ble:" + d.name + ":" + std::to_string(d.fd);
+      Port p{d.fd, path};
+      p.profile = profileFor(d.name);
+      ports.push_back(p);
+      std::lock_guard<std::mutex> l(mu);
+      names[path] = d.name;
+    }
+#endif
 #ifdef __ANDROID__
     // Android: devices come from its MIDI service, each port as a pipe (android.cpp).
     for (auto &d : androidTakeNewMidiDevices()) {
@@ -303,7 +316,7 @@ void loop() {
     for (auto it = ports.begin(); it != ports.end();) {
       unsigned char buf[256];
       const ssize_t n = read(it->fd, buf, sizeof buf);
-      const bool ended = n == 0 && it->path.rfind("android:", 0) == 0;  // pipe closed: unplugged
+      const bool ended = n == 0 && (it->path.rfind("android:", 0) == 0 || it->path.rfind("ble:", 0) == 0);  // pipe closed: unplugged
       if (ended || (n < 0 && errno != EAGAIN && errno != EWOULDBLOCK)) {
         // Unplugged.
         close(it->fd);

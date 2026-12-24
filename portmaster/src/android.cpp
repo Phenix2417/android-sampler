@@ -98,6 +98,47 @@ void androidRestart() {
   if (j.env->ExceptionCheck()) j.env->ExceptionClear();
 }
 
+void androidBleSearch() {
+  Java j;
+  if (jmethodID m = j.method("bleSearch", "()V")) j.env->CallVoidMethod(j.act, m);
+}
+
+int androidBleState() {
+  Java j;
+  jmethodID m = j.method("bleState", "()I");
+  if (!m) return 4;
+  const int r = j.env->CallIntMethod(j.act, m);
+  return j.env->ExceptionCheck() ? 4 : r;
+}
+
+std::vector<std::string> androidBleList() {
+  std::vector<std::string> out;
+  Java j;
+  jmethodID m = j.method("bleList", "()[Ljava/lang/String;");
+  if (!m) return out;
+  auto arr = (jobjectArray)j.env->CallObjectMethod(j.act, m);
+  if (!arr || j.env->ExceptionCheck()) return out;
+  for (jsize i = 0, n = j.env->GetArrayLength(arr); i < n; i++) {
+    auto s = (jstring)j.env->GetObjectArrayElement(arr, i);
+    if (!s) continue;
+    const char *c = j.env->GetStringUTFChars(s, nullptr);
+    out.push_back(c ? c : "");
+    if (c) j.env->ReleaseStringUTFChars(s, c);
+    j.env->DeleteLocalRef(s);
+  }
+  j.env->DeleteLocalRef(arr);
+  return out;
+}
+
+void androidBleCall(const char *method, const std::string &addr) {
+  Java j;
+  jmethodID m = j.method(method, "(Ljava/lang/String;)V");
+  if (!m) return;
+  jstring a = j.str(addr);
+  j.env->CallVoidMethod(j.act, m, a);
+  j.env->DeleteLocalRef(a);
+}
+
 int androidWifiLevel() {
   Java j;
   jmethodID m = j.method("wifiLevel", "()I");

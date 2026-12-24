@@ -77,6 +77,7 @@ struct App {
   std::string lastKey;
   unsigned lastEditMs = 0;
   bool dirty = false;
+  bool bleWaiting = false;  // a Bluetooth search runs: its results open as a menu
   unsigned dirtySince = 0;
   bool quit = false;
   bool swapAB = false;
@@ -256,6 +257,8 @@ int buildNumber();
 void checkUpdate(App &a, bool quiet);
 void installUpdate(App &a);
 void pollUpdate(App &a);
+void blePoll(App &a);  // Bluetooth MIDI: a search ended, show what it found
+void bleMenu(App &a);
 
 // Freesound
 void openCloud(App &a);

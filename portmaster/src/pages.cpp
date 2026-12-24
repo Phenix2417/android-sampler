@@ -9,6 +9,7 @@
 #include <cstdio>
 
 #include "app.h"
+#include "ble.h"
 
 static std::string fmt(const char *f, double v) {
   char b[64];
@@ -831,6 +832,22 @@ std::vector<Row> projectRows(App &a) {
     rows.push_back(ml);
   }
 
+  {
+    // Bluetooth MIDI keyboards (LUMI Keys and the like): only when asked, then saved.
+    const auto bl = bleList();
+    std::string on, kept;
+    for (auto &d : bl) {
+      if (d.connected) on += (on.empty() ? "" : ", ") + d.name;
+      else if (d.saved) kept += (kept.empty() ? "" : ", ") + d.name;
+    }
+    const int st = bleState();
+    Row bt{"Bluetooth MIDI", st == BLE_SEARCHING ? "Searching nearby…" : !on.empty() ? on : !kept.empty() ? kept + " (connects when on)" : "Search nearby keyboards", 1};
+    bt.icon = st == BLE_SEARCHING ? "magnify" : !on.empty() ? "bluetooth-connect" : "bluetooth";
+    if (!on.empty()) bt.tint = C::good;
+    bt.press = [&a] { bleMenu(a); };
+    rows.push_back(bt);
+  }
+
 #ifndef __ANDROID__
   // RG CubeXX only: the USB patch (USB host while charging + SELECT + M mode menu), shipped in
   // cubexx-usb/ next to the app and installed only when you choose it here.
@@ -937,4 +954,51 @@ std::vector<Row> projectRows(App &a) {
   q.press = [&a] { a.quit = true; };
   rows.push_back(q);
   return rows;
+}
+
+// ---------------------------------------------------------------- Bluetooth MIDI menus
+void bleMenu(App &a) {
+  std::vector<MenuItem> items;
+  items.push_back({"Search nearby (10 s)", [&a] {
+                     bleSearch();
+                     a.bleWaiting = true;
+                     a.say("Searching for Bluetooth MIDI keyboards…");
+                   }, "magnify"});
+  for (auto &d : bleList()) {
+    if (!d.saved && !d.connected) continue;
+    const std::string addr = d.addr, name = d.name;
+    items.push_back({"Forget " + name + (d.connected ? " (connected)" : " (saved)"), [&a, addr, name] {
+                       bleForget(addr);
+                       a.say("Forgot " + name);
+                     }, "link-off"});
+  }
+  a.openMenu("Bluetooth MIDI", items);
+}
+
+void blePoll(App &a) {
+  if (!a.bleWaiting) return;
+  const int st = bleState();
+  if (st == BLE_SEARCHING) return;
+  a.bleWaiting = false;
+  if (st == BLE_OFF) { a.say("Bluetooth is off: turn it on, then search again"); return; }
+  if (st == BLE_DENIED) { a.say("Groovebox needs the Nearby devices permission"); return; }
+  if (st == BLE_NONE) { a.say("No Bluetooth on this device"); return; }
+  std::vector<MenuItem> items;
+  for (auto &d : bleList()) {
+    const std::string addr = d.addr, name = d.name;
+    if (d.connected) {
+      items.push_back({name + ": connected", [] {}, "bluetooth-connect"});
+    } else {
+      items.push_back({"Connect " + name, [&a, addr, name] {
+                         bleConnect(addr);
+                         a.say("Connecting to " + name + "…");
+                       }, "bluetooth"});
+    }
+  }
+  if (items.empty()) items.push_back({"None found: switch the keyboard on, then search again", [] {}, "bluetooth-off"});
+  items.push_back({"Search again", [&a] {
+                     bleSearch();
+                     a.bleWaiting = true;
+                   }, "refresh"});
+  a.openMenu("Nearby Bluetooth MIDI", items);
 }
