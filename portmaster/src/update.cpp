@@ -91,6 +91,21 @@ void installUpdate(App &a) {
 }
 
 void pollUpdate(App &a) {
+  // RESTART BY ITSELF after an update: when nothing plays or records and no menu is open,
+  // a short notice, then save and restart (CubeXX: in place; Android: a fresh process).
+  if (a.upd.restartPending) {
+    const unsigned now = SDL_GetTicks();
+    if (a.audio.playing() || a.audio.recording() || a.countLeft > 0 || !a.menu.empty()) {
+      a.upd.restartAt = 0;
+    } else if (!a.upd.restartAt) {
+      a.upd.restartAt = now + 3000;
+      a.say("Restarting for build " + std::to_string(a.upd.latest) + "…");
+    } else if ((int)(now - a.upd.restartAt) >= 0) {
+      a.upd.restartPending = false;
+      a.restart = true;
+      a.quit = true;
+    }
+  }
   int result;
   {
     std::lock_guard<std::mutex> l(a.upd.m);
@@ -107,16 +122,14 @@ void pollUpdate(App &a) {
       const int n = a.upd.latest;
       a.upd.available = n;
       a.upd.status = "Build " + std::to_string(n) + " is available";
-#ifdef __ANDROID__
-      // Android installs it by itself (no prompt once Groovebox has installed itself once),
-      // unless something is playing or recording.
+      // It installs by itself (and then restarts by itself), unless something is playing or
+      // recording.
       if (a.upd.quiet && !a.audio.playing() && !a.audio.recording() && a.upd.autoTried != n) {
         a.upd.autoTried = n;
         a.say("Updating to build " + std::to_string(n) + "…");
         installUpdate(a);
         return;
       }
-#endif
       if (a.upd.quiet) {
         // Background check: a notification, once per build (no interruption).
         if (a.upd.noticed != n) a.upd.noticed = n, a.upd.noticeUntil = SDL_GetTicks() + 8000;
@@ -130,24 +143,14 @@ void pollUpdate(App &a) {
   } else if (result == 3) {
     a.upd.available = 0;
     a.upd.status = "Installed build " + std::to_string(a.upd.latest);
-    const int built = a.upd.latest;
-    auto restartMenu = [&a, built] {
-      a.openMenu("Build " + std::to_string(built) + " installed", {{"Restart Groovebox now", [&a] { a.restart = true; a.quit = true; }, "restart"},
-                                                                  {"Later (next start)", [] {}, "close"}});
-    };
-    // CubeXX: the update brought a new USB patch? Ask about it first (then the restart question).
-    if (cubexxPatchNew(a)) cubexxPatchAsk(a, restartMenu);
-    else restartMenu();
+    auto restart = [&a] { a.upd.restartPending = true; };
+    // CubeXX: the update brought a new USB patch? Ask about it first (then it restarts).
+    if (cubexxPatchNew(a)) cubexxPatchAsk(a, restart);
+    else restart();
   } else if (result == 6) {  // Android hot update: ready for the next start
     a.upd.available = 0;
     a.upd.status = "Build " + std::to_string(a.upd.latest) + " ready (restart)";
-    const int built = a.upd.latest;
-    if (a.upd.quiet) {
-      a.say("Build " + std::to_string(built) + " downloaded: it starts next time you open Groovebox");
-    } else {
-      a.openMenu("Build " + std::to_string(built) + " is ready", {{"Restart Groovebox now", [&a] { a.restart = true; a.quit = true; }, "restart"},
-                                                                {"Later (next start)", [] {}, "close"}});
-    }
+    a.upd.restartPending = true;
   } else if (result == 5) {
     a.upd.status = "Installing build " + std::to_string(a.upd.latest) + "…";
     a.say("Installing the update: Groovebox closes for a moment, then open it again");
