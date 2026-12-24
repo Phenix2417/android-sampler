@@ -34,6 +34,34 @@ std::thread reader;
 int wantPads[16] = {0};
 unsigned char wantKeys[128] = {0};
 bool keysChanged = false;
+unsigned wantKeyRgb = 0xFFFFFF;
+
+// ROLI LUMI Keys SysEx (reverse engineered: github.com/benob/LUMI-lights): F0 00 21 10 77 37
+// <8 command bytes, 7 bits each, packed little-endian> <checksum> F7.
+std::vector<unsigned char> lumiSysex(const std::vector<std::pair<unsigned, int>> &fields) {
+  unsigned char c[8] = {0};
+  int bit = 0;
+  for (auto &f : fields)
+    for (int i = 0; i < f.second; i++, bit++)
+      if ((f.first >> i) & 1) c[bit / 7] |= (unsigned char)(1 << (bit % 7));
+  int sum = 8;
+  for (unsigned char b : c) sum = (sum * 3 + b) & 0xFF;
+  std::vector<unsigned char> m = {0xF0, 0x00, 0x21, 0x10, 0x77, 0x37};
+  m.insert(m.end(), c, c + 8);
+  m.push_back((unsigned char)(sum & 0x7F));
+  m.push_back(0xF7);
+  return m;
+}
+
+// Its own colour pattern follows Groovebox: one colour (the track's, dim) on every key
+// (single-colour mode, chromatic scale), so only the notes Groovebox lights stand out.
+std::vector<std::vector<unsigned char>> lumiLook(unsigned rgb) {
+  const unsigned r = ((rgb >> 16) & 255) * 18 / 100, g = ((rgb >> 8) & 255) * 18 / 100, b = (rgb & 255) * 18 / 100;
+  auto colour = [&](int id) { return lumiSysex({{0x10, 7}, {0x20u + 0x10u * id, 7}, {0x04, 5}, {b, 8}, {g, 8}, {r, 8}, {0xFF, 8}}); };
+  return {lumiSysex({{0x10, 7}, {0x40, 7}, {0x02, 5}, {1, 2}}),           // colour mode: single colour
+          lumiSysex({{0x10, 7}, {0x60, 7}, {0x02, 5}, {18, 9}}),           // scale: chromatic (10 60 42 04)
+          colour(0), colour(1)};                                             // key colour, root key colour
+}
 bool padsChanged = true;
 int wantPlay = 0, wantRec = 0;  // MPK PLAY / REC button lights: (state << 8) | on (under mu)
 double wantBpm = 120;  // the app's tempo, for MIDI clock (under mu)
@@ -206,7 +234,7 @@ void loop() {
   struct TinyOut { int fd; std::string path; int sent[16]; };
   std::vector<TinyOut> tinyOuts;
   // K-Board-C: its keys light with the notes that play (note on / off, channel 1).
-  struct KeyOut { int fd; std::string path; unsigned char sent[128]; bool fold = false; };
+  struct KeyOut { int fd; std::string path; unsigned char sent[128]; bool fold = false; unsigned rgbSent = 0xFF000000; };
   // LUMI Keys only light the 24 notes they have at their octave: learnt from the keys played on
   // them (start: C3 = 48); other notes light the same note in that range.
   std::map<std::string, int> lumiBase;
@@ -502,6 +530,16 @@ void loop() {
           std::copy(wantKeys, wantKeys + 128, keys);
           kc = keysChanged, keysChanged = false;
         }
+        unsigned rgb;
+        {
+          std::lock_guard<std::mutex> l(mu);
+          rgb = wantKeyRgb;
+        }
+        for (KeyOut &o : keyOuts)
+          if (o.fold && o.rgbSent != rgb) {
+            o.rgbSent = rgb;
+            for (auto &m : lumiLook(rgb)) put(o.fd, m);
+          }
         static std::map<std::string, int> baseSent;
         for (KeyOut &o : keyOuts)
           if (o.fold && lumiBase.count(o.path) && baseSent[o.path] != lumiBase[o.path]) kc = true;  // its octave moved
@@ -604,6 +642,11 @@ void Midi::setScreen(const std::string &a, const std::string &b, const std::stri
   if (wantScreen[0] == a && wantScreen[1] == b && wantScreen[2] == c && wantScreenColour == colour) return;
   wantScreen[0] = a, wantScreen[1] = b, wantScreen[2] = c, wantScreenColour = colour;
   screenGen++;
+}
+
+void Midi::setKeyColour(unsigned rgb) {
+  std::lock_guard<std::mutex> l(mu);
+  wantKeyRgb = rgb;
 }
 
 void Midi::setKeys(const unsigned char (&on)[128]) {
@@ -1533,6 +1576,12 @@ void updatePadLights(App &a, Midi &m) {
     if (const Track *t = a.cur()) {
       // In the track's colour (LUMI Keys show it; the K-Board-C's colours are fixed by key).
       const unsigned char vel = (unsigned char)lumiVelocity(trackColor(a.track));
+      {
+        unsigned rgb = 0xFFFFFF;
+        const std::string hex = trackColor(a.track);
+        std::sscanf(hex.c_str() + (hex[0] == '#'), "%x", &rgb);
+        m.setKeyColour(rgb);
+      }
       for (int p = 0; p < 128; p++) keys[p] = a.audio.lit(t->slot, p) ? vel : 0;
     }
     m.setKeys(keys);

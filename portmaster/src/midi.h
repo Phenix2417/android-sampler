@@ -23,6 +23,7 @@ public:
   // Pad lights on controllers that take them (Akai MPK mini IV): 16 pads (notes 36-51),
   // each (brightness << 8) | palette colour, 0 = off. Sent from the reader thread on change.
   void setPads(const int (&state)[16]);
+  void setKeyColour(unsigned rgb);  // LUMI Keys: the track colour (its unlit keys glow dimly in it)
   void setKeys(const unsigned char (&vel)[128]);  // K-Board-C: each note's light (velocity, 0 = off)
   void setTempo(double bpm);   // sent as MIDI clock
   void setTransport(bool playing, bool recording, bool armed);  // MPK PLAY / REC lights (REC blinks)
