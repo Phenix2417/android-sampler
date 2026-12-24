@@ -27,6 +27,7 @@
 
 #include "app.h"
 #include "ble.h"
+#include "second.h"
 #include "leds.h"
 #include "midi.h"
 #include "android.h"
@@ -49,36 +50,68 @@ static void tapButton(int b) {
 // column (sample editor, pad row, pads), one cursor for the controller; no Sound tab.
 static bool soundOnPads = true;
 static bool pageShown(int p) { return !(soundOnPads && p == PSound); }
+static bool duo = false;  // two screens (see duoSync)
+static const int DUO_TABS[] = {PTracks, PRoll, PSong, PPads, PMixer, PProject};
 static int nextPage(int p, int d) {
+  if (duo)
+    for (int i = 0; i < 6; i++)
+      if (DUO_TABS[i] == p) return DUO_TABS[(i + d + 6) % 6];
   do p = (p + d + PAGE_COUNT) % PAGE_COUNT;
   while (!pageShown(p));
   return p;
 }
 
+// TWO SCREENS (Retroid Pocket Duo), like the first Android version's two windows: the view (Tracks,
+// Piano roll, Song) on the top screen; the tabs, the control surface (Pads, Mixer, Project) and the
+// transport on the bottom one. a.page is the page the buttons act on (outlined); the other
+// window keeps showing its own page. The Mixer uses both: strips below, the track's settings above.
+static int viewPage = PTracks, controlPage = PPads;
+static int duoBottomH = 600;  // the bottom screen's layout height
+static bool isView(int p) { return p == PTracks || p == PRoll || p == PSong; }
+static void duoSync() {
+  if (!pageShown(app.page)) app.page = PPads;
+  if (!isView(app.page)) controlPage = app.page;
+  else {
+    viewPage = app.page;
+    if (controlPage == PMixer) controlPage = PPads;  // a view tab closes the mixer, as before
+  }
+}
+// The top screen shows something of the control page: the mixer's or the sound's settings, an editor.
+static bool duoTopIsControl() {
+  const App &a = app;
+  return controlPage == PMixer || a.chopOpen || a.arpEdit || (a.soundSheet && controlPage == PPads);
+}
+// The screen with the page the buttons act on (menus and the file browser open there).
+static int duoActive() { return isView(app.page) || controlPage == PMixer || app.chopOpen || app.arpEdit || (app.soundSheet && controlPage == PPads) ? 0 : 1; }
+// SELECT + START, or a touch: the buttons act on the other screen.
+static void duoSwitch(int to) {
+  app.page = to == 0 && !duoTopIsControl() ? viewPage : controlPage;
+}
+
 static void goPage(int p) {
   App &a = app;
   a.soundSheet = false;
-  if (a.page == PPads) a.audio.allOff();
+  if (a.page == PPads && !duo) a.audio.allOff();
   a.page = pageShown(p) ? p : PPads;
   if (a.page == PRoll) a.focusRoll();
 }
 
-static void drawTop(int W) {
+static void drawTop(int W, int y0 = 0) {
   App &a = app;
   // Mouse: transport (play / stop), tempo (scroll), PAT / SONG, the track (scroll: next / previous).
-  mouse::zone(12, 10, 44, 36, [](int) { app.togglePlay(); });
-  mouse::zone(200, 8, 90, 40, [](int) {}, {}, [](int d) {
+  mouse::zone(12, y0 + 10, 44, 36, [](int) { app.togglePlay(); });
+  mouse::zone(200, y0 + 8, 90, 40, [](int) {}, {}, [](int d) {
     app.edit([d](Project &q) { q.bpm = std::clamp(std::round(q.bpm) + d, 40.0, 300.0); }, "bpm");
   });
-  mouse::zone(300, 14, 62, 28, [](int) { app.edit([](Project &q) { q.songMode = !q.songMode; }); });
+  mouse::zone(300, y0 + 14, 62, 28, [](int) { app.edit([](Project &q) { q.songMode = !q.songMode; }); });
   auto stepTrack = [](int d) {
     const int n = (int)app.p.tracks.size();
     if (n) app.selectTrack(((app.track + d) % n + n) % n);
   };
-  if (a.cur()) mouse::zone(W - 186, 12, 174, 32, [stepTrack](int) { stepTrack(1); }, {}, [stepTrack](int d) { stepTrack(-d); });
+  if (a.cur()) mouse::zone(W - 186, y0 + 12, 174, 32, [stepTrack](int) { stepTrack(1); }, {}, [stepTrack](int d) { stepTrack(-d); });
   // A soft gradient bar (lighter at the top), a hairline under it.
-  gfx::roundGrad(0, 0, W, 56, 0, mix(C::bar, C::white, 0.05f), C::bar);
-  gfx::rect(0, 55, W, 1, mix(C::bar, C::black, 0.4f));
+  gfx::roundGrad(0, y0, W, 56, 0, mix(C::bar, C::white, 0.05f), C::bar);
+  gfx::rect(0, duo ? y0 : 55, W, 1, mix(C::bar, C::black, 0.4f));
   const Color pill = mix(C::bar, C::white, 0.09f);
   const bool rec = a.audio.recording(), play = a.audio.playing();
   // Armed: solid red. Recording (and the count-in): blinking red, as on the MPK's REC button.
@@ -88,41 +121,54 @@ static void drawTop(int W) {
   // Transport: a lit button (green playing, red recording) with a halo.
   const Color lit = red ? C::rec : play && !recording ? C::good : Color{0, 0, 0, 0};
   if (lit.a) {
-    gfx::glow(12, 10, 44, 36, 12, lit, 7);
-    gfx::roundGrad(12, 10, 44, 36, 12, mix(lit, C::white, 0.18f), mix(lit, C::black, 0.12f));
+    gfx::glow(12, y0 + 10, 44, 36, 12, lit, 7);
+    gfx::roundGrad(12, y0 + 10, 44, 36, 12, mix(lit, C::white, 0.18f), mix(lit, C::black, 0.12f));
   } else {
-    gfx::roundGrad(12, 10, 44, 36, 12, mix(pill, C::white, 0.06f), pill);
-    gfx::roundFrame(12, 10, 44, 36, 12, mix(pill, C::white, 0.08f), 1);
+    gfx::roundGrad(12, y0 + 10, 44, 36, 12, mix(pill, C::white, 0.06f), pill);
+    gfx::roundFrame(12, y0 + 10, 44, 36, 12, mix(pill, C::white, 0.08f), 1);
   }
-  gfx::icon(recording || armed ? "record" : play ? "play" : "stop", 34, 28, 24, lit.a ? C::black : C::rec);
+  gfx::icon(recording || armed ? "record" : play ? "play" : "stop", 34, y0 + 28, 24, lit.a ? C::black : C::rec);
   // Position: big, in the accent colour while it runs.
-  gfx::text(70, 28, formatPosition(a.audio.position()), 24, play ? C::accent : C::barText, TLeft, true);
+  gfx::text(70, y0 + 28, formatPosition(a.audio.position()), 24, play ? C::accent : C::barText, TLeft, true);
   // Tempo and PAT / SONG: two quiet pills.
   {
     const std::string b = std::to_string((int)std::round(a.p.bpm));
     const int bw = gfx::textWidth(b, 20, true) + 46;
-    gfx::round(198, 12, bw, 32, 10, pill);
-    gfx::text(208, 28, b, 20, C::barText, TLeft, true);
-    gfx::text(208 + gfx::textWidth(b, 20, true) + 5, 29, "BPM", 11, C::barDim, TLeft, true);
+    gfx::round(198, y0 + 12, bw, 32, 10, pill);
+    gfx::text(208, y0 + 28, b, 20, C::barText, TLeft, true);
+    gfx::text(208 + gfx::textWidth(b, 20, true) + 5, y0 + 29, "BPM", 11, C::barDim, TLeft, true);
   }
-  if (a.p.songMode) gfx::roundGrad(300, 14, 62, 28, 9, mix(C::accent, C::white, 0.15f), C::accent);
-  else gfx::round(300, 14, 62, 28, 9, pill);
-  gfx::text(331, 28, a.p.songMode ? "SONG" : "PAT", 13, a.p.songMode ? C::white : C::barDim, TCenter, true);
-  if (a.p.metronome) gfx::icon("metronome", 382, 28, 22, C::barText);
-  {  // the pattern's name, where there is room before the track chip
+  if (a.p.songMode) gfx::roundGrad(300, y0 + 14, 62, 28, 9, mix(C::accent, C::white, 0.15f), C::accent);
+  else gfx::round(300, y0 + 14, 62, 28, 9, pill);
+  gfx::text(331, y0 + 28, a.p.songMode ? "SONG" : "PAT", 13, a.p.songMode ? C::white : C::barDim, TCenter, true);
+  if (duo) {  // touch buttons, as on the phone app's transport: record, undo, redo, metronome
+    const struct { const char *icon; Color c; void (*fn)(); } bt[] = {
+        {"record", red ? C::rec : mix(C::rec, C::bar, 0.25f), [] { app.toggleRecord(); }},
+        {"undo", C::barText, [] { app.doUndo(); }},
+        {"redo", C::barText, [] { app.doRedo(); }},
+        {"metronome", a.p.metronome ? C::accent : C::barDim, [] { app.edit([](Project &q) { q.metronome = !q.metronome; }); }}};
+    for (int i = 0; i < 4; i++) {
+      const int bx = 376 + i * 50;
+      gfx::roundGrad(bx, y0 + 10, 44, 36, 12, mix(pill, C::white, 0.06f), pill);
+      gfx::icon(bt[i].icon, bx + 22, y0 + 28, 22, bt[i].c);
+      auto fn = bt[i].fn;
+      mouse::zone(bx, y0 + 10, 44, 36, [fn](int) { fn(); });
+    }
+  } else if (a.p.metronome) gfx::icon("metronome", 382, y0 + 28, 22, C::barText);
+  if (!duo) {  // the pattern's name, where there is room before the track chip
     const int room = W - (a.upd.available ? 236 : 194) - 404;
-    if (room >= 60) gfx::text(404, 28, a.pat() ? a.pat()->name : "", 16, C::barDim, TLeft, true, std::min(140, room));
+    if (room >= 60) gfx::text(404, y0 + 28, a.pat() ? a.pat()->name : "", 16, C::barDim, TLeft, true, std::min(140, room));
   }
   if (a.upd.available) {
-    gfx::round(W - 232, 12, 38, 32, 9, C::accentDim);
-    gfx::icon("download", W - 213, 28, 20, C::accent);
+    gfx::round(W - 232, y0 + 12, 38, 32, 9, C::accentDim);
+    gfx::icon("download", W - 213, y0 + 28, 20, C::accent);
   }
   if (Track *t = a.cur()) {  // the track: a chip tinted with its colour
     const Color tc = hex(trackColor(a.track));
-    gfx::roundGrad(W - 186, 12, 174, 32, 10, mix(pill, tc, 0.16f), mix(pill, tc, 0.05f));
-    gfx::roundFrame(W - 186, 12, 174, 32, 10, alpha(tc, 90), 1);
-    gfx::round(W - 177, 22, 12, 12, 6, tc);
-    gfx::text(W - 158, 28, t->name, 16, C::barText, TLeft, true, 140);
+    gfx::roundGrad(W - 186, y0 + 12, 174, 32, 10, mix(pill, tc, 0.16f), mix(pill, tc, 0.05f));
+    gfx::roundFrame(W - 186, y0 + 12, 174, 32, 10, alpha(tc, 90), 1);
+    gfx::round(W - 177, y0 + 22, 12, 12, 6, tc);
+    gfx::text(W - 158, y0 + 28, t->name, 16, C::barText, TLeft, true, 140);
   }
 }
 
@@ -167,6 +213,8 @@ static std::vector<std::pair<Btn, std::string>> hints() {
     if (a.cloud.inResults && !a.cloud.keyMode) return {{A, "Put on pad"}, {Y, "Licence"}, {R2, "More"}, {B, "Keyboard"}, {Start, "Close"}};
     return {{A, "Type"}, {B, "Delete"}, {X, "Space"}, {Y, "Shift"}, {Start, a.cloud.keyMode ? "Save" : "Search"}, {R2, "Results"}};
   }
+  if (a.held[Select])
+    if (duo) return {{Start, "Other screen"}, {B, "To start"}, {X, "Rec"}, {L1, "Undo"}, {R1, "Redo"}, {Left, "Track"}, {Up, "Pattern"}, {R2, "Tempo"}, {Y, "Metronome"}, {A, "Update"}};
   if (a.held[Select])
     return {{A, "Update"}, {B, "To start"}, {X, "Rec"}, {L1, "Undo"}, {R1, "Redo"}, {Left, "Track"}, {Up, "Pattern"}, {R2, "Tempo"}, {Y, "Metronome"}, {L3, "Expand"}};
   Track *t = a.cur();
@@ -562,14 +610,9 @@ static void drawBrowser(int x, int y, int w, int h) {
   }
 }
 
-static void draw(int W, int H) {
+static void drawPage(int page, int y, int W, int h) {
   App &a = app;
-  if (!pageShown(a.page)) a.page = PPads;  // something asked for the Sound page
-  gfx::rect(0, 0, W, H, C::bg);
-  drawTop(W);
-  drawTabs(W);
-  const int y = 56 + TAB_H, h = H - y - 40;
-  switch (a.page) {
+  switch (page) {
     case PTracks: drawTracks(a, 0, y, W, h); break;
     case PRoll: drawRoll(a, 0, y, W, h); break;
     case PPads: {
@@ -608,11 +651,11 @@ static void draw(int W, int H) {
     }
     case PProject: drawList(a, PProject, projectRows(a), 0, y + 6, W, h - 6); break;
   }
-  if (a.chopOpen) drawChop(a, 0, y, W, h);
-  if (a.arpEdit) drawArpEdit(a, 0, y, W, h);
-  if (a.browsing) mouse::zone(0, y, W, h, [](int) {}), drawBrowser(0, y, W, h);
-  if (a.cloud.open) drawCloud(a, 0, y, W, h);
-  drawHints(W, H);
+}
+
+// Notices over the page; the menu when it belongs on this screen.
+static void drawOverlays(int W, int H, bool menu) {
+  App &a = app;
   if (a.upd.available && !SDL_TICKS_PASSED(SDL_GetTicks(), a.upd.noticeUntil) && a.menu.empty()) {
     // Notification: a newer build is ready.
     const int nw = std::min(W - 40, 560), nx = (W - nw) / 2, ny = 64;
@@ -634,13 +677,102 @@ static void draw(int W, int H) {
     gfx::icon("tune-vertical", (W - tw) / 2 + 24, 136, 20, C::accent);
     gfx::text((W - tw) / 2 + 42, 136, b, 16, C::text, TLeft, true);
   }
-  if (!a.menu.empty()) drawMenu(W, H);
+  if (menu && !a.menu.empty()) drawMenu(W, H);
   drawShiftHelp(a, W, H);
   if (!a.toast.empty() && !SDL_TICKS_PASSED(SDL_GetTicks(), a.toastUntil)) {
     const int tw = gfx::textWidth(a.toast, 17, true) + 40;
     gfx::round((W - tw) / 2, H - 100, tw, 44, 22, C::text);
     gfx::text(W / 2, H - 78, a.toast, 17, C::bg, TCenter, true);
   }
+}
+
+static void draw(int W, int H) {
+  App &a = app;
+  if (!pageShown(a.page)) a.page = PPads;  // something asked for the Sound page
+  gfx::rect(0, 0, W, H, C::bg);
+  drawTop(W);
+  drawTabs(W);
+  const int y = 56 + TAB_H, h = H - y - 40;
+  drawPage(a.page, y, W, h);
+  if (a.chopOpen) drawChop(a, 0, y, W, h);
+  if (a.arpEdit) drawArpEdit(a, 0, y, W, h);
+  if (a.browsing) mouse::zone(0, y, W, h, [](int) {}), drawBrowser(0, y, W, h);
+  if (a.cloud.open) drawCloud(a, 0, y, W, h);
+  drawHints(W, H);
+  drawOverlays(W, H, true);
+  mouse::draw();
+}
+
+// The window the buttons act on, outlined.
+static void duoFocus(int x, int y, int w, int h) { gfx::roundFrame(x + 2, y + 2, w - 4, h - 4, 10, C::accent, 3); }
+
+// What opens over a page (menu, files, Freesound), on the screen in use; the other one only closes it.
+static void duoOverlays(int scr, int W, int H, int y, int h) {
+  App &a = app;
+  if (scr == duoActive()) {
+    if (a.browsing) mouse::zone(0, y, W, h, [](int) {}), drawBrowser(0, y, W, h);
+    if (a.cloud.open) drawCloud(a, 0, y, W, h);
+  } else if (!a.menu.empty()) {
+    gfx::rect(0, 0, W, H, alpha(C::black, 110));
+    mouse::zone(0, 0, W, H, [](int) { tapButton(B); });
+  }
+}
+
+static void drawDuoTop(int W, int H) {
+  App &a = app;
+  duoSync();
+  gfx::rect(0, 0, W, H, C::bg);
+  const int h = H - 40;
+  if (a.chopOpen) drawChop(a, 0, 0, W, h);
+  else if (a.arpEdit) drawArpEdit(a, 0, 0, W, h);
+  else if (controlPage == PMixer) drawList(a, PMixer, mixerRows(a), 0, 6, W, h - 6);
+  else if (a.soundSheet && controlPage == PPads) drawList(a, PSound, soundRows(a), 0, 6, W, h - 6);
+  else drawPage(viewPage, 0, W, h);
+  if (duoActive() == 0) duoFocus(0, 0, W, h);
+  duoOverlays(0, W, H, 0, h);
+  drawHints(W, H);
+  drawOverlays(W, H, duoActive() == 0);
+  mouse::draw();
+}
+
+static void drawDuoBottom(int W, int H) {
+  App &a = app;
+  duoBottomH = H;
+  duoSync();
+  gfx::rect(0, 0, W, H, C::bg);
+  const int th = 62, n = 6, tw = (W - 12) / n;
+  gfx::rect(0, 0, W, th, C::panel);
+  for (int i = 0; i < n; i++) {
+    const int p = DUO_TABS[i], tx = 6 + i * tw;
+    const bool act = p == a.page, open = p == controlPage || (p == viewPage && controlPage != PMixer);
+    mouse::zone(tx, 0, tw, th, [p](int) { goPage(p); });
+    if (act) {
+      gfx::glow(tx + 4, 5, tw - 8, th - 10, 14, alpha(C::accent, C::isLight() ? 140 : 200), 6);
+      gfx::roundGrad(tx + 4, 5, tw - 8, th - 10, 14, mix(C::accent, C::white, 0.16f), mix(C::accent, C::black, 0.12f));
+    } else if (open) gfx::roundFrame(tx + 4, 5, tw - 8, th - 10, 14, C::accent, 2);
+    const Color c = act ? C::white : open ? C::accent : C::dim;
+    gfx::icon(PAGE_ICONS[p], tx + tw / 2, 21, 25, c);
+    gfx::text(tx + tw / 2, 45, PAGE_NAMES[p], 14, c, TCenter, true, tw - 6);
+    if (i == 3) gfx::rect(tx - 1, 12, 2, th - 24, C::line);  // views | controls
+  }
+  const int y = th + 2, h = H - y - 56;
+  Track *t = a.cur();
+  if (controlPage == PMixer) drawMixerStrips(a, 0, y + 4, W, h - 8);
+  else if (controlPage == PPads && t && hasPads(t->type)) {  // sample editor, buttons, 4 x 4 pads
+    const int rowH = 42, padsH = h * 54 / 100, top = h - padsH - rowH;
+    drawSampler(a, 0, y, W, top);
+    drawPadRow(a, 0, y + top, W, rowH);
+    drawPadGrid(a, 0, y + top + rowH, W, padsH, 4);
+  } else {
+    const bool sheet = a.soundSheet;
+    a.soundSheet = false;  // it is on the top screen
+    drawPage(controlPage, y, W, h);
+    a.soundSheet = sheet;
+  }
+  if (duoActive() == 1) duoFocus(0, y, W, h);
+  duoOverlays(1, W, H, y, h);
+  drawTop(W, H - 56);
+  if (duoActive() == 1 && !a.menu.empty()) drawMenu(W, H);
   mouse::draw();
 }
 
@@ -760,6 +892,7 @@ static void press(Btn b) {
       }
       case Y: a.edit([](Project &q) { q.metronome = !q.metronome; }); a.say(a.p.metronome ? "Metronome on" : "Metronome off"); break;
       case A: checkUpdate(a, false); break;
+      case Start: if (duo) duoSwitch(1 - duoActive()); break;
       case L3:  // expand / collapse the selected track: all its bars, one row each
         a.page = PTracks;
         a.toggleExpand();
@@ -1133,15 +1266,24 @@ int main(int argc, char **argv) {
   size_t scriptPos = 0;
   int frame = 0;
 
+  float secondScale = 1;  // second screen: its pixels per layout pixel
+  mouse::touched = [](int scr) {  // a touch moves the buttons to that screen (not on the tabs / transport)
+    if (!duo || !app.menu.empty() || app.browsing || app.cloud.open) return;
+    if (scr == 1 && (mouse::y < 64 || mouse::y >= duoBottomH - 56)) return;
+    if (scr == 0 || !duoTopIsControl()) duoSwitch(scr);
+  };
   bool wasSwap = app.swapAB;
   while (!app.quit && !gotSignal) {
     if (app.uiH != H) {  // Screen size changed (Project page)
       SDL_GetRendererOutputSize(ren, &ow, &oh);
       H = app.uiH;
       W = std::max(H, ow * H / std::max(1, oh));
-      SDL_RenderSetLogicalSize(ren, W, H);
+      if (!duo) SDL_RenderSetLogicalSize(ren, W, H);
       gfx::setPixelScale((float)oh / H);
     }
+    if (duo) SDL_GetRendererOutputSize(ren, &ow, &oh), mouse::scale = (float)oh / H;
+    for (const SecondTouch &t : secondTouches())
+      if (duo) mouse::finger(t.action, t.id, int(t.x / secondScale), int(t.y / secondScale));
     SDL_Event e;
     while (SDL_PollEvent(&e)) {
       switch (e.type) {
@@ -1178,6 +1320,7 @@ int main(int argc, char **argv) {
         if (tok == "sweep") app.sweep(-0.75f, -0.6f);
         if (tok == "unsweep") app.sweep(0, 0);
         if (tok == "check") checkUpdate(app, true);
+        if (int f, tx, ty; std::sscanf(tok.c_str(), "touch%d:%d:%d", &f, &tx, &ty) == 3) mouse::finger(f, 0, tx, ty);  // second screen
         bool hold = false, rel = false;
         if (!tok.empty() && tok[0] == '+') hold = true, tok = tok.substr(1);
         if (!tok.empty() && tok[0] == '-') rel = true, tok = tok.substr(1);
@@ -1187,7 +1330,12 @@ int main(int argc, char **argv) {
           if (!hold) setButton(b, false);
         }
       } else if (shot) {
-        draw(W, H);
+        const char *d = std::getenv("GB_DUO");  // tests: "top" or "bottom", the Duo's screens
+        if (d) duo = true;
+        if (!d && !duo) draw(W, H);
+        else if (!d) drawDuoTop(W, H);
+        else if (std::string(d) == "top") drawDuoTop(W, H);
+        else drawDuoBottom(W, H);
         SDL_Surface *s = SDL_CreateRGBSurfaceWithFormat(0, ow, oh, 32, SDL_PIXELFORMAT_ARGB8888);
         SDL_RenderReadPixels(ren, nullptr, SDL_PIXELFORMAT_ARGB8888, s->pixels, s->pitch);
         SDL_SaveBMP(s, shot);
@@ -1236,7 +1384,37 @@ int main(int argc, char **argv) {
     app.tickCountIn();
     app.pollRecording();
     app.audio.tick();
-    draw(W, H);
+    {
+      // The second screen first (Retroid Pocket Duo), then the main one, which paces the frames.
+      int bw = 0, bh = 0;
+      SDL_RenderFlush(ren);
+      const bool two = secondBegin(bw, bh);
+      if (two != duo) {
+        duo = two;
+        // Two screens: each one's scale is set by hand, and touches come in screen pixels.
+        SDL_RenderSetLogicalSize(ren, duo ? 0 : W, duo ? 0 : H);
+        if (!duo) SDL_RenderSetScale(ren, 1, 1), SDL_RenderSetLogicalSize(ren, W, H), mouse::scale = 1;
+      }
+      if (duo) {
+        SDL_GetRendererOutputSize(ren, &ow, &oh);
+        const int lh = std::max(H, 600);  // the pads page needs this much height
+        secondScale = (float)bh / lh;
+        // SDL measures from the main screen's top; OpenGL from the bottom, where both start.
+        const SDL_Rect all{0, oh - bh, bw, bh};
+        SDL_RenderSetScale(ren, 1, 1);
+        SDL_RenderSetViewport(ren, &all);
+        SDL_RenderSetScale(ren, secondScale, secondScale);
+        mouse::setScreen(1);
+        drawDuoBottom(std::max(lh, bw * lh / bh), lh);
+        SDL_RenderFlush(ren);
+        secondEnd();
+        SDL_RenderSetScale(ren, 1, 1);
+        SDL_RenderSetViewport(ren, nullptr);
+        SDL_RenderSetScale(ren, (float)oh / H, (float)oh / H);
+        mouse::setScreen(0);
+        drawDuoTop(W, H);
+      } else draw(W, H);
+    }
     SDL_RenderPresent(ren);
     if (!script.empty()) SDL_Delay(16);  // tests: real time passes like at 60 fps
     frame++;

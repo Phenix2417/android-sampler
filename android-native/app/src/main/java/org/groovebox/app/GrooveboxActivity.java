@@ -2,6 +2,18 @@ package org.groovebox.app;
 
 import android.Manifest;
 import android.app.PendingIntent;
+import android.app.Presentation;
+import android.hardware.display.DeviceProductInfo;
+import android.hardware.display.DisplayManager;
+import android.view.Display;
+import android.view.KeyEvent;
+import android.view.MotionEvent;
+import android.view.Surface;
+import android.view.SurfaceHolder;
+import android.view.SurfaceView;
+import android.view.View;
+import android.view.Window;
+import android.view.WindowManager;
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
 import android.bluetooth.BluetoothManager;
@@ -60,6 +72,116 @@ public class GrooveboxActivity extends SDLActivity {
     static native void nativeMidiDevice(int id, String name, int ports);
     static native void nativeMidiData(int id, int port, byte[] data, int offset, int count);
     static native void nativeMidiRemoved(int id);
+    static native void nativeSecondSurface(Surface surface);
+    static native void nativeSecondTouch(int action, int id, float x, float y);
+
+    // ---------------------------------------------------------------- SECOND SCREEN
+    // Retroid Pocket Duo (and handhelds like it): Groovebox's second window, on the built-in
+    // screen the app isn't on. Only a surface to draw on and touches; C++ draws it.
+    private Presentation second;
+    private DisplayManager displays;
+    private boolean started;
+
+    private final DisplayManager.DisplayListener displayListener = new DisplayManager.DisplayListener() {
+        @Override public void onDisplayAdded(int id) { showSecond(); }
+        @Override public void onDisplayRemoved(int id) {
+            if (second != null && second.getDisplay().getDisplayId() == id) hideSecond();
+            showSecond();
+        }
+        @Override public void onDisplayChanged(int id) { }
+    };
+
+    /** A second screen that is part of the device: not a TV, a cast or a screen recorder. */
+    private Display findSecond() {
+        int mine = getWindowManager().getDefaultDisplay().getDisplayId();
+        String device = (Build.MANUFACTURER + " " + Build.BRAND + " " + Build.MODEL + " " + Build.DEVICE).toLowerCase(java.util.Locale.ROOT);
+        boolean retroid = device.contains("retroid") || device.contains("moorechip");
+        for (Display d : displays.getDisplays()) {
+            if (d.getDisplayId() == mine || (d.getFlags() & Display.FLAG_PRIVATE) != 0) continue;
+            boolean builtIn = false;
+            if (Build.VERSION.SDK_INT >= 31) {
+                DeviceProductInfo info = d.getDeviceProductInfo();
+                builtIn = info != null && info.getConnectionToSinkType() == DeviceProductInfo.CONNECTION_TO_SINK_BUILT_IN;
+            }
+            if (retroid || builtIn) return d;
+        }
+        return null;
+    }
+
+    private void showSecond() {
+        if (!started || second != null || displays == null) return;
+        Display d = findSecond();
+        if (d == null) return;
+        Presentation p = new Presentation(this, d, android.R.style.Theme_Black_NoTitleBar_Fullscreen) {
+            @Override protected void onCreate(Bundle b) {
+                super.onCreate(b);
+                SurfaceView v = new SurfaceView(getContext());
+                v.getHolder().addCallback(new SurfaceHolder.Callback() {
+                    @Override public void surfaceCreated(SurfaceHolder h) { }
+                    @Override public void surfaceChanged(SurfaceHolder h, int f, int w, int ht) { nativeSecondSurface(h.getSurface()); }
+                    @Override public void surfaceDestroyed(SurfaceHolder h) { nativeSecondSurface(null); }
+                });
+                v.setOnTouchListener((view, e) -> { touchSecond(e); return true; });
+                setContentView(v);
+            }
+            // The buttons always go to the app, whichever screen Android sends them to.
+            @Override public boolean dispatchKeyEvent(KeyEvent e) { return GrooveboxActivity.this.dispatchKeyEvent(e); }
+            @Override public boolean dispatchGenericMotionEvent(MotionEvent e) { return GrooveboxActivity.this.dispatchGenericMotionEvent(e); }
+        };
+        try {
+            Window w = p.getWindow();
+            // Not focusable: a touch there must not take the buttons away from the main screen.
+            w.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+                | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS);
+            w.getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN);
+            p.setCancelable(false);
+            p.show();
+            w.setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT);
+            second = p;
+            p.setOnDismissListener(x -> { if (second == p) second = null; });
+        } catch (Exception e) {  // the screen went away, or won't take a window: one screen
+            second = null;
+        }
+    }
+
+    private void hideSecond() {
+        Presentation p = second;
+        second = null;
+        if (p != null) try { p.dismiss(); } catch (Exception ignored) { }
+    }
+
+    private static void touchSecond(MotionEvent e) {
+        int a = e.getActionMasked(), i = e.getActionIndex();
+        switch (a) {
+            case MotionEvent.ACTION_DOWN:
+            case MotionEvent.ACTION_POINTER_DOWN: nativeSecondTouch(0, e.getPointerId(i), e.getX(i), e.getY(i)); break;
+            case MotionEvent.ACTION_UP:
+            case MotionEvent.ACTION_POINTER_UP: nativeSecondTouch(1, e.getPointerId(i), e.getX(i), e.getY(i)); break;
+            case MotionEvent.ACTION_MOVE:
+                for (int k = 0; k < e.getPointerCount(); k++) nativeSecondTouch(2, e.getPointerId(k), e.getX(k), e.getY(k));
+                break;
+            case MotionEvent.ACTION_CANCEL:
+                for (int k = 0; k < e.getPointerCount(); k++) nativeSecondTouch(1, e.getPointerId(k), e.getX(k), e.getY(k));
+                break;
+            default: break;
+        }
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        started = true;
+        showSecond();
+    }
+
+    @Override
+    protected void onStop() {
+        started = false;
+        hideSecond();  // the other screen goes back to Android
+        super.onStop();
+    }
 
     // ---------------------------------------------------------------- HOT UPDATES
     // A newer build's app code (libmain.so) and files are unpacked from its APK into files/hot/N;
@@ -195,6 +317,8 @@ public class GrooveboxActivity extends SDLActivity {
         super.onCreate(savedInstanceState);
         // It started fine: after 15 s the hot build counts as good (see pickHot).
         new Handler(Looper.getMainLooper()).postDelayed(() -> new File(hotDir(), "booting").delete(), 15000);
+        displays = (DisplayManager) getSystemService(DISPLAY_SERVICE);
+        displays.registerDisplayListener(displayListener, new Handler(Looper.getMainLooper()));
         startMidi();
         reconnectSaved();
     }
@@ -207,6 +331,8 @@ public class GrooveboxActivity extends SDLActivity {
 
     @Override
     protected void onDestroy() {
+        if (displays != null) displays.unregisterDisplayListener(displayListener);
+        hideSecond();
         stopBleScan();
         synchronized (bleDevices) {
             for (MidiDevice d : bleDevices.values()) {

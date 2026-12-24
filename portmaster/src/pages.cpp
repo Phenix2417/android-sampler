@@ -9,6 +9,7 @@
 #include <cstdio>
 
 #include "app.h"
+#include "mouse.h"
 #include "ble.h"
 #include "midi.h"
 
@@ -170,6 +171,16 @@ void drawMixerStrips(App &a, int x, int y, int w, int h) {
       gfx::text(sx + sw / 2, y + h - 17, t.mute ? "M" : t.solo ? "S" : fmt("%.0f dB", vol > 0 ? 20 * std::log10(vol) : -60), 11, t.mute ? C::rec : t.solo ? C::good : C::dim, TCenter);
     }
     if (sel) gfx::roundFrame(sx + 3, y + 6, sw - 6, h - 12, 8, C::accent, 2);
+    // Touch: a strip picks its track; its fader follows the finger.
+    auto toFinger = [&a, i, master, y, fh] {
+      const float v = std::clamp(float(y + 16 + fh - mouse::y) / fh, 0.0f, 1.0f);
+      a.edit([&](Project &q) {
+        if (master) q.masterVolume = v;
+        else if (i < (int)q.tracks.size()) q.tracks[i].volume = v;
+      }, "fader" + std::to_string(i));
+    };
+    mouse::zone(sx, y, sw, h, [&a, i, master](int) { if (!master) a.selectTrack(i); });
+    mouse::onDrag(toFinger);
   }
 }
 

@@ -1,8 +1,10 @@
 #ifdef __ANDROID__
 #include "android.h"
+#include "second.h"
 
 #include <SDL.h>
 #include <fcntl.h>
+#include <android/native_window_jni.h>
 #include <jni.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -237,6 +239,12 @@ JNIEXPORT void JNICALL Java_org_groovebox_app_GrooveboxActivity_nativeMidiData(J
   }
 }
 
+JNIEXPORT void JNICALL Java_org_groovebox_app_GrooveboxActivity_nativeSecondSurface(JNIEnv *env, jclass, jobject surface) {
+  secondSetWindow(surface ? ANativeWindow_fromSurface(env, surface) : nullptr);
+}
+JNIEXPORT void JNICALL Java_org_groovebox_app_GrooveboxActivity_nativeSecondTouch(JNIEnv *, jclass, jint action, jint id, jfloat x, jfloat y) {
+  secondTouch(action, id, x, y);
+}
 JNIEXPORT void JNICALL Java_org_groovebox_app_GrooveboxActivity_nativeMidiRemoved(JNIEnv *, jclass, jint id) {
   std::lock_guard<std::mutex> l(mu);
   for (auto it = writeEnd.begin(); it != writeEnd.end();)
