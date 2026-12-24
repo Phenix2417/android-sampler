@@ -4,6 +4,23 @@ plugins {
 }
 
 def gbBuild = (System.getenv("GB_BUILD") ?: "1").toInteger()
+
+// Hot updates: a fingerprint of everything on the Java side (Java sources, SDL's Java, the
+// manifest, resources). A newer build with the same fingerprint can replace libmain.so alone.
+def gbJni = {
+    def md = java.security.MessageDigest.getInstance("SHA-1")
+    def files = []
+    ['src/main/java', '../SDL/android-project/app/src/main/java', 'src/main/res'].each { d ->
+        def f = file(d)
+        if (f.exists()) fileTree(f).files.each { files << it }
+    }
+    files << file('src/main/AndroidManifest.xml')
+    files.sort { it.absolutePath }.each { f ->
+        md.update(f.path.replace(projectDir.path, '').getBytes('UTF-8'))
+        md.update(f.bytes)
+    }
+    md.digest().encodeHex().toString().substring(0, 16)
+}()
 def keystore = System.getenv("GB_KEYSTORE")
 
 android {
@@ -17,6 +34,7 @@ android {
         targetSdk 35
         versionCode gbBuild
         versionName "build ${gbBuild}"
+        buildConfigField "String", "GB_JNI", "\"${gbJni}\""
         ndk { abiFilters 'arm64-v8a' }
         externalNativeBuild {
             cmake { arguments "-DANDROID_STL=c++_shared", "-DGB_BUILD=${gbBuild}" }
@@ -43,7 +61,7 @@ android {
     externalNativeBuild {
         cmake { path 'src/main/cpp/CMakeLists.txt' }
     }
-    buildFeatures { prefab true }
+    buildFeatures { prefab true; buildConfig true }
     sourceSets {
         main {
             java.srcDirs += ['../SDL/android-project/app/src/main/java']
@@ -57,10 +75,13 @@ def assetList = tasks.register('assetList') {
     def src = file('../../portmaster/assets')
     def out = file("$buildDir/generated/gbassets/files.txt")
     inputs.dir src
+    inputs.property('jni', gbJni)
     outputs.file out
+    outputs.file file("$buildDir/generated/gbassets/jni.txt")
     doLast {
         out.parentFile.mkdirs()
         out.text = fileTree(src).files.collect { src.toPath().relativize(it.toPath()).toString() }.sort().join("\n") + "\n"
+        new File(out.parentFile, "jni.txt").text = gbJni + "\n"
     }
 }
 preBuild.dependsOn assetList

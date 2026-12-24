@@ -1255,6 +1255,10 @@ int main(int argc, char **argv) {
   }
   if (app.audio.recording()) app.edit([](Project &q) { app.audio.stopRecording(q); });
   if (app.dirty || !app.projectFile.empty()) app.save();
+#ifdef __ANDROID__
+  if (app.restart) androidRestart();  // a hot update: open again in a fresh process (saved above)
+  app.restart = false;
+#endif
   midi.stop();
   leds.close();
   app.audio.shutdown();
@@ -1262,9 +1266,6 @@ int main(int argc, char **argv) {
   SDL_DestroyRenderer(ren);
   SDL_DestroyWindow(win);
   SDL_Quit();
-#ifdef __ANDROID__
-  app.restart = false;  // Android restarts the app itself after an update
-#endif
   if (app.restart) {
     // The updated program, same arguments, same process (PortMaster keeps waiting for it).
     execv(argv[0], argv);

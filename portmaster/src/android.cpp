@@ -73,6 +73,31 @@ int androidInstallApk(const std::string &apk) {
   return j.env->ExceptionCheck() ? -1 : r;
 }
 
+int androidHotInstall(const std::string &apk, const std::string &root, int build) {
+  Java j;
+  jmethodID m = j.method("hotInstall", "(Ljava/lang/String;Ljava/lang/String;I)I");
+  if (!m) {  // an older APK without hot updates
+    j.env->ExceptionClear();
+    return 0;
+  }
+  jstring a = j.str(apk), r = j.str(root);
+  int out = j.env->CallIntMethod(j.act, m, a, r, (jint)build);
+  if (j.env->ExceptionCheck()) j.env->ExceptionClear(), out = -1;
+  j.env->DeleteLocalRef(a), j.env->DeleteLocalRef(r);
+  return out;
+}
+
+void androidRestart() {
+  Java j;
+  jmethodID m = j.method("restartApp", "()V");
+  if (!m) {
+    j.env->ExceptionClear();
+    return;
+  }
+  j.env->CallVoidMethod(j.act, m);
+  if (j.env->ExceptionCheck()) j.env->ExceptionClear();
+}
+
 int androidWifiLevel() {
   Java j;
   jmethodID m = j.method("wifiLevel", "()I");

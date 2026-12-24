@@ -10,6 +10,10 @@ bool androidHttpDownload(const std::string &url, const std::string &file);
 // Installs a downloaded APK of Groovebox over itself: 0 started (silently where Android allows
 // it), -1 failed.
 int androidInstallApk(const std::string &apk);
+// Hot update: makes build N in a downloaded APK the app's code from the next start, without
+// installing. N when done, 0 when it needs a normal install, -1 on errors.
+int androidHotInstall(const std::string &apk, const std::string &root, int build);
+void androidRestart();  // opens Groovebox again in a new process (after saving)
 bool androidIsNight();
 int androidWifiLevel();  // -1 not on Wi-Fi, else 0-4  // Android's dark theme is on
 // Copies the app's bundled files (fonts, icons, count-in) to root/assets once per build.

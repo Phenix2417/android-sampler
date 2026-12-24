@@ -15,6 +15,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.widget.Toast;
 
+import org.libsdl.app.SDL;
 import org.libsdl.app.SDLActivity;
 
 import java.io.ByteArrayOutputStream;
@@ -25,8 +26,11 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.util.Enumeration;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
 
 /**
  * Groovebox: SDL runs the app (libmain.so, the same C++ as the handheld version). This class adds
@@ -41,6 +45,131 @@ public class GrooveboxActivity extends SDLActivity {
     static native void nativeMidiData(int id, int port, byte[] data, int offset, int count);
     static native void nativeMidiRemoved(int id);
 
+    // ---------------------------------------------------------------- HOT UPDATES
+    // A newer build's app code (libmain.so) and files are unpacked from its APK into files/hot/N;
+    // the next start loads that libmain.so instead of the APK's, so updates need no install.
+    // Only while this Java side is the same (BuildConfig.GB_JNI, a hash of the Java sources,
+    // manifest and resources) and every other native library is unchanged; otherwise a normal
+    // APK install. A hot build that doesn't survive 15 s is dropped at the next start.
+    private String hotLib;
+
+    private File hotDir() { return new File(getFilesDir(), "hot"); }
+
+    private String pickHot() {
+        try {
+            File dir = hotDir(), cur = new File(dir, "current.txt"), boot = new File(dir, "booting");
+            if (!cur.exists()) return null;
+            if (boot.exists()) {  // the last start with it didn't last: back to the APK's code
+                cur.delete();
+                boot.delete();
+                return null;
+            }
+            String[] f = new String(readAll(new FileInputStream(cur)), "UTF-8").trim().split("\\s+");
+            int build = Integer.parseInt(f[0]);
+            if (f.length < 2 || !f[1].equals(BuildConfig.GB_JNI) || build <= BuildConfig.VERSION_CODE) return null;
+            File lib = new File(new File(dir, String.valueOf(build)), "libmain.so");
+            if (!lib.exists()) return null;
+            new FileOutputStream(boot).close();
+            return lib.getAbsolutePath();
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    @Override
+    public void loadLibraries() {
+        hotLib = pickHot();
+        for (String lib : getLibraries()) {
+            if (lib.equals("main") && hotLib != null) {
+                try {
+                    System.load(hotLib);
+                    continue;
+                } catch (Throwable t) {
+                    new File(hotDir(), "current.txt").delete();
+                    hotLib = null;
+                }
+            }
+            SDL.loadLibrary(lib, this);
+        }
+    }
+
+    @Override
+    protected String getMainSharedObject() {
+        return hotLib != null ? hotLib : super.getMainSharedObject();
+    }
+
+    private static byte[] readAll(InputStream in) throws java.io.IOException {
+        ByteArrayOutputStream b = new ByteArrayOutputStream();
+        copy(in, b);
+        in.close();
+        return b.toByteArray();
+    }
+
+    /**
+     * From native: makes a downloaded APK of build N this app's code without installing it.
+     * Returns N when it will run at the next start, 0 when it needs a normal install (its Java
+     * or other libraries differ), -1 on errors.
+     */
+    public int hotInstall(String apkPath, String root, int build) {
+        try (ZipFile apk = new ZipFile(apkPath); ZipFile mine = new ZipFile(getApplicationInfo().sourceDir)) {
+            ZipEntry jni = apk.getEntry("assets/jni.txt");
+            if (jni == null) return 0;
+            if (!new String(readAll(apk.getInputStream(jni)), "UTF-8").trim().equals(BuildConfig.GB_JNI)) return 0;
+            ZipEntry main = null;
+            for (Enumeration<? extends ZipEntry> e = apk.entries(); e.hasMoreElements();) {
+                ZipEntry z = e.nextElement();
+                String n = z.getName();
+                if (!n.startsWith("lib/")) continue;
+                if (n.endsWith("/libmain.so")) {
+                    if (n.startsWith("lib/arm64-v8a/")) main = z;
+                    continue;
+                }
+                ZipEntry m = mine.getEntry(n);  // SDL, oboe, C++ runtime: must be the same
+                if (m == null || m.getCrc() != z.getCrc()) return 0;
+            }
+            if (main == null) return 0;
+            File dir = new File(hotDir(), String.valueOf(build));
+            dir.mkdirs();
+            File tmp = new File(dir, "libmain.so.part");
+            try (InputStream in = apk.getInputStream(main); OutputStream out = new FileOutputStream(tmp)) { copy(in, out); }
+            if (!tmp.renameTo(new File(dir, "libmain.so"))) return -1;
+            // Its fonts, icons and sounds, where the app reads them (root/assets).
+            File assets = new File(root, "assets");
+            for (Enumeration<? extends ZipEntry> e = apk.entries(); e.hasMoreElements();) {
+                ZipEntry z = e.nextElement();
+                String n = z.getName();
+                if (!n.startsWith("assets/") || z.isDirectory() || n.equals("assets/files.txt") || n.equals("assets/jni.txt")) continue;
+                File out = new File(assets, n.substring(7));
+                out.getParentFile().mkdirs();
+                try (InputStream in = apk.getInputStream(z); OutputStream o = new FileOutputStream(out)) { copy(in, o); }
+            }
+            try (OutputStream o = new FileOutputStream(new File(assets, ".build"))) { o.write(String.valueOf(build).getBytes("UTF-8")); }
+            try (OutputStream o = new FileOutputStream(new File(hotDir(), "current.txt"))) {
+                o.write((build + " " + BuildConfig.GB_JNI).getBytes("UTF-8"));
+            }
+            File[] old = hotDir().listFiles();  // earlier hot builds
+            if (old != null)
+                for (File f : old)
+                    if (f.isDirectory() && !f.getName().equals(String.valueOf(build)) && !(hotLib != null && hotLib.startsWith(f.getAbsolutePath()))) {
+                        File[] in = f.listFiles();
+                        if (in != null) for (File x : in) x.delete();
+                        f.delete();
+                    }
+            new File(apkPath).delete();
+            return build;
+        } catch (Exception e) {
+            return -1;
+        }
+    }
+
+    /** From native (after saving): starts Groovebox again in a fresh process (loads the new code). */
+    public void restartApp() {
+        Intent i = new Intent(this, RestartActivity.class);
+        i.putExtra("pid", android.os.Process.myPid());
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        startActivity(i);
+    }
+
     private MidiManager midi;
     private final Map<Integer, MidiDevice> devices = new HashMap<>();
     private final Map<Integer, MidiInputPort> controlPorts = new HashMap<>();
@@ -48,6 +177,8 @@ public class GrooveboxActivity extends SDLActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        // It started fine: after 15 s the hot build counts as good (see pickHot).
+        new Handler(Looper.getMainLooper()).postDelayed(() -> new File(hotDir(), "booting").delete(), 15000);
         startMidi();
     }
 

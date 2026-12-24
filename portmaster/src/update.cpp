@@ -55,11 +55,18 @@ void installUpdate(App &a) {
 #ifdef __ANDROID__
   // Android: download the new APK and install it over this one (without a prompt where Android
   // allows it: Android 12+, once Groovebox installed itself once).
-  std::thread([&a, root] {
+  const int build = a.upd.latest;
+  std::thread([&a, root, build] {
     const std::string apk = root + "/update.apk";
-    int r = httpDownload(std::string(BASE) + "groovebox.apk", apk) ? androidInstallApk(apk) : -1;
+    int result = 4;  // failed
+    if (httpDownload(std::string(BASE) + "groovebox.apk", apk)) {
+      // HOT UPDATE: only the app's code and files change: it runs from the next start, no install.
+      const int hot = androidHotInstall(apk, root, build);
+      if (hot > 0) result = 6;
+      else result = androidInstallApk(apk) == 0 ? 5 : 4;  // 5: Android installs it (closes us)
+    }
     std::lock_guard<std::mutex> l(a.upd.m);
-    a.upd.result = r == 0 ? 5 : 4;  // 5 installing (Android closes and updates us), 4 failed
+    a.upd.result = result;
   }).detach();
   return;
 #endif
@@ -131,6 +138,16 @@ void pollUpdate(App &a) {
     // CubeXX: the update brought a new USB patch? Ask about it first (then the restart question).
     if (cubexxPatchNew(a)) cubexxPatchAsk(a, restartMenu);
     else restartMenu();
+  } else if (result == 6) {  // Android hot update: ready for the next start
+    a.upd.available = 0;
+    a.upd.status = "Build " + std::to_string(a.upd.latest) + " ready (restart)";
+    const int built = a.upd.latest;
+    if (a.upd.quiet) {
+      a.say("Build " + std::to_string(built) + " downloaded: it starts next time you open Groovebox");
+    } else {
+      a.openMenu("Build " + std::to_string(built) + " is ready", {{"Restart Groovebox now", [&a] { a.restart = true; a.quit = true; }, "restart"},
+                                                                {"Later (next start)", [] {}, "close"}});
+    }
   } else if (result == 5) {
     a.upd.status = "Installing build " + std::to_string(a.upd.latest) + "…";
     a.say("Installing the update: Groovebox closes for a moment, then open it again");
