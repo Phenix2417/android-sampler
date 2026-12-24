@@ -10,6 +10,7 @@
 
 #include "app.h"
 #include "ble.h"
+#include "midi.h"
 
 static std::string fmt(const char *f, double v) {
   char b[64];
@@ -964,6 +965,11 @@ void bleMenu(App &a) {
                      a.bleWaiting = true;
                      a.say("Searching for Bluetooth MIDI keyboards…");
                    }, "magnify"});
+  for (auto &d : bleList())
+    if (d.connected && d.name.find("LUMI") != std::string::npos) {
+      items.push_back({"LUMI colour test (10 s)", [&a] { midiLumiTest(); a.say("Lights 14 test keys for 10 s: send a photo"); }, "palette"});
+      break;
+    }
   for (auto &d : bleList()) {
     if (!d.saved && !d.connected) continue;
     const std::string addr = d.addr, name = d.name;

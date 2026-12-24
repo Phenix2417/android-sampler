@@ -35,6 +35,7 @@ int wantPads[16] = {0};
 unsigned char wantKeys[128] = {0};
 bool keysChanged = false;
 unsigned wantKeyRgb = 0xFFFFFF;
+bool lumiTestWanted = false;
 
 // ROLI LUMI Keys SysEx (reverse engineered: github.com/benob/LUMI-lights): F0 00 21 10 77 37
 // <8 command bytes, 7 bits each, packed little-endian> <checksum> F7.
@@ -552,9 +553,42 @@ void loop() {
             o.rgbSent = rgb, o.lookAt = now, o.looks++;
             for (auto &m : lumiLook(rgb)) put(o.fd, m), SDL_Delay(5);
           }
+        // Colour test: lower octave's white keys at velocities 1..127 (channel 1), upper octave's
+        // white keys at velocity 64 on channels 1..7. Then back to normal after 10 s.
+        static Uint32 testUntil = 0;
+        bool startTest;
+        {
+          std::lock_guard<std::mutex> l(mu);
+          startTest = lumiTestWanted, lumiTestWanted = false;
+        }
+        if (startTest) {
+          testUntil = now + 10000;
+          static const int W[7] = {0, 2, 4, 5, 7, 9, 11}, V[7] = {1, 20, 40, 60, 80, 100, 127};
+          for (KeyOut &o : keyOuts) {
+            if (!o.fold) continue;
+            const int base = lumiBase.count(o.path) ? lumiBase[o.path] : 48;
+            for (int p = 0; p < 128; p++)
+              if (o.sent[p]) put(o.fd, {0x80, (unsigned char)p, 0}), o.sent[p] = 0;
+            for (int i = 0; i < 7; i++) {
+              put(o.fd, {0x90, (unsigned char)(base + W[i]), (unsigned char)V[i]});
+              put(o.fd, {(unsigned char)(0x90 + i), (unsigned char)(base + 12 + W[i]), 64});
+            }
+          }
+        }
+        if (testUntil && (int)(now - testUntil) >= 0) {
+          testUntil = 0;
+          for (KeyOut &o : keyOuts) {
+            if (!o.fold) continue;
+            for (int c = 0; c < 8; c++)
+              for (int p = 0; p < 128; p++) put(o.fd, {(unsigned char)(0x80 + c), (unsigned char)p, 0});
+          }
+          kc = true;
+        }
+        if (testUntil) kc = false;
         static std::map<std::string, int> baseSent;
         for (KeyOut &o : keyOuts)
           if (o.fold && lumiBase.count(o.path) && baseSent[o.path] != lumiBase[o.path]) kc = true;  // its octave moved
+        if (testUntil) kc = false;
         if (kc)
           for (KeyOut &o : keyOuts) {
             unsigned char k2[128];
@@ -654,6 +688,11 @@ void Midi::setScreen(const std::string &a, const std::string &b, const std::stri
   if (wantScreen[0] == a && wantScreen[1] == b && wantScreen[2] == c && wantScreenColour == colour) return;
   wantScreen[0] = a, wantScreen[1] = b, wantScreen[2] = c, wantScreenColour = colour;
   screenGen++;
+}
+
+void midiLumiTest() {
+  std::lock_guard<std::mutex> l(mu);
+  lumiTestWanted = true;
 }
 
 void Midi::setKeyColour(unsigned rgb) {

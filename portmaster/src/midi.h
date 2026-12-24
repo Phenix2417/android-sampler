@@ -42,3 +42,5 @@ extern unsigned midiActivity;  // SDL_GetTicks() of the last MIDI message (keys,
 bool midiShift();
 void drawShiftHelp(const App &a, int W, int H);
 int midiPanelTop();  // top edge of the MPK panel on screen (a large number when none is shown)  // also SHIFT held: the knobs' labelled functions
+
+void midiLumiTest();  // LUMI Keys: light test keys with different velocities and channels for 10 s
